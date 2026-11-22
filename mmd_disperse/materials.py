@@ -19,6 +19,8 @@ PARTICLE_MATERIAL = "MMD Disperse Particle"
 GOO_MATERIAL = "MMD Disperse Goo"
 TONGUE_MATERIAL = "MMD Disperse Tongue"  # 1.29: the symbiote's tongue (roar.py)
 SLIME_MATERIAL = "MMD Disperse Slime"  # 1.31: the strands of slime between its jaws (roar.py)
+FANG_MATERIAL = "MMD Disperse Fang"  # 1.33: the symbiote's 3D fangs (roar.py)
+DROOL_MATERIAL = "MMD Disperse Drool"  # 1.33: the drool off its tongue (roar.py)
 COIN_MATERIAL = "MMD Disperse Coin"
 ICE_MATERIAL = "MMD Disperse Ice"
 CARD_MATERIAL = "MMD Disperse Card"
@@ -47,8 +49,9 @@ INNER = "MMDD Inner"
 P_INNER = "mmd_disperse_inner"
 LAYER = "MMDD Layer"
 P_LAYER = "mmd_disperse_layer"
-LAYER_REVISION = 3  # bumped when the undersuit's nodes change (1.29: the snap back, the roaring mouth; 1.31: the goo
-# streaming in as it snaps back): made again
+LAYER_REVISION = 4  # bumped when the undersuit's nodes change (1.29: the snap back, the roaring mouth; 1.31: the goo
+# streaming in as it snaps back; 1.33: the face's lips round the eyes, rounded glossy teeth, the jaw dropping): made
+# again
 RETRACT_FLOW = 0.55  # 1.31: the goo's smears and veins come this share of the way in to her chest as it snaps back
 SURFACE = "MMDD Surface"
 P_SURFACE = "mmd_disperse_surface"  # the style the surface nodes were made for
@@ -981,31 +984,75 @@ def ensure_goo_material():
     return mat
 
 
+P_REVISION = "mmd_disperse_revision"  # (1.33) on a material of ours made once: what its nodes are (made again if not)
+TONGUE_REVISION = 2  # (1.33) bumped when the tongue's nodes change: made again
+TONGUE_MEAT = ((0.3, 0.03, 0.045), (0.075, 0.006, 0.012))  # 1.33: meat red, and darker: at its root (in the mouth),
+# down its groove, towards its tip, in blotches (was a flat bubble-gum pink)
+TONGUE_SPOTS = (34.0, 9.0, 0.3)  # the fine bumps on it: this many along it, this many round it, this strong
+
+
 def ensure_tongue_material():
-    """The symbiote's tongue (1.29): wet, dark pink going red, a little translucent, fine bumps over it."""
+    """The symbiote's tongue (1.29): wet, red going dark, a little translucent, fine bumps over it. 1.33: by the
+    coordinates its node tree leaves on it (mmdd_tongue_u along it, mmdd_tongue_v round it): darker at its root, at its
+    tip and in blotches, a groove down its middle (top and bottom), its bumps the same size on any model."""
     mat = bpy.data.materials.get(TONGUE_MATERIAL)
-    if mat is not None:
+    if mat is not None and mat.get(P_REVISION) == TONGUE_REVISION:
         return mat
-    mat = bpy.data.materials.new(TONGUE_MATERIAL)
+    if mat is None:
+        mat = bpy.data.materials.new(TONGUE_MATERIAL)
     if mat.node_tree is None:
         mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
     out = _new(nt, "ShaderNodeOutputMaterial", "Output", 400, 0)
     bsdf = _new(nt, "ShaderNodeBsdfPrincipled", "Tongue BSDF", 100, 0)
-    _set_input(bsdf, ("Base Color",), (0.42, 0.045, 0.07, 1.0))
-    _set_input(bsdf, ("Roughness",), 0.18)
-    _set_input(bsdf, ("Subsurface Weight", "Subsurface"), 0.25)
-    _set_input(bsdf, ("Coat Weight", "Clearcoat"), 0.4)
-    coord = _new(nt, "ShaderNodeTexCoord", "Tongue Coordinates", -700, -300)
-    bumps = _new(nt, "ShaderNodeTexNoise", "Tongue Bumps", -500, -300, noise_dimensions="3D")
-    nt.links.new(coord.outputs["Object"], bumps.inputs["Vector"])
-    bumps.inputs["Scale"].default_value = 90.0
+    _set_input(bsdf, ("Roughness",), 0.3)
+    _set_input(bsdf, ("Subsurface Weight", "Subsurface"), 0.3)
+    _set_input(bsdf, ("Subsurface Color",), (0.5, 0.04, 0.05, 1.0))  # (3.x; 4.x takes the base colour)
+    _set_input(bsdf, ("Subsurface Radius",), (1.0, 0.2, 0.1))
+    _set_input(bsdf, ("Coat Weight", "Clearcoat"), 0.8)
+    _set_input(bsdf, ("Coat Roughness", "Clearcoat Roughness"), 0.05)
+    u = _new(nt, "ShaderNodeAttribute", "Tongue Along", -1500, 0, attribute_type="GEOMETRY",
+             attribute_name="mmdd_tongue_u").outputs["Fac"]
+    v = _new(nt, "ShaderNodeAttribute", "Tongue Round", -1500, -200, attribute_type="GEOMETRY",
+             attribute_name="mmdd_tongue_v").outputs["Fac"]
+
+    def m(op, a, b=None, c=None, x=-1100, y=0, clamp=False):
+        return _math(nt, "Tongue", op, a, b, c, x=x, y=y, clamp=clamp)
+
+    # the groove down the middle of its flat sides (round it at a quarter and three quarters), not at its root or tip
+    groove = m("ADD", *[m("EXPONENT", m("MULTIPLY", m("POWER", m("DIVIDE", m("SUBTRACT", v, c), 0.05), 2.0), -1.0))
+                        for c in (0.25, 0.75)])
+    groove = m("MULTIPLY", groove, m("MULTIPLY", _smooth_node(nt, "Tongue Groove In", u, 0.04, 0.2, -900, -400),
+                                     m("SUBTRACT", 1.0, _smooth_node(nt, "Tongue Groove Out", u, 0.8, 0.97, -900,
+                                                                     -500))), clamp=True)
+    spots_at = _new(nt, "ShaderNodeCombineXYZ", "Tongue Spots At", -1100, -700)
+    nt.links.new(m("MULTIPLY", u, TONGUE_SPOTS[0]), spots_at.inputs[0])
+    nt.links.new(m("MULTIPLY", v, TONGUE_SPOTS[1]), spots_at.inputs[1])
+    spots = _new(nt, "ShaderNodeTexNoise", "Tongue Spots", -900, -700, noise_dimensions="3D")
+    nt.links.new(spots_at.outputs[0], spots.inputs["Vector"])
+    spots.inputs["Scale"].default_value = 1.0
+    spots.inputs["Detail"].default_value = 1.0
+    blotch = _new(nt, "ShaderNodeTexNoise", "Tongue Blotches", -900, -950, noise_dimensions="3D")
+    nt.links.new(spots_at.outputs[0], blotch.inputs["Vector"])
+    blotch.inputs["Scale"].default_value = 0.18
+    dark = m("ADD", m("ADD", m("MULTIPLY", _smooth_node(nt, "Tongue Tip", u, 0.7, 1.0, -900, -100), 0.55),
+                      m("MULTIPLY", m("SUBTRACT", 1.0, _smooth_node(nt, "Tongue Root", u, 0.0, 0.16, -900, -200)),
+                        0.7)),
+             m("ADD", m("MULTIPLY", groove, 0.45), m("MULTIPLY", m("SUBTRACT", blotch.outputs[0], 0.45), 0.6)),
+             clamp=True)
+    colour = _new(nt, "ShaderNodeMixRGB", "Tongue Colour", -300, 100, blend_type="MIX")
+    nt.links.new(dark, colour.inputs[0])
+    colour.inputs[1].default_value = TONGUE_MEAT[0] + (1.0,)
+    colour.inputs[2].default_value = TONGUE_MEAT[1] + (1.0,)
+    nt.links.new(colour.outputs[0], bsdf.inputs["Base Color"])
+    nt.links.new(m("MULTIPLY_ADD", spots.outputs[0], 0.25, 0.18), bsdf.inputs["Roughness"])
     bump = _new(nt, "ShaderNodeBump", "Tongue Bump", -250, -300)
-    bump.inputs["Strength"].default_value = 0.2
-    nt.links.new(bumps.outputs[0], bump.inputs["Height"])
+    bump.inputs["Strength"].default_value = TONGUE_SPOTS[2]
+    nt.links.new(m("SUBTRACT", spots.outputs[0], m("MULTIPLY", groove, 0.6)), bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     nt.links.new(bsdf.outputs[0], out.inputs["Surface"])
+    mat[P_REVISION] = TONGUE_REVISION
     return mat
 
 
@@ -1040,6 +1087,63 @@ def ensure_slime_material(color=(0.006, 0.006, 0.009), metallic=0.0):
         for names, value in ((("Roughness",), 0.08), (("Specular IOR Level", "Specular"), 0.7),
                              (("Coat Weight", "Clearcoat"), 1.0), (("Coat Roughness", "Clearcoat Roughness"), 0.03),
                              (("Metallic",), float(metallic))):
+            _set_input(bsdf, names, value)
+    return mat
+
+
+FANG_COLOURS = ((0.5, 0.45, 0.4), (0.9, 0.88, 0.8))  # (1.33) the fangs: darker where they leave the gums, ivory
+DROOL_COLOUR = (0.55, 0.42, 0.42)  # (1.33) the drool: wet, pale (black goo would not show against her chest)
+
+
+def ensure_drool_material():
+    """(1.33) The drool off the symbiote's tongue (roar.py): pale and wet under a clear coat, light catching it;
+    made once, its values kept up."""
+    mat = bpy.data.materials.get(DROOL_MATERIAL)
+    if mat is None:
+        mat = bpy.data.materials.new(DROOL_MATERIAL)
+        if mat.node_tree is None:
+            mat.use_nodes = True
+        nt = mat.node_tree
+        nt.nodes.clear()
+        out = _new(nt, "ShaderNodeOutputMaterial", "Output", 300, 0)
+        bsdf = _new(nt, "ShaderNodeBsdfPrincipled", "Drool BSDF", 0, 0)
+        nt.links.new(bsdf.outputs[0], out.inputs["Surface"])
+    bsdf = mat.node_tree.nodes.get("Drool BSDF") if mat.node_tree is not None else None
+    if bsdf is not None:
+        for names, value in ((("Base Color",), DROOL_COLOUR + (1.0,)), (("Roughness",), 0.05),
+                             (("Specular IOR Level", "Specular"), 0.8), (("Coat Weight", "Clearcoat"), 1.0),
+                             (("Coat Roughness", "Clearcoat Roughness"), 0.02)):
+            _set_input(bsdf, names, value)
+    return mat
+
+
+def ensure_fang_material():
+    """(1.33) The symbiote's 3D fangs (roar.py): ivory under a clear coat, darker towards their roots (mmdd_fang_w, 0
+    at the gums .. 1 at the tip, from their node tree), a little translucent; made once, its values kept up."""
+    mat = bpy.data.materials.get(FANG_MATERIAL)
+    if mat is None:
+        mat = bpy.data.materials.new(FANG_MATERIAL)
+        if mat.node_tree is None:
+            mat.use_nodes = True
+        nt = mat.node_tree
+        nt.nodes.clear()
+        out = _new(nt, "ShaderNodeOutputMaterial", "Output", 300, 0)
+        bsdf = _new(nt, "ShaderNodeBsdfPrincipled", "Fang BSDF", 0, 0)
+        nt.links.new(bsdf.outputs[0], out.inputs["Surface"])
+        along = _new(nt, "ShaderNodeAttribute", "Fang Along", -700, 0, attribute_type="GEOMETRY",
+                     attribute_name="mmdd_fang_w")
+        ramp = _new(nt, "ShaderNodeValToRGB", "Fang Ramp", -450, 0)
+        nt.links.new(along.outputs["Fac"], ramp.inputs[0])
+        nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    nodes = mat.node_tree.nodes if mat.node_tree is not None else {}
+    if nodes.get("Fang Ramp") is not None:
+        _ramp_stops(nodes["Fang Ramp"], [(0.0, FANG_COLOURS[0] + (1.0,)), (0.45, FANG_COLOURS[1] + (1.0,))])
+    bsdf = nodes.get("Fang BSDF")
+    if bsdf is not None:
+        for names, value in ((("Roughness",), 0.22), (("Specular IOR Level", "Specular"), 0.6),
+                             (("Subsurface Weight", "Subsurface"), 0.12),
+                             (("Subsurface Color",), FANG_COLOURS[1] + (1.0,)),
+                             (("Coat Weight", "Clearcoat"), 0.6), (("Coat Roughness", "Clearcoat Roughness"), 0.05)):
             _set_input(bsdf, names, value)
     return mat
 
@@ -1529,7 +1633,7 @@ def add_layer(mat):
         nt.links.new(alpha, goo.inputs["Alpha"])
     # (1.27) the symbiote's face on the goo (set by update_layer; nothing while its strengths are 0): the eyes and
     # the teeth in white, and the mask split down the middle showing what is under the coat
-    eyed, split = _symbiote_face(nt, rest.outputs["Vector"], goo.outputs[0], x - 2000, y - 2600)
+    eyed, split = _symbiote_face(nt, rest.outputs["Vector"], goo.outputs[0], x - 2000, y - 2600, goo)
     style = _new(nt, "ShaderNodeValue", LAYER + " Style", x - 300, y - 500)
     pick = _new(nt, "ShaderNodeMixShader", LAYER + " Pick", x - 50, y - 300)
     nt.links.new(style.outputs[0], pick.inputs[0])
@@ -1568,20 +1672,32 @@ EYE_SHAPE = (0.6, 0.32, 0.5)  # ... half their length, half their width, their d
 # inner points stop short of the nose, the outer ones reach the temples)
 TEETH_SHAPE = (1.0, 1.3, 0.19, 3.5)  # the grin: this far under the eye line, half its width, half its height (eye
 # distances), this many teeth across an eye distance
-MOUTH_GAP = 0.55  # 1.29, the roar: the jaws part this far at the middle (eye distances), less towards the corners ...
+MOUTH_GAP = 0.7  # 1.29, the roar: the jaws part this far at the middle (eye distances), less towards the corners ...
+MOUTH_UPPER = 0.35  # ... (1.33) the upper teeth going up this share of it, the lower ones down the rest (the jaw drops;
+# was 0.55, half each: 1.33 opens it wider, and the upper teeth would reach the eyes) ...
 MOUTH_INSIDE = (0.09, 0.006, 0.012)  # ... the mouth dark red inside
+EYE_RIDGE = (0.8, 1.05, 1.1, 1.6)  # (1.33) a lip of goo round each eye (raised from .. to its top, falling off from
+# .. to; how far in by the eye's own shape: 1 its edge) ...
+EYE_EDGE = 0.62  # ... the eye's white this much darker at its edge (a little grey-blue; full white in its middle) ...
+FACE_BUMP = (0.05, 0.7)  # ... the bump of the lip and the teeth: as high as this many eye distances, this strong ...
+TEETH_SHADE = (0.55, 0.45)  # ... the teeth this dark at their edges (rounded, not flat white), white this far in
+GUM_SHARE = 0.5  # ... with 3D fangs, the drawn teeth gums: a band this share of their height, this red
+GUM_COLOR = (0.16, 0.012, 0.022)
+WHITE_GLOSS = (0.5, 0.18)  # ... and the eyes and teeth glossy: this much of a white reflection this rough
 SPLIT_SHAPE = (0.9, 1.25, 1.7, 0.3)  # the mask splitting: half the opening at its widest, the face's half width and
 # half height (eye distances), how far under the eye line the face's middle is
 FACE_DEPTH = (0.7, 1.0)  # the front of her head: this far from the eyes' plane the face marks fade (eye distances)
 
 
-def _symbiote_face(nt, rest, shader, x, y):
+def _symbiote_face(nt, rest, shader, x, y, goo=None):
     """The symbiote's face on the goo coat (1.27), on the rest position round her eye centres LAYER + " Eye L" /
     " Eye R" (vectors, object space; the axis from the left to the right " Eye Axis", the eye distance " Eye Size",
     set by update_layer): two big white almond eyes tilted EYE_TILT up and out (EYE_SHAPE), as much as " Eye
     Strength"; a grin of white teeth under them (TEETH_SHAPE), as much as " Teeth Strength"; and the mask splitting
-    down the middle (SPLIT_SHAPE, as wide as " Split Open"), which the goo coat shows her face through. Returns
-    (`shader` with the white light mixed in, the split: 1 where the face shows)."""
+    down the middle (SPLIT_SHAPE, as wide as " Split Open"), which the goo coat shows her face through. 1.33: the
+    eyes and the teeth not flat: a lip of goo raised round each eye and the teeth rounded (a bump on the goo's BSDF
+    `goo`, its coat too), the whites darker to their edges and glossy. Returns (`shader` with the white light mixed
+    in, the split: 1 where the face shows)."""
     count = [0]
 
     def m(op, a, b=None, c=None, clamp=False):
@@ -1619,7 +1735,7 @@ def _symbiote_face(nt, rest, shader, x, y):
     c30, s30 = math.cos(EYE_TILT), math.sin(EYE_TILT)
     half_long, half_wide, depth = (m("MULTIPLY", size.outputs[0], k) for k in EYE_SHAPE)
     # --- the eyes
-    masks = []
+    masks, insides = [], []
     for name, sign in ((" Eye L", -1.0), (" Eye R", 1.0)):
         out = v("SCALE", axis.outputs[0], scale=sign)
         e_u = v("ADD", v("SCALE", out, scale=c30), (0.0, 0.0, s30))  # along the almond, up and out
@@ -1634,7 +1750,9 @@ def _symbiote_face(nt, rest, shader, x, y):
         zo = m("DIVIDE", off, depth)
         inside = m("ADD", m("ADD", x2, m("MULTIPLY", yw, yw)), m("MULTIPLY", zo, zo))
         masks.append(m("SUBTRACT", 1.0, smooth(inside, 0.92, 1.12)))
+        insides.append(inside)
     eyes = m("MULTIPLY", m("MAXIMUM", masks[0], masks[1]), strengths[" Eye Strength"])
+    near = m("MINIMUM", insides[0], insides[1])  # (1.33: 0 in the middle of an eye, 1 at its edge)
     # --- her face's frame: across (the axis), up, and how far off the eyes' plane (the front of her head only)
     mid = v("SCALE", v("ADD", centres[" Eye L"], centres[" Eye R"]), scale=0.5)
     d0 = v("SUBTRACT", rest, mid)
@@ -1653,15 +1771,51 @@ def _symbiote_face(nt, rest, shader, x, y):
             2.0)
     half = m("MULTIPLY", m("MULTIPLY", taper, TEETH_SHAPE[2]), m("MULTIPLY_ADD", saw, 0.55, 0.45))
     # (1.29) the roar: the jaws part (Mouth Open), the upper teeth up and the lower ones down, dark red between them
+    # (1.33: the upper teeth go up MOUTH_UPPER of it, the lower ones down the rest)
     gap = m("MULTIPLY", m("MULTIPLY", strengths[" Mouth Open"], MOUTH_GAP), m("SQRT", taper))
-    rows = [m("SUBTRACT", 1.0, smooth(m("SUBTRACT", m("ABSOLUTE", m(op, tz, m("MULTIPLY", gap, 0.5))), half), 0.0,
-                                      0.05)) for op in ("SUBTRACT", "ADD")]
+    dists = [m("ABSOLUTE", m("SUBTRACT", tz, m("MULTIPLY", gap, MOUTH_UPPER))),
+             m("ABSOLUTE", m("ADD", tz, m("MULTIPLY", gap, 1.0 - MOUTH_UPPER)))]
+    rows = [m("SUBTRACT", 1.0, smooth(m("SUBTRACT", d, half), 0.0, 0.05)) for d in dists]
     teeth = m("MULTIPLY", m("MAXIMUM", rows[0], rows[1]),
               m("MULTIPLY", smooth(taper, 0.0, 0.08), strengths[" Teeth Strength"]))
-    inside = m("MULTIPLY", m("MULTIPLY", m("SUBTRACT", 1.0, smooth(m("ABSOLUTE", tz), m("MULTIPLY", gap, 0.38),
+    middle = m("SUBTRACT", tz, m("MULTIPLY", gap, MOUTH_UPPER - 0.5))  # (from the middle of the open mouth)
+    inside = m("MULTIPLY", m("MULTIPLY", m("SUBTRACT", 1.0, smooth(m("ABSOLUTE", middle), m("MULTIPLY", gap, 0.38),
                                                                   m("MULTIPLY", gap, 0.5))),
                              smooth(taper, 0.0, 0.08)), m("MULTIPLY", front, smooth(gap, 0.0, 0.02)), clamp=True)
+    # (1.33) with 3D fangs (" Fangs" 1) the drawn teeth are the gums they stand in: a smooth dark red band each
+    fangs = _new(nt, "ShaderNodeValue", LAYER + " Fangs", x - 400, y - 650).outputs[0]
+    gum_half = m("MULTIPLY", m("MULTIPLY", taper, TEETH_SHAPE[2]), GUM_SHARE)
+    gums = m("MAXIMUM", *[m("SUBTRACT", 1.0, smooth(m("SUBTRACT", d, gum_half), 0.0, 0.04)) for d in dists])
+    gums = m("MULTIPLY", m("MULTIPLY", m("MULTIPLY", gums, smooth(taper, 0.0, 0.08)), strengths[" Teeth Strength"]),
+             m("MULTIPLY", fangs, front), clamp=True)
+    teeth = m("MULTIPLY", teeth, m("SUBTRACT", 1.0, fangs))
     white_mask = m("MULTIPLY", m("MAXIMUM", eyes, teeth), front, clamp=True)
+    # (1.33) not flat: how far into a tooth (from its saw edge) and into an eye (from its rim) a point is
+    inner = m("MAXIMUM", m("SUBTRACT", half, dists[0]), m("SUBTRACT", half, dists[1]))
+    teeth_shade = m("MULTIPLY_ADD", smooth(inner, 0.0, TEETH_SHADE[1] * TEETH_SHAPE[2]), 1.0 - TEETH_SHADE[0],
+                    TEETH_SHADE[0])
+    eye_shade = m("MULTIPLY_ADD", m("SUBTRACT", 1.0, smooth(near, 0.25, 1.0)), 1.0 - EYE_EDGE, EYE_EDGE)
+    shade = m("MULTIPLY_ADD", m("SUBTRACT", eye_shade, teeth_shade), m("GREATER_THAN", eyes, teeth), teeth_shade)
+    lip = m("MULTIPLY", m("MULTIPLY", smooth(near, EYE_RIDGE[0], EYE_RIDGE[1]),
+                          m("SUBTRACT", 1.0, smooth(near, EYE_RIDGE[2], EYE_RIDGE[3]))), strengths[" Eye Strength"])
+    rounded = m("MULTIPLY", m("MULTIPLY", smooth(inner, 0.0, 0.5 * TEETH_SHAPE[2]), teeth), 0.6)
+    height = m("MULTIPLY", m("MAXIMUM", lip, rounded), front, clamp=True)
+    bump = _new(nt, "ShaderNodeBump", LAYER + " Face Bump", x - 400, y - 1500)
+    bump.inputs["Strength"].default_value = FACE_BUMP[1]
+    nt.links.new(height, bump.inputs["Height"])
+    nt.links.new(m("MULTIPLY", size.outputs[0], FACE_BUMP[0]), bump.inputs["Distance"])
+    if goo is not None:  # (on the goo itself: what bumps it now goes through ours; its coat gets ours alone)
+        normal = goo.inputs["Normal"]
+        if normal.links:
+            nt.links.new(normal.links[0].from_socket, bump.inputs["Normal"])
+        nt.links.new(bump.outputs["Normal"], normal)
+        coat = goo.inputs.get("Coat Normal") or goo.inputs.get("Clearcoat Normal")
+        if coat is not None:
+            coat_bump = _new(nt, "ShaderNodeBump", LAYER + " Face Coat Bump", x - 400, y - 1700)
+            coat_bump.inputs["Strength"].default_value = FACE_BUMP[1]
+            nt.links.new(height, coat_bump.inputs["Height"])
+            nt.links.new(m("MULTIPLY", size.outputs[0], FACE_BUMP[0]), coat_bump.inputs["Distance"])
+            nt.links.new(coat_bump.outputs["Normal"], coat)
     # --- the mask splitting down the middle: her face shows inside a band round the middle line, Split Open wide
     opening = m("MULTIPLY", strengths[" Split Open"], SPLIT_SHAPE[0])
     face = m("SUBTRACT", 1.0, smooth(m("ADD", m("MULTIPLY", m("DIVIDE", gx, SPLIT_SHAPE[1]),
@@ -1671,6 +1825,9 @@ def _symbiote_face(nt, rest, shader, x, y):
     split = m("MULTIPLY", m("MULTIPLY", m("SUBTRACT", 1.0, smooth(m("ABSOLUTE", gx), m("MULTIPLY", opening, 0.85),
                                                                  opening)),
                             smooth(opening, 0.0, 0.02)), m("MULTIPLY", face, front), clamp=True)
+    gum = _new(nt, "ShaderNodeBsdfPrincipled", LAYER + " Gums", x - 400, y - 1450)
+    _set_input(gum, ("Base Color",), GUM_COLOR + (1.0,))
+    _set_input(gum, ("Roughness",), 0.3)
     mouth = _new(nt, "ShaderNodeBsdfPrincipled", LAYER + " Mouth Inside", x - 400, y - 1300)
     _set_input(mouth, ("Base Color",), MOUTH_INSIDE + (1.0,))
     _set_input(mouth, ("Roughness",), 0.25)
@@ -1681,10 +1838,22 @@ def _symbiote_face(nt, rest, shader, x, y):
     white = _new(nt, "ShaderNodeEmission", LAYER + " Eye White", x - 400, y - 1050)
     white.inputs["Color"].default_value = (0.92, 0.96, 1.0, 1.0)
     white.inputs["Strength"].default_value = 1.8
+    nt.links.new(m("MULTIPLY", shade, 1.8), white.inputs["Strength"])  # (1.33: darker to their edges)
+    gloss = _new(nt, "ShaderNodeBsdfGlossy", LAYER + " Eye Gloss", x - 400, y - 1200)
+    gloss.inputs["Color"].default_value = (WHITE_GLOSS[0],) * 3 + (1.0,)
+    gloss.inputs["Roughness"].default_value = WHITE_GLOSS[1]
+    nt.links.new(bump.outputs["Normal"], gloss.inputs["Normal"])
+    wet = _new(nt, "ShaderNodeAddShader", LAYER + " Eye Wet", x - 250, y - 1100)
+    nt.links.new(white.outputs[0], wet.inputs[0])
+    nt.links.new(gloss.outputs[0], wet.inputs[1])
     mix = _new(nt, "ShaderNodeMixShader", LAYER + " Eye Mix", x - 150, y - 1050)
     nt.links.new(white_mask, mix.inputs[0])
-    nt.links.new(gaping.outputs[0], mix.inputs[1])
-    nt.links.new(white.outputs[0], mix.inputs[2])
+    gummed = _new(nt, "ShaderNodeMixShader", LAYER + " Gum Mix", x - 200, y - 1350)
+    nt.links.new(gums, gummed.inputs[0])
+    nt.links.new(gaping.outputs[0], gummed.inputs[1])
+    nt.links.new(gum.outputs[0], gummed.inputs[2])
+    nt.links.new(gummed.outputs[0], mix.inputs[1])
+    nt.links.new(wet.outputs[0], mix.inputs[2])
     return mix.outputs[0], split
 
 
@@ -1804,6 +1973,9 @@ def update_layer(mat, color, glow_color, lines, cell, goo=None, eyes=None, stay=
             node = nodes.get(LAYER + name)
             if node is not None:
                 _face_clock(node.outputs[0], expression, mask)
+        fangs = nodes.get(LAYER + " Fangs")  # (1.33: 3D fangs stand in the drawn teeth, now gums)
+        if fangs is not None:
+            fangs.outputs[0].default_value = 1.0 if isinstance(when, dict) and when.get("fangs") else 0.0
         if not isinstance(when, dict):
             strength.outputs[0].default_value = float(when)
         if eyes is not None:

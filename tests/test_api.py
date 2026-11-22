@@ -5257,8 +5257,9 @@ def run():
               "roar: her head tilts back (its tip %.3f the way she faces, head bone %.3f long), a simple driver"
               % (back_tilt_, head_.length if head_ is not None else -1.0))
     s.venom_roar = False
-    check(not roar_.objects(s.mask) and not any(c_.name == roar_.CONSTRAINT for pb_ in base.armature.pose.bones
-                                                for c_ in pb_.constraints)
+    # (1.33: the fangs and the strands across the splitting mask are not the roar's: they stay)
+    check(not [o_ for o_ in roar_.objects(s.mask) if o_.get(roar_.P_PART) in (None, "SLIME")]
+          and not any(c_.name == roar_.CONSTRAINT for pb_ in base.armature.pose.bones for c_ in pb_.constraints)
           and all(m_.node_tree.nodes[materials.LAYER + " Mouth Open"].outputs[0].default_value == 0.0
                   for m_ in coats_),
           "roar off: the tongue and the empty gone, the constraint off her head, the jaws shut")
@@ -5660,9 +5661,11 @@ def run():
                 return 0, 0, 0.0
             nearest_ = np.argmin(np.abs((pts_ @ side31_)[:, None] - across31_[None, :]), axis=1)
             n_ = 0
-            for i_, (p_, half_) in enumerate(zip(anchors31_, halves31_)):
-                mine_ = pts_[nearest_ == i_] - p_
-                n_ += int(len(mine_) > 0 and bool((np.abs(mine_ @ up31_) < 0.1 * half_).any()))
+            for i_, p_ in enumerate(anchors31_):
+                # (one strand runs unbroken from the upper teeth to the lower ones: no wide gap along it; 1.33: its
+                # middle is lower than where it was put, as the jaw drops)
+                h_ = np.sort((pts_[nearest_ == i_] - p_) @ up31_)
+                n_ += int(len(h_) > 1 and float(np.diff(h_).max()) < 0.3 * max(float(h_[-1] - h_[0]), 1e-9))
             return n_, len(pts_), float(np.linalg.norm(pts_, axis=1).max())
 
         first31_ = a31_ + roar31_.SLIME_FIRST * open31_
@@ -5887,6 +5890,329 @@ def run():
                 pass
     s.base, s.target = base_root, target_was32_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.32 checks")
+
+    # --- 1.33: the symbiote to the full: the push-in comes round to her face; the jaw drops (the mouth opens wider);
+    # more, thinner strands; a meaty tongue that drools; the eyes and the teeth not flat; strands of goo across the
+    # mask as it splits; the drops stretched the way they fly
+    from mmd_disperse import roar as roar33_
+    from mmd_disperse import shots as shots33_
+    from mmd_disperse import node_groups as ng33_
+
+    saved33_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    target_was33_ = s.target
+    # (her rest pose for this block: the dance and the pose the other blocks leave on her turn her face away from where
+    # these checks put the camera; both put back at its end)
+    anim33_ = base.armature.animation_data
+    action_was33_ = anim33_.action if anim33_ is not None else None
+    if anim33_ is not None:
+        anim33_.action = None
+    pose_was33_ = {pb_.name: (tuple(pb_.location), tuple(pb_.rotation_quaternion), tuple(pb_.rotation_euler),
+                              tuple(pb_.scale)) for pb_ in base.armature.pose.bones}
+    for pb_ in base.armature.pose.bones:
+        pb_.location, pb_.rotation_quaternion = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0)
+        pb_.rotation_euler, pb_.scale = (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)
+    bpy.context.view_layer.update()
+    s.trigger, s.finale, s.beat_sync, s.time_warp, s.warp_effect = "NONE", False, False, "NONE", False
+    s.impact_enable, s.body_grow, s.surface_prelude, s.venom_back, s.venom_inertia = False, 0.0, 0.0, 0, 0.0
+    s.path, s.seeds, s.entrance, s.exit_style, s.easing = "SURFACE", "ORIGIN", "GROW", "SHRINK", "LINEAR"
+    s.layer_width, s.layer_stay, s.edge_glow, s.frame_start, s.frame_end = 0.3 * height, True, False, 40, 160
+    s.venom_enable, s.old_surface, s.layer_enable, s.layer_style = True, "VEINS", True, "GOO"
+    s.venom_eyes, s.venom_teeth, s.venom_split, s.venom_roar, s.venom_retract = True, True, False, True, False
+    s.venom_roar_time, s.venom_slime, s.moment_at = 1.6, True, "FACE"
+    # (her face unlocked, as the symbiote's presets leave it: the fangs and the strands across the mask stand on it,
+    # the big moment is when the goo reaches it; the other blocks may leave it locked)
+    s.use_lock, s.lock_patterns = True, "*hair*;*髪*;*inner*"
+    # the push-in, with the scene camera off to her side: it swings round to CLOSEUP_FACE off the way her face faces
+    # (the camera the moves ride on, as the add-on finds it: after the other blocks the markers of an earlier build may
+    # have switched the scene to our riding camera, which the build makes again)
+    cam33_ = shots33_.user_camera(scene, s.mask)
+    if cam33_ is None:
+        cam33_ = bpy.data.objects.new("MMDD Test Camera", bpy.data.cameras.new("MMDD Test Camera"))
+        scene.collection.objects.link(cam33_)
+    scene.camera = cam33_
+    cam_was33_ = (tuple(cam33_.location), tuple(cam33_.rotation_euler))
+    cam33_.location = (3.0 * height, 0.0, 0.9 * height)
+    cam33_.rotation_euler = (math.radians(90.0), 0.0, math.radians(90.0))  # (looking along -X, at her side)
+    s.shot_enable, s.shot_style, s.shot_length = True, "CLOSEUP", 1.0
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.33: built with the push-in from her side")
+    moment33_ = effect._big_frame(s, s.mask, float(s.mask.get(effect.P_WAVE, 0.0)))
+    ride33_ = shots33_._ours(s.mask, "RIDE")
+    arm33_ = base.armature
+    head33_ = next((arm33_.pose.bones[n_] for n_ in shots33_.HEAD_BONES if n_ in arm33_.pose.bones), None)
+
+    def round33_(f_):
+        """(degrees off the way her face faces seen from the riding camera, its distance / the scene camera's, how
+        far it is from the scene camera) at frame f_"""
+        scene.frame_set(f_)
+        bpy.context.view_layer.update()
+        spot_ = arm33_.matrix_world @ (head33_.head + shots33_.CLOSEUP_AIM * (head33_.tail - head33_.head))
+        facing_ = ((arm33_.matrix_world @ head33_.matrix).to_3x3() @ shots33_._face_ahead(arm33_, head33_))
+        here_ = ride33_.matrix_world.translation - spot_
+        there_ = cam33_.matrix_world.translation - spot_
+        flat_here_, flat_facing_ = here_.copy(), facing_.copy()
+        flat_here_.z = flat_facing_.z = 0.0
+        return (math.degrees(flat_here_.angle(flat_facing_.normalized())), here_.length / max(there_.length, 1e-9),
+                (ride33_.matrix_world.translation - cam33_.matrix_world.translation).length / height)
+
+    if moment33_ is not None and ride33_ is not None and head33_ is not None:
+        at33_, before33_, after33_ = round33_(int(moment33_)), round33_(int(moment33_) - 40), round33_(
+            int(moment33_) + 90)
+        check(at33_[0] < math.degrees(shots33_.CLOSEUP_FACE) + 3.0 and abs(at33_[1] - 1.0) < 0.05
+              and before33_[2] < 1e-3 and after33_[2] < 1e-3,
+              "push-in from her side: comes round to %.1f deg off her face (as far away x%.2f), at the scene camera "
+              "before and after (%.4f, %.4f)" % (at33_[0], at33_[1], before33_[2], after33_[2]))
+        # a prop in the way round to her face (a board between her face and where it went): it comes round less
+        spot33_ = arm33_.matrix_world @ (head33_.head + shots33_.CLOSEUP_AIM * (head33_.tail - head33_.head))
+        went33_ = ride33_.matrix_world.translation.copy()
+        board33_ = bpy.data.objects.new("MMDD Test Board", bpy.data.meshes.new("MMDD Test Board"))
+        half33_ = 0.4 * height
+        board33_.data.from_pydata([(-half33_, -half33_, 0.0), (half33_, -half33_, 0.0), (half33_, half33_, 0.0),
+                                   (-half33_, half33_, 0.0)], [], [(0, 1, 2, 3)])
+        scene.collection.objects.link(board33_)
+        board33_.location = (spot33_ + went33_) / 2.0
+        board33_.rotation_euler = (went33_ - spot33_).to_track_quat("Z", "Y").to_euler()
+        check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.33: built with a board in the way")
+        ride33_ = shots33_._ours(s.mask, "RIDE")  # (each build makes its riding camera again)
+        scene.frame_set(int(moment33_))
+        bpy.context.view_layer.update()
+        now33_ = ride33_.matrix_world.translation.copy()
+        mine33_ = [ob_ for m_ in (base, target) for ob_ in m_.meshes if not ob_.hide_viewport]
+        for ob_ in mine33_:
+            ob_.hide_viewport = True
+        bpy.context.view_layer.update()
+        way33_ = (now33_ - spot33_).normalized()
+        start33_ = spot33_ + way33_ * (shots33_.CLOSEUP_CLEAR[0] * height)
+        hit33_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), start33_, way33_,
+                                distance=max((now33_ - start33_).length, 0.0))
+        for ob_ in mine33_:
+            ob_.hide_viewport = False
+        bpy.data.objects.remove(board33_)
+        check(not (hit33_[0] and hit33_[4] is not None and hit33_[4].name == "MMDD Test Board")
+              and (now33_ - went33_).length > 0.05 * height,
+              "push-in with a board in its way: it comes round less (%.3f from where it went), nothing between"
+              % ((now33_ - went33_).length / height))
+    else:
+        check(False, "push-in from her side: a moment (%s), the riding camera, her head" % moment33_)
+    # looking down (her head bowed), the camera coming round to her face stays over her knees, not under the floor
+    if moment33_ is not None and ride33_ is not None and head33_ is not None:
+        cam33_.location = (0.0, -3.0 * height, 0.6 * height)
+        cam33_.rotation_euler = (math.radians(88.0), 0.0, 0.0)
+        mode33_ = head33_.rotation_mode
+        head33_.rotation_mode = "XYZ"
+        bowed33_ = None
+        for angle33_ in (math.radians(70.0), math.radians(-70.0)):  # (whichever way bows her face down)
+            head33_.rotation_euler = (angle33_, 0.0, 0.0)
+            bpy.context.view_layer.update()
+            facing33_ = ((arm33_.matrix_world @ head33_.matrix).to_3x3()
+                         @ shots33_._face_ahead(arm33_, head33_)).normalized()
+            if facing33_.z < -0.5:
+                bowed33_ = angle33_
+                break
+        if bowed33_ is not None:
+            check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.33: built with her head bowed")
+            ride33_ = shots33_._ours(s.mask, "RIDE")
+            scene.frame_set(int(moment33_))
+            bpy.context.view_layer.update()
+            low33_ = arm33_.matrix_world.translation.z + shots33_.CLOSEUP_LOW * height
+            check(ride33_.matrix_world.translation.z >= low33_ - 1e-3,
+                  "push-in on a bowed head: the camera at %.3f, not under %.3f" % (
+                      ride33_.matrix_world.translation.z, low33_))
+        else:
+            check(False, "push-in on a bowed head: her head bowed")
+        head33_.rotation_euler = (0.0, 0.0, 0.0)
+        head33_.rotation_mode = mode33_
+        bpy.context.view_layer.update()
+    cam33_.location, cam33_.rotation_euler = cam_was33_
+    s.shot_enable = False
+    # the jaw drops: the upper teeth go up less than the lower ones down; the strands' middles go down with it
+    slime33_ = roar33_.slime(s.mask)
+    smod33_ = next((m_ for m_ in slime33_.modifiers if m_.type == "NODES"), None) if slime33_ else None
+    sid33_ = input_identifiers(smod33_.node_group) if smod33_ is not None else {}
+    drop33_ = float(smod33_[sid33_["Jaw Drop"]]) if "Jaw Drop" in sid33_ else None
+    count33_ = len(slime33_.data.vertices) // (2 * roar33_.SLIME_POINTS) if slime33_ else 0
+    check(materials.MOUTH_UPPER < 0.5 and drop33_ is not None and abs(drop33_ - (1.0 - 2.0 * materials.MOUTH_UPPER))
+          < 1e-6 and 2 * len(roar33_.SLIME_ACROSS) - 2 <= count33_ <= 2 * len(roar33_.SLIME_ACROSS),
+          "the jaw drops (Jaw Drop %s); %d strands between the jaws" % (drop33_, count33_))
+    # the tongue: its coordinates for its material, the drool off its tip once it is out (and not without Slime
+    # Strands)
+    tongue33_ = roar33_.tongue(s.mask)
+    beats33_ = effect._face_beats(s, s.mask)
+    fps33_ = scene.render.fps / scene.render.fps_base
+    roar_at33_ = beats33_.get("roar") if beats33_ else None
+
+    def tongue_at33_(f_):
+        scene.frame_set(f_)
+        bpy.context.view_layer.update()
+        ev_ = tongue33_.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        me_ = ev_.data
+        names_ = {m_.name for m_ in me_.materials if m_ is not None}
+        return (len(me_.vertices), "mmdd_tongue_u" in me_.attributes and "mmdd_tongue_v" in me_.attributes,
+                materials.DROOL_MATERIAL in names_)
+
+    if tongue33_ is not None and roar_at33_ is not None:
+        out33_ = roar_at33_[0] + (roar33_.OUT[0] + roar33_.OUT[1]) * fps33_
+        early33_ = tongue_at33_(int(roar_at33_[0] + (roar33_.OUT[0] + 0.3 * roar33_.OUT[1]) * fps33_))
+        late33_ = tongue_at33_(int(out33_ + 0.6 * ng33_.TONGUE_DROOL[0]))
+        s.venom_slime = False
+        dry33_ = tongue_at33_(int(out33_ + 0.6 * ng33_.TONGUE_DROOL[0]))
+        s.venom_slime = True
+        mat33_ = bpy.data.materials.get(materials.TONGUE_MATERIAL)
+        check(late33_[1] and late33_[2] and not early33_[2] and not dry33_[2] and late33_[0] > dry33_[0]
+              and mat33_ is not None and mat33_.get(materials.P_REVISION) == materials.TONGUE_REVISION,
+              "the tongue: its coordinates, drool once it is out (%d more vertices; none coming out, none without "
+              "Slime Strands), its material made again" % (late33_[0] - dry33_[0]))
+    else:
+        check(False, "the tongue and its roar (%s)" % (roar_at33_,))
+    # the 3D fangs: out of the gums with the grin, the upper ones going up as the jaws part; the drawn teeth are gums
+    s.shot_enable = False
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.33: built with the fangs")
+    fangs33_ = roar33_.fangs(s.mask)
+    beats33_ = effect._face_beats(s, s.mask)
+    grin33_ = beats33_.get("teeth") if beats33_ else None
+    roar_at33_ = beats33_.get("roar") if beats33_ else None
+    fmod33_ = next((m_ for m_ in fangs33_.modifiers if m_.type == "NODES"), None) if fangs33_ else None
+    if fmod33_ is not None and grin33_ is not None and roar_at33_ is not None:
+        fid33_ = input_identifiers(fmod33_.node_group)
+        up_f33_ = np.array(fmod33_[fid33_["Up"]], dtype=np.float64)
+
+        def fang_top33_(f_):
+            """(how many points the fangs have, the top of the upper ones along Up) at frame f_ (the top of them all
+            is the lower ones' tips while the mouth is shut: they interlock)"""
+            scene.frame_set(f_)
+            bpy.context.view_layer.update()
+            ev_ = fangs33_.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            me_ = ev_.to_mesh()
+            try:
+                pts_ = np.zeros(len(me_.vertices) * 3)
+                me_.vertices.foreach_get("co", pts_)
+                pts_ = pts_.reshape(-1, 3)
+                a_ = me_.attributes.get("mmdd_upper")
+                upper_ = np.zeros(len(me_.vertices))
+                if a_ is not None and a_.domain == "POINT":
+                    a_.data.foreach_get("value", upper_)
+            finally:
+                ev_.to_mesh_clear()
+            on_ = upper_ > 0.5
+            return len(pts_), float((pts_[on_] @ up_f33_).max()) if on_.any() else 0.0
+
+        shut33_ = fang_top33_(int(grin33_[0]) - 2)
+        grinning33_ = fang_top33_(int(roar_at33_[0]) - 1)
+        roaring33_ = fang_top33_(int(roar_at33_[0] + materials.ROAR_OPEN[0] * fps33_) + 2)
+        lifted33_ = roaring33_[1] - grinning33_[1]
+        want33_ = 0.3 * materials.MOUTH_UPPER * float(fmod33_[fid33_["Gap"]])
+        coat_f33_ = next((m_ for ob_ in target.meshes for m_ in ob_.data.materials
+                          if m_ is not None and m_.node_tree is not None
+                          and m_.node_tree.nodes.get(materials.LAYER + " Fangs") is not None), None)
+        gums33_ = (float(coat_f33_.node_tree.nodes[materials.LAYER + " Fangs"].outputs[0].default_value)
+                   if coat_f33_ else -1.0)
+        check(shut33_[0] == 0 and grinning33_[0] > 0 and lifted33_ > want33_ and gums33_ == 1.0
+              and len(fangs33_.data.vertices) >= 8,
+              "3D fangs: %d of them, none before the grin, out with it, the upper ones %.4f higher as the jaws part "
+              "(over %.4f), the drawn teeth gums" % (len(fangs33_.data.vertices), lifted33_, want33_))
+        s.venom_fangs = False
+        coat_f33_ = next((m_ for ob_ in target.meshes for m_ in ob_.data.materials
+                          if m_ is not None and m_.node_tree is not None
+                          and m_.node_tree.nodes.get(materials.LAYER + " Fangs") is not None), None)
+        check(roar33_.fangs(s.mask) is None and coat_f33_ is not None
+              and coat_f33_.node_tree.nodes[materials.LAYER + " Fangs"].outputs[0].default_value == 0.0,
+              "3D fangs off: gone, the drawn teeth white again")
+        s.venom_fangs = True
+    else:
+        check(False, "3D fangs: made (%s, grin %s, roar %s)" % (fangs33_, grin33_, roar_at33_))
+    # the face not flat: a bump of its own on the goo (and its coat), the whites glossy
+    coat33_ = next((m_ for ob_ in target.meshes for m_ in ob_.data.materials
+                    if m_ is not None and m_.node_tree is not None
+                    and m_.node_tree.nodes.get(materials.LAYER + " Face Bump") is not None), None)
+    fb33_ = coat33_.node_tree.nodes.get(materials.LAYER + " Face Bump") if coat33_ else None
+    goo33_ = coat33_.node_tree.nodes.get(materials.LAYER + " Goo BSDF") if coat33_ else None
+    check(fb33_ is not None and goo33_ is not None and goo33_.inputs["Normal"].links
+          and goo33_.inputs["Normal"].links[0].from_node == fb33_
+          and coat33_.node_tree.nodes.get(materials.LAYER + " Eye Gloss") is not None
+          and coat33_.get(materials.P_LAYER) == materials.LAYER_REVISION,
+          "the face: the lips round the eyes and the rounded teeth bump the goo, the whites glossy")
+    # strands across the mask as it splits: only while it is open, roots set back on her cheeks; none without Slime
+    s.venom_roar, s.venom_split, s.venom_split_after, s.venom_split_hold = False, True, 0.5, 0.8
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.33: built with the mask splitting")
+    split33_ = roar33_.split_slime(s.mask)
+    beats33_ = effect._face_beats(s, s.mask)
+    when33_ = beats33_.get("split") if beats33_ else None
+    if split33_ is not None and when33_ is not None:
+        values33_ = np.zeros(len(split33_.data.vertices), dtype=np.float32)
+        if "mmdd_recede" in split33_.data.attributes and len(values33_):
+            split33_.data.attributes["mmdd_recede"].data.foreach_get("value", values33_)
+
+        def strands33_(f_):
+            scene.frame_set(f_)
+            bpy.context.view_layer.update()
+            return evaluated_counts(split33_)
+
+        shut33_, wide33_ = strands33_(int(when33_[0]) - 2), strands33_(int(when33_[0] + when33_[1]) + 2)
+        check(shut33_ == 0 and wide33_ > 0 and len(values33_) and float(values33_.max()) > 0.0
+              and roar33_.tongue(s.mask) is None,
+              "strands across the mask: none shut, %d vertices open, roots set back (%.3f); no tongue without the "
+              "roar" % (wide33_, float(values33_.max()) if len(values33_) else -1.0))
+        s.venom_slime = False
+        check(roar33_.split_slime(s.mask) is None, "no strands across the mask without Slime Strands")
+        fangs_s33_ = roar33_.fangs(s.mask)
+        fmod_s33_ = next((m_ for m_ in fangs_s33_.modifiers if m_.type == "NODES"), None) if fangs_s33_ else None
+        if fmod_s33_ is not None:
+            fid_s33_ = input_identifiers(fmod_s33_.node_group)
+            up_s33_ = np.array(fmod_s33_[fid_s33_["Up"]], dtype=np.float64)
+            side_s33_ = np.cross(up_s33_, np.array(fmod_s33_[fid_s33_["Out"]], dtype=np.float64))
+            side_s33_ /= max(np.linalg.norm(side_s33_), 1e-9)
+            middle33_ = float(fmod_s33_[fid_s33_["Split Width"]]) * 0.5
+
+            def middle_reach33_(f_):
+                """How far along Up the fangs in the middle of her mouth reach at frame f_"""
+                scene.frame_set(f_)
+                bpy.context.view_layer.update()
+                pts_ = evaluated_positions(fangs_s33_).astype(np.float64)
+                near_ = pts_[np.abs(pts_ @ side_s33_) < middle33_] if len(pts_) else pts_
+                return float(np.ptp(near_ @ up_s33_)) if len(near_) else 0.0
+
+            closed_s33_, open_s33_ = (middle_reach33_(int(when33_[0]) - 2),
+                                      middle_reach33_(int(when33_[0] + when33_[1]) + 2))
+            check(middle33_ > 0.0 and open_s33_ < 0.25 * closed_s33_,
+                  "3D fangs in the mask's split: the middle ones gone as it opens (reach %.4f -> %.4f)"
+                  % (closed_s33_, open_s33_))
+        else:
+            check(False, "3D fangs with the mask splitting")
+        s.venom_slime = True
+    else:
+        check(False, "strands across the mask: made (%s, %s)" % (split33_, when33_))
+    # the drops stretched the way they fly
+    s.venom_split, s.venom_retract, s.venom_retract_after, s.layer_stay = False, True, 1.0, False
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.33: built snapping back")
+    when33_ = effect._retract_frames(s, s.mask)
+    body33_ = max(target.meshes, key=lambda m_: len(m_.data.vertices))
+    if when33_ is not None:
+        scene.frame_set(int(when33_[0] + 0.6 * when33_[1]))
+        bpy.context.view_layer.update()
+        pts33_ = evaluated_positions(body33_)
+        ratio33_ = 0.0
+        if pts33_ is not None and len(pts33_) >= 42:
+            one33_ = np.asarray(pts33_[-42:], dtype=np.float64)
+            spread33_ = np.linalg.svd(one33_ - one33_.mean(axis=0), compute_uv=False)
+            ratio33_ = float(spread33_[0] / max(spread33_[-1], 1e-12))
+        check(ratio33_ > 1.12, "a drop stretched the way it flies (%.2f times as long as wide)" % ratio33_)
+    else:
+        check(False, "snapping back for the drops (%s)" % (when33_,))
+    check(not draw_panels(bpy.context), "panels draw with the 1.33 options")
+    for key_, value_ in saved33_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    for pb_ in base.armature.pose.bones:
+        if pb_.name in pose_was33_:
+            pb_.location, pb_.rotation_quaternion, pb_.rotation_euler, pb_.scale = pose_was33_[pb_.name]
+    if anim33_ is not None:
+        anim33_.action = action_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.33 checks")
 
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along

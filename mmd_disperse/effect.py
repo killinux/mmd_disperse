@@ -805,10 +805,12 @@ def _face_beats(settings, mask):
         return None
     scene = settings.id_data
     retract = _retract_frames(settings, mask)
-    return materials.face_beats(when[0], when[1], scene.render.fps / scene.render.fps_base, settings.venom_teeth,
-                                (settings.venom_split_after, settings.venom_split_hold) if settings.venom_split
-                                else None, settings.venom_roar_time if settings.venom_roar else 0.0,
-                                retract[0] if retract is not None else None)
+    beats = materials.face_beats(when[0], when[1], scene.render.fps / scene.render.fps_base, settings.venom_teeth,
+                                 (settings.venom_split_after, settings.venom_split_hold) if settings.venom_split
+                                 else None, settings.venom_roar_time if settings.venom_roar else 0.0,
+                                 retract[0] if retract is not None else None)
+    beats["fangs"] = bool(settings.venom_teeth and getattr(settings, "venom_fangs", False))  # (1.33)
+    return beats
 
 
 INERTIA_LEAD = 1.0  # 1.30: seconds before the front sets off the spring starts following her, at rest
@@ -2188,6 +2190,7 @@ def _frame_at(mask, radius):
 def build(context, settings):
     context.view_layer.update()  # matrix_world must reflect recent transform edits
     venom.forget()  # the motion may have changed: look for the strands in its poses again
+    shots._ROUND.clear()  # (1.33: and the push-in round her face looks again for what stands between)
     target = mdl.resolve(settings.target)
     base = mdl.resolve(settings.base) if settings.base else mdl.Model(None, None, [])
     if not target and not base:

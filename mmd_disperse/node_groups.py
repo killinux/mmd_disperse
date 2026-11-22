@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 25
+VERSION = 26
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -47,6 +47,7 @@ TITLE_GROUP = "MMDDisperse Finish Title"
 TITLE_TEXT = "MMDD Title Text"  # its String to Curves node (finish.py sets its font)
 TONGUE_GROUP = "MMDDisperse Tongue"  # 1.29 (roar.py): the symbiote's tongue
 SLIME_GROUP = "MMDDisperse Slime"  # 1.31 (roar.py): strands of slime between its jaws
+FANGS_GROUP = "MMDDisperse Fangs"  # 1.33 (roar.py): the symbiote's 3D fangs
 
 ATTR_EDGE = "disperse_edge"
 ATTR_LOCK = "disperse_lock"
@@ -269,6 +270,8 @@ RIDGE_INPUTS = (
     ("Drop Material", "NodeSocketMaterial", None, None, None, None),
 )
 DROP_LIFE = 1.6  # (1.32) a drop flies for this many times the frames the goo takes to snap back
+DROP_STRETCH = (0.3, 3.0)  # (1.33) ... stretched the way it flies: 1 + this times its speed (in Drop Flings over its
+# life), at most this
 RIDGE_SHAPE = (4.0, 1.2, 0.2)  # the ridge rises from this many widths inside the ball's edge, is highest this many in,
 # gone this many in
 
@@ -554,8 +557,15 @@ TONGUE_INPUTS = (
     ("Effect Clock", "NodeSocketBool", False, None, None, None),
     ("Effect Time", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
     ("Lag", "NodeSocketVector", (0.0, 0.0, 0.0), None, None, None),
+    ("Drool Material", "NodeSocketMaterial", None, None, None, None),  # (1.33) the drool off its tip ...
+    ("Drool", "NodeSocketBool", False, None, None, None),  # ... when on (with Slime Strands)
 )
 TONGUE_POINTS = 28  # points along the tongue
+TONGUE_DROOL = (34.0, 0.04, 0.3, 0.07)  # (1.33) drool off its tip: a drop lets go every this many frames, the strand
+# growing from this share of the tongue's length to about this (give or take a quarter), this thick (a share of its
+# width) ...
+DROOL_FALL = (0.3, 2.5)  # ... the drop let go falling for this share of the next while, this many tongue lengths
+# times (that share) squared
 SLIME_INPUTS = (  # 1.31 (roar.py): the jaws parting as the face's Mouth Open, the face's up and front in its space
     ("Start", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
     ("End", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
@@ -567,12 +577,45 @@ SLIME_INPUTS = (  # 1.31 (roar.py): the jaws parting as the face's Mouth Open, t
     ("Material", "NodeSocketMaterial", None, None, None, None),
     ("Effect Clock", "NodeSocketBool", False, None, None, None),
     ("Effect Time", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
+    # (1.33) the jaw drops: the strands' middles go down this share of how far the jaws part (half), as the lower
+    # teeth go further than the upper (1 - 2 * materials.MOUTH_UPPER; 0: half each, as before)
+    ("Jaw Drop", "NodeSocketFloat", 0.0, -1.0, 1.0, None),
 )
 SLIME_KEEP = (0.24, 0.1)  # a snapped strand's upper half keeps this share of its length (a hanging drop), the lower
 SLIME_REST = 6.0  # a strand this many times as long as it is thick (radius) is as thick as at rest; longer, thinner ...
-SLIME_THINNEST = 0.42  # ... down to this share, and in its middle this much less again
-SLIME_NECK = 0.35
-SLIME_FOOT = (1.5, 0.3)  # (1.32) the smear at each root: this many times the strand's radius across, this deep
+SLIME_THINNEST = 0.36  # ... down to this share, and in its middle this much less again (1.33: 0.42, 0.35)
+SLIME_NECK = 0.5
+SLIME_FOOT = (0.7, 0.3)  # (1.32) the smear at each root: this many times the strand's radius across, this deep (1.33:
+# smaller, the root widens itself; bigger ones read as pins' heads)
+FANGS_INPUTS = (  # 1.33 (roar.py): the grin opening and shutting, the jaws parting (the face's Mouth Open), the mask
+    # splitting (the face's Split Open), as the face's drivers time them; sizes in its object's space
+    ("Grin From", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
+    ("Grin To", "NodeSocketFloat", 1.0, -1e9, 1e9, None),
+    ("Shut From", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+    ("Shut To", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+    ("Mouth Start", "NodeSocketFloat", -1e6, -1e9, 1e9, None),
+    ("Mouth End", "NodeSocketFloat", -1e6, -1e9, 1e9, None),
+    ("Open Frames", "NodeSocketFloat", 6.0, 0.0, 1e6, None),
+    ("Close Frames", "NodeSocketFloat", 7.5, 0.0, 1e6, None),
+    ("Gap", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
+    ("Upper", "NodeSocketFloat", 0.5, 0.0, 1.0, None),
+    ("Split At", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+    ("Split Frames", "NodeSocketFloat", 5.0, 0.0, 1e6, None),
+    ("Split Close", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+    ("Split Width", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
+    ("Up", "NodeSocketVector", (0.0, 0.0, 1.0), None, None, None),
+    ("Out", "NodeSocketVector", (0.0, 1.0, 0.0), None, None, None),
+    ("Material", "NodeSocketMaterial", None, None, None, None),
+    ("Effect Clock", "NodeSocketBool", False, None, None, None),
+    ("Effect Time", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
+)
+FANG_POINTS = 6  # points along a fang ...
+FANG_TILT = 0.35  # ... pointing this much out of her face too (along her face they lie in it: they stand out) ...
+FANG_CURVE = 0.06  # ... its tip bent back this share of its length ...
+FANG_TAPER = 0.8  # ... thinning to its tip as (1 - along) to this power
+SLIME_SHORT = 0.75  # (1.33) a short-kept strand (mmdd_short) keeps this much less of its halves once it snaps
+SLIME_FLARE = (1.3, 0.22)  # (1.33) a strand widens to its roots, pulled out of the goo: this much thicker there,
+# from this far along it (a share of its half); the round smears alone read as balls on rods
 SLIME_BEADS = (1.4, 1.5)  # stretched, beads of slime along it (a viscous thread breaking up): this much thicker at
 # most (times how stretched it is), about this many along each half
 SLIME_DRIP = (0.5, 1.1, 0.72, 0.2)  # snapped, the upper half a drop: this thick at the teeth, a bulb this much
@@ -1509,10 +1552,27 @@ def build_target_group(field_group, venom_group):
                                                                                   x=4300, y=-6900), x=4500, y=-6850),
                     b.math("POWER", b.math("SUBTRACT", 1.0, d_t, x=4300, y=-7050), 0.7, x=4500, y=-7050), x=4700,
                     y=-6950)
+    # (1.33) stretched the way it flies, as much thinner across (round beads read as pearls): its velocity is the
+    # derivative of the move above
+    d_vel = b.vmath("ADD", b.vmath("ADD", b.vmath("SCALE", b.vmath("NORMALIZE", d_from, x=3700, y=-7300), scale=b.math(
+        "DIVIDE", b.math("MULTIPLY", d_fling, 0.5, x=3700, y=-7450), b.math("SQRT", b.math(
+            "MAXIMUM", d_t, 0.002, x=3500, y=-7600), x=3700, y=-7600), x=3900, y=-7500), x=4100, y=-7400), b.vmath(
+        "SCALE", d_spread.outputs["Normal"], scale=b.math("MULTIPLY", d_fling, 0.5, x=3900, y=-7700), x=4100,
+        y=-7700), x=4300, y=-7500), b.vmath("SCALE", d_down, scale=b.math("MULTIPLY", b.math(
+            "MULTIPLY", d_fling, 3.2, x=3900, y=-7850), d_t, x=4100, y=-7850), x=4300, y=-7850), x=4500, y=-7650)
+    d_stretch = b.math("MULTIPLY_ADD", b.math("MINIMUM", b.math("DIVIDE", b.vmath("LENGTH", d_vel, x=4500, y=-7800),
+                                                                b.math("MAXIMUM", d_fling, 1e-6, x=4500, y=-7950),
+                                                                x=4700, y=-7850), DROP_STRETCH[1], x=4900, y=-7850),
+                       DROP_STRETCH[0], 1.0, x=5100, y=-7850)
+    d_thin = b.math("DIVIDE", d_size, b.math("SQRT", d_stretch, x=5100, y=-8000), x=5300, y=-7950)
+    d_turn = b.node("FunctionNodeAlignEulerToVector", 4700, -7500, axis="Z")
+    b.feed(d_turn.inputs["Vector"], d_vel)
     d_beads = b.node("GeometryNodeInstanceOnPoints", 4500, -5500)
     b.feed(d_beads.inputs["Points"], d_flown)
     b.feed(d_beads.inputs["Instance"], d_bead.outputs["Mesh"])
-    b.feed(d_beads.inputs["Scale"], b.combine(d_size, d_size, d_size, x=4700, y=-7150))
+    b.feed(d_beads.inputs["Rotation"], d_turn.outputs["Rotation"])
+    b.feed(d_beads.inputs["Scale"], b.combine(d_thin, d_thin, b.math("MULTIPLY", d_size, d_stretch, x=5300,
+                                                                     y=-8100), x=5500, y=-8000))
     d_real = b.node("GeometryNodeRealizeInstances", 4700, -5500)
     b.feed(d_real.inputs["Geometry"], d_beads.outputs["Instances"])
     d_smooth = b.node("GeometryNodeSetShadeSmooth", 4900, -5500)
@@ -5521,7 +5581,11 @@ def build_tongue_group():
     flat = b.node("GeometryNodeTransform", 1200, -900)
     b.feed(flat.inputs["Geometry"], circle.outputs["Curve"])
     b.feed(flat.inputs["Scale"], b.combine(1.0, gi.outputs["Flat"], 1.0, x=1000, y=-1100))
-    tube_node = b.curve_to_mesh(tilted.outputs["Curve"], flat.outputs["Geometry"], x=1400, y=-200)
+    # (1.33) its material's coordinates: along it (mmdd_tongue_u) and round it (mmdd_tongue_v, from its profile)
+    along_it = b.store(tilted.outputs["Curve"], "mmdd_tongue_u", u, x=1200, y=-100)
+    ring = b.store(flat.outputs["Geometry"], "mmdd_tongue_v", b.node("GeometryNodeSplineParameter", 1200, -1100)
+                   .outputs["Factor"], x=1300, y=-1000)
+    tube_node = b.curve_to_mesh(along_it, ring, x=1400, y=-200)
     caps = tube_node.node.inputs.get("Fill Caps")
     if caps is not None:
         caps.default_value = True
@@ -5530,10 +5594,116 @@ def build_tongue_group():
     mat = b.node("GeometryNodeSetMaterial", 1800, -200)
     b.feed(mat.inputs["Geometry"], smooth.outputs["Geometry"])
     b.feed(mat.inputs["Material"], gi.outputs["Material"])
-    shown = b.switch("GEOMETRY", b.compare("GREATER_THAN", out, 0.01, x=1800, y=200), None, mat.outputs["Geometry"],
-                     x=2100, y=0)
+    drool = _tongue_drool(b, gi, frame, out, out_f, shaped, down, 1800, -2600)
+    whole = b.join([mat.outputs["Geometry"], drool], x=2000, y=-300)
+    shown = b.switch("GEOMETRY", b.compare("GREATER_THAN", out, 0.01, x=1800, y=200), None, whole, x=2100, y=0)
     b.feed(go.inputs["Geometry"], shown)
     return ng
+
+
+def _tongue_drool(b, gi, frame, out, out_f, tongue, down, x, y):
+    """(1.33) Drool off the tongue's tip (the curve `tongue`'s last point) once it is all the way out: a strand of
+    slime hanging from it the world's way `down` (its object's space), growing longer and thinner over TONGUE_DROOL[0]
+    frames, a drop swelling at its end that lets go and falls (DROOL_FALL) as the next one starts; its own material
+    (Drool Material). Nothing before the tongue is out (`out` 1 at full length)."""
+    index = b.node("GeometryNodeInputIndex", x - 600, y + 200).outputs[0]
+    stat = b.node("GeometryNodeAttributeStatistic", x - 400, y + 200, data_type="FLOAT_VECTOR", domain="POINT")
+    b.feed(stat.inputs["Geometry"], tongue)
+    b.feed(stat.inputs["Selection"], b.compare("GREATER_THAN", index, TONGUE_POINTS - 1.5, x=x - 600, y=y + 50))
+    b.feed(_enabled(stat.inputs, "Attribute")[0], b.node("GeometryNodeInputPosition", x - 600, y - 100).outputs[0])
+    tip = _enabled(stat.outputs, "Mean")[0]
+    length = gi.outputs["Length"]
+    since = b.math("SUBTRACT", frame, b.math("ADD", gi.outputs["Start"], out_f, x=x - 600, y=y - 250), x=x - 400,
+                   y=y - 250)
+    cycle = b.math("DIVIDE", since, TONGUE_DROOL[0], x=x - 200, y=y - 250)
+    phase = b.math("FRACT", cycle, x=x, y=y - 250)
+    count = b.math("FLOOR", cycle, x=x, y=y - 400)
+
+    def longest(n, yy):  # (the strand's full length in its while `n`: give or take a quarter)
+        rnd = b.white_noise(b.combine(n, 7.0, 0.0, x=x + 200, y=yy), x=x + 400, y=yy)[0]
+        return b.math("MULTIPLY", length, b.math("MULTIPLY_ADD", rnd, 0.5 * TONGUE_DROOL[2], 0.75 * TONGUE_DROOL[2],
+                                                 x=x + 600, y=yy), x=x + 800, y=yy)
+
+    grow = b.math("POWER", phase, 1.7, x=x + 200, y=y - 250)
+    least = b.math("MULTIPLY", length, TONGUE_DROOL[1], x=x + 200, y=y - 550)
+    reach = b.math("MULTIPLY_ADD", b.math("SUBTRACT", longest(count, y - 700), least, x=x + 1000, y=y - 600), grow,
+                   least, x=x + 1200, y=y - 550)
+    line = b.node("GeometryNodeCurvePrimitiveLine", x + 1400, y, mode="POINTS")
+    b.feed(line.inputs["Start"], tip)
+    b.feed(line.inputs["End"], b.vmath("ADD", tip, b.vmath("SCALE", down, scale=reach, x=x + 1300, y=y - 200),
+                                       x=x + 1400, y=y - 200))
+    res = b.node("GeometryNodeResampleCurve", x + 1600, y)
+    b.feed(res.inputs["Curve"], line.outputs["Curve"])
+    res.inputs["Count"].default_value = 12
+    w = b.node("GeometryNodeSplineParameter", x + 1400, y - 400).outputs["Factor"]
+    w2 = b.math("MULTIPLY", w, w, x=x + 1600, y=y - 400)
+    swing = b.math("MULTIPLY", b.math("SINE", b.math("MULTIPLY_ADD", frame, 0.21, 1.7, x=x + 1400, y=y - 550),
+                                      x=x + 1600, y=y - 550), b.math("MULTIPLY", reach, 0.16, x=x + 1600, y=y - 700),
+                   x=x + 1800, y=y - 600)
+    swung = b.set_position(res.outputs["Curve"], offset=b.vmath("SCALE", (1.0, 0.0, 0.0), scale=b.math(
+        "MULTIPLY", swing, w2, x=x + 1800, y=y - 450), x=x + 2000, y=y - 450), x=x + 1800, y=y)
+    # thinner as it stretches, most in its middle; wider where it leaves the tongue; a swelling drop at its end
+    thin = b.math("SUBTRACT", 1.0, b.math("MULTIPLY", b.math("MULTIPLY", grow, 0.55, x=x + 1600, y=y - 900), b.math(
+        "POWER", b.math("SINE", b.math("MULTIPLY", w, math.pi, x=x + 1400, y=y - 1000), x=x + 1600, y=y - 1000), 0.8,
+        x=x + 1800, y=y - 1000), x=x + 2000, y=y - 950), x=x + 2200, y=y - 950)
+    w8 = b.math("MULTIPLY", b.math("MULTIPLY", w2, w2, x=x + 1800, y=y - 1150), b.math("MULTIPLY", w2, w2, x=x + 1800,
+                                                                                       y=y - 1250), x=x + 2000,
+                y=y - 1200)
+    rounded = b.math("SQRT", b.math("MAXIMUM", b.math("SUBTRACT", 1.0, w8, x=x + 2200, y=y - 1200), 0.0004, x=x + 2400,
+                                    y=y - 1200), x=x + 2600, y=y - 1200)
+    off = b.math("DIVIDE", b.math("SUBTRACT", w, 0.9, x=x + 1800, y=y - 1350), 0.08, x=x + 2000, y=y - 1350)
+    bulb = b.math("MULTIPLY_ADD", b.math("MULTIPLY", b.math("EXPONENT", b.math("MULTIPLY", b.math(
+        "MULTIPLY", off, off, x=x + 2200, y=y - 1350), -1.0, x=x + 2400, y=y - 1350), x=x + 2600, y=y - 1350),
+        b.math("MULTIPLY_ADD", grow, 0.6, 0.4, x=x + 2600, y=y - 1500), x=x + 2800, y=y - 1400), 1.6, 1.0, x=x + 3000,
+        y=y - 1400)
+    root = b.math("MULTIPLY_ADD", b.math("POWER", b.math("SUBTRACT", 1.0, w, x=x + 2200, y=y - 1650), 6.0, x=x + 2400,
+                                         y=y - 1650), 0.9, 1.0, x=x + 2600, y=y - 1650)
+    thick = b.math("MULTIPLY", gi.outputs["Width"], TONGUE_DROOL[3], x=x + 2200, y=y - 800)
+    radius = b.math("MULTIPLY", b.math("MULTIPLY", b.math("MULTIPLY", thick, thin, x=x + 2400, y=y - 900), rounded,
+                                       x=x + 2800, y=y - 1000), b.math("MULTIPLY", bulb, root, x=x + 3000, y=y - 1550),
+                    x=x + 3200, y=y - 1000)
+    sized = b.node("GeometryNodeSetCurveRadius", x + 2200, y)
+    b.feed(sized.inputs["Curve"], swung)
+    b.feed(sized.inputs["Radius"], radius)
+    circle = b.node("GeometryNodeCurvePrimitiveCircle", x + 2200, y - 300, mode="RADIUS")
+    circle.inputs["Resolution"].default_value = 6
+    circle.inputs["Radius"].default_value = 1.0
+    strand = b.curve_to_mesh(sized.outputs["Curve"], circle.outputs["Curve"], x=x + 2400, y=y)
+    caps = strand.node.inputs.get("Fill Caps")
+    if caps is not None:
+        caps.default_value = True
+    # the drop of the while before, falling (stretched the way it falls)
+    fall = b.math("MULTIPLY", b.math("MULTIPLY", length, DROOL_FALL[1], x=x + 1400, y=y - 1900), b.math(
+        "MULTIPLY", phase, phase, x=x + 1400, y=y - 2050), x=x + 1600, y=y - 1950)
+    gone = b.math("ADD", longest(b.math("SUBTRACT", count, 1.0, x=x, y=y - 2200), y - 2200), fall, x=x + 1800,
+                  y=y - 2000)
+    drop_at = b.vmath("ADD", tip, b.vmath("SCALE", down, scale=gone, x=x + 2000, y=y - 2000), x=x + 2200, y=y - 2000)
+    ball = b.node("GeometryNodeMeshIcoSphere", x + 2000, y - 2300)
+    ball.inputs["Subdivisions"].default_value = 2
+    ball.inputs["Radius"].default_value = 1.0
+    size = b.math("MULTIPLY", b.math("MULTIPLY", thick, 2.2, x=x + 2000, y=y - 2500), b.math("SQRT", b.math(
+        "MAXIMUM", b.math("SUBTRACT", 1.0, b.math("DIVIDE", phase, DROOL_FALL[0], x=x + 1800, y=y - 2650), x=x + 2000,
+                          y=y - 2650), 0.0, x=x + 2200, y=y - 2650), x=x + 2400, y=y - 2650), x=x + 2600, y=y - 2550)
+    turn = b.node("FunctionNodeAlignEulerToVector", x + 2200, y - 2800, axis="Z")
+    b.feed(turn.inputs["Vector"], down)
+    drop = b.node("GeometryNodeTransform", x + 2600, y - 2300)
+    b.feed(drop.inputs["Geometry"], ball.outputs["Mesh"])
+    b.feed(drop.inputs["Translation"], drop_at)
+    b.feed(drop.inputs["Rotation"], turn.outputs["Rotation"])
+    b.feed(drop.inputs["Scale"], b.combine(size, size, b.math("MULTIPLY", size, 1.4, x=x + 2600, y=y - 2700),
+                                           x=x + 2800, y=y - 2600))
+    falling = b.boolean("AND", b.compare("LESS_THAN", phase, DROOL_FALL[0], x=x + 2600, y=y - 2900),
+                        b.compare("GREATER_THAN", count, 0.5, x=x + 2600, y=y - 3050), x=x + 2800, y=y - 2950)
+    dropped = b.switch("GEOMETRY", falling, None, drop.outputs["Geometry"], x=x + 3000, y=y - 2300)
+    smooth = b.node("GeometryNodeSetShadeSmooth", x + 3200, y)
+    b.feed(smooth.inputs["Geometry"], b.join([strand, dropped], x=x + 3000, y=y))
+    mat = b.node("GeometryNodeSetMaterial", x + 3400, y)
+    b.feed(mat.inputs["Geometry"], smooth.outputs["Geometry"])
+    b.feed(mat.inputs["Material"], gi.outputs["Drool Material"])
+    drooling = b.boolean("AND", b.boolean("AND", b.compare("GREATER_THAN", since, 0.0, x=x + 3200, y=y + 200),
+                                          b.compare("GREATER_THAN", out, 0.6, x=x + 3200, y=y + 350), x=x + 3400,
+                                          y=y + 250), gi.outputs["Drool"], x=x + 3500, y=y + 300)
+    return b.switch("GEOMETRY", drooling, None, mat.outputs["Geometry"], x=x + 3600, y=y)
 
 
 def ensure_tongue_group():
@@ -5578,17 +5748,34 @@ def build_slime_group():
                                     y=-650), 0.0, x=-1600, y=-650)
     length = b.math("MULTIPLY", half, 2.0, x=-1400, y=-650)
     sign = b.math("MULTIPLY_ADD", upper, 2.0, -1.0, x=-2000, y=-450)  # (+1 off the upper teeth, -1 the lower)
+    # (1.33: the middle of the open mouth lower by Jaw Drop of how far the jaws part there)
+    dropped = b.math("MULTIPLY", b.math("MULTIPLY", jaws, gap, x=-1800, y=-500), gi.outputs["Jaw Drop"], x=-1600,
+                     y=-500)
     anchor = b.vmath("ADD", b.node("GeometryNodeInputPosition", -1600, -200).outputs[0], b.vmath(
-        "SCALE", up, scale=b.math("MULTIPLY", sign, half, x=-1400, y=-450), x=-1200, y=-400), x=-1000, y=-300)
+        "SCALE", up, scale=b.math("SUBTRACT", b.math("MULTIPLY", sign, half, x=-1400, y=-450), dropped, x=-1300,
+                                  y=-450), x=-1200, y=-400), x=-1000, y=-300)
+    # (1.33) on a curved face (the mask splitting across it) the roots sit back by mmdd_recede times how far out they
+    # are, squared; the strand runs from there to its middle in front
+    recede = b.named_attribute("mmdd_recede", "FLOAT", x=-2400, y=-1400)[0]
+    anchor = b.vmath("SUBTRACT", anchor, b.vmath("SCALE", gi.outputs["Out"], scale=b.math(
+        "MULTIPLY", b.math("MULTIPLY", recede, half, x=-1400, y=-150), half, x=-1200, y=-150), x=-1000, y=-150),
+        x=-900, y=-250)
     # snapped: its halves pull back to their teeth
     pulled = b.map_range(frame, snap, b.math("ADD", snap, b.math("MAXIMUM", gi.outputs["Pull Frames"], 1e-3,
                                                                  x=-2000, y=-1350), x=-1800, y=-1300), x=-1600,
                          y=-1250, smooth=True)
     keep = b.math("MULTIPLY_ADD", upper, SLIME_KEEP[0] - SLIME_KEEP[1], SLIME_KEEP[1], x=-1600, y=-1450)
+    # (1.33) mmdd_short 1 (across the splitting mask): both halves pull back almost all the way, no hanging drop
+    short = b.named_attribute("mmdd_short", "FLOAT", x=-2400, y=-1550)[0]
+    keep = b.math("MULTIPLY", keep, b.math("MULTIPLY_ADD", short, -SLIME_SHORT, 1.0, x=-1800, y=-1550), x=-1700,
+                  y=-1500)
     reach = b.math("MULTIPLY", length, b.math("MULTIPLY_ADD", pulled, b.math("SUBTRACT", keep, 0.5, x=-1400, y=-1450),
                                               0.5, x=-1200, y=-1400), x=-1000, y=-1350)
     along = b.vmath("SCALE", up, scale=b.math("MULTIPLY", b.math("MULTIPLY", sign, -1.0, x=-1000, y=-1500), b.math(
         "MULTIPLY", w, reach, x=-800, y=-1400), x=-600, y=-1450), x=-400, y=-1400)
+    along = b.vmath("ADD", along, b.vmath("SCALE", gi.outputs["Out"], scale=b.math("MULTIPLY", b.math(
+        "MULTIPLY", recede, half, x=-800, y=-1550), b.math("MULTIPLY", w, reach, x=-800, y=-1650), x=-600, y=-1600),
+        x=-400, y=-1550), x=-300, y=-1450)
     # stretched it bows out a little and sways, most in its middle; a snapped drop swings at its end
     neck = b.math("SINE", b.math("MULTIPLY", w, math.pi / 2.0, x=-1400, y=-1650), x=-1200, y=-1650)
     loose = b.math("MULTIPLY", neck, b.math("SUBTRACT", 1.0, pulled, x=-1200, y=-1800), x=-1000, y=-1750)
@@ -5605,6 +5792,12 @@ def build_slime_group():
     pos = b.vmath("ADD", b.vmath("ADD", anchor, along, x=-200, y=-800), b.vmath("ADD", b.vmath(
         "SCALE", gi.outputs["Out"], scale=bow, x=-200, y=-1900), b.vmath("SCALE", side, scale=sway, x=0, y=-2150),
         x=200, y=-2000), x=400, y=-900)
+    # (1.33) a strand across (the mask splitting) sags in the world, mmdd_sag of its length at its middle
+    sag = b.named_attribute("mmdd_sag", "FLOAT", x=-400, y=-2450)[0]
+    down = _unrotate(b, _self_info(b, -600, -2600), (0.0, 0.0, -1.0), -400, -2600)
+    pos = b.vmath("ADD", pos, b.vmath("SCALE", b.vmath("NORMALIZE", down, x=-200, y=-2600), scale=b.math(
+        "MULTIPLY", b.math("MULTIPLY", sag, length, x=0, y=-2450), loose, x=200, y=-2450), x=200, y=-2600), x=500,
+        y=-1000)
     shaped = b.set_position(curve.outputs["Curve"], position=pos, x=600, y=0)
     # thinner the more it stretches, fast away from the teeth and most in its middle, beads of slime along it
     stretched = b.math("MAXIMUM", b.math("SQRT", b.math("MINIMUM", b.math("DIVIDE", b.math(
@@ -5635,12 +5828,19 @@ def build_slime_group():
     stub = b.math("MULTIPLY", b.math("SQRT", b.math("MAXIMUM", b.math("SUBTRACT", 1.0, w4, x=600, y=-3650), 0.0,
                                                     x=800, y=-3650), x=1000, y=-3650),
                   b.math("MULTIPLY_ADD", w, -0.4, 1.0, x=1000, y=-3800), x=1200, y=-3700)
-    end = b.math("MULTIPLY_ADD", b.math("SUBTRACT", drip, stub, x=1400, y=-3550), upper, stub, x=1600, y=-3550)
+    end = b.math("MULTIPLY_ADD", b.math("SUBTRACT", drip, stub, x=1400, y=-3550), b.math(
+        "MULTIPLY", upper, b.math("SUBTRACT", 1.0, short, x=1400, y=-3700), x=1500, y=-3650), stub, x=1600,
+        y=-3550)
     shape = b.math("MULTIPLY_ADD", b.math("SUBTRACT", end, 1.0, x=1800, y=-3550), pulled, 1.0, x=2000, y=-3500)
     showing = b.map_range(half, 0.0, b.math("MAXIMUM", thick, 1e-6, x=600, y=-3200), x=800, y=-3200)
+    # (1.33) wider to its roots, as if pulled out of the goo there (while it holds)
+    root = b.math("SUBTRACT", 1.0, b.map_range(w, 0.0, SLIME_FLARE[1], x=1600, y=-3900, smooth=True), x=1800,
+                  y=-3900)
+    flare = b.math("MULTIPLY_ADD", b.math("MULTIPLY", b.math("MULTIPLY", root, root, x=2000, y=-3900), held, x=2200,
+                                          y=-3900), SLIME_FLARE[0], 1.0, x=2400, y=-3900)
     radius = b.math("MULTIPLY", b.math("MULTIPLY", b.math("MULTIPLY", thick, thin, x=1000, y=-2600), b.math(
-        "MULTIPLY", necked, beads, x=1800, y=-2900), x=2000, y=-2700), b.math("MULTIPLY", shape, showing, x=2200,
-                                                                            y=-3300), x=2400, y=-2800)
+        "MULTIPLY", b.math("MULTIPLY", necked, beads, x=1800, y=-2900), flare, x=1900, y=-2800), x=2000, y=-2700),
+                    b.math("MULTIPLY", shape, showing, x=2200, y=-3300), x=2400, y=-2800)
     sized = b.node("GeometryNodeSetCurveRadius", 800, 0)
     b.feed(sized.inputs["Curve"], shaped)
     b.feed(sized.inputs["Radius"], radius)
@@ -5686,6 +5886,116 @@ def ensure_slime_group():
     if not _is_current(SLIME_GROUP):
         build_slime_group()
     return bpy.data.node_groups[SLIME_GROUP]
+
+
+def build_fangs_group():
+    """The symbiote's 3D fangs (1.33, roar.py), from its object's mesh: a point for each fang where it stands on the
+    grin's middle line on her face, mmdd_upper 1 for an upper tooth (pointing down, -Up), 0 a lower one; mmdd_x how far
+    across her mouth it stands, mmdd_taper how much the jaws part there (as the face's grin narrowing to its corners),
+    mmdd_len its length and mmdd_wide its radius at the gums. Each a curved horn (a curve's tube, mmdd_fang_w along it
+    for its material): out of the gums as the grin opens (Grin From .. To) and gone as the goo leaves her eyes (Shut),
+    the upper ones going up Upper of how far the jaws part (Gap at the middle, less to the corners) and the lower ones
+    down the rest, as the face's Mouth Open; gone inside the mask's split (Split Width wide open, as its Split Open).
+    Nothing while the grin is shut."""
+    ng = _new_group(FANGS_GROUP, is_modifier=True)
+    _add_socket(ng, "Geometry", "INPUT", "NodeSocketGeometry")
+    for spec in FANGS_INPUTS:
+        _add_socket(ng, spec[0], "INPUT", *spec[1:])
+    _add_socket(ng, "Geometry", "OUTPUT", "NodeSocketGeometry")
+    b = _Builder(ng)
+    gi = b.node("NodeGroupInput", -2800, 0)
+    go = b.node("NodeGroupOutput", 2600, 0)
+    frame = b.switch("FLOAT", gi.outputs["Effect Clock"], b.node("GeometryNodeInputSceneTime", -2800, 700).outputs[
+        "Frame"], gi.outputs["Effect Time"], x=-2600, y=700)
+
+    def window(start, frames, x, y):  # (smoothstep from start over frames)
+        return b.map_range(frame, start, b.math("ADD", start, b.math("MAXIMUM", frames, 1e-3, x=x - 200, y=y - 100),
+                                                 x=x - 100, y=y - 100), x=x, y=y, smooth=True)
+
+    grin = b.math("MULTIPLY", b.map_range(frame, gi.outputs["Grin From"], gi.outputs["Grin To"], x=-2400, y=600,
+                                          smooth=True),
+                  b.math("SUBTRACT", 1.0, b.map_range(frame, gi.outputs["Shut From"], gi.outputs["Shut To"], x=-2400,
+                                                      y=450, smooth=True), x=-2200, y=450), x=-2000, y=550)
+    mouth = b.math("MULTIPLY", window(gi.outputs["Mouth Start"], gi.outputs["Open Frames"], -2400, 300),
+                   b.math("SUBTRACT", 1.0, b.map_range(frame, b.math("SUBTRACT", gi.outputs["Mouth End"], b.math(
+                       "MAXIMUM", gi.outputs["Close Frames"], 1e-3, x=-2600, y=100), x=-2500, y=100),
+                       gi.outputs["Mouth End"], x=-2400, y=150, smooth=True), x=-2200, y=150), x=-2000, y=250)
+    split = b.math("MULTIPLY", window(gi.outputs["Split At"], gi.outputs["Split Frames"], -2400, -50),
+                   b.math("SUBTRACT", 1.0, window(gi.outputs["Split Close"], gi.outputs["Split Frames"], -2400, -250),
+                          x=-2200, y=-250), x=-2000, y=-150)
+    # a short line on each point (where it stands kept on it), made one curve each
+    based = b.store(gi.outputs["Geometry"], "mmdd_base", b.node("GeometryNodeInputPosition", -2400, -450).outputs[0],
+                    data_type="FLOAT_VECTOR", x=-2200, y=-400)
+    line = b.node("GeometryNodeCurvePrimitiveLine", -2400, -700, mode="POINTS")
+    line.inputs["Start"].default_value = (0.0, 0.0, 0.0)
+    line.inputs["End"].default_value = (0.0, 0.0, 1.0)
+    res = b.node("GeometryNodeResampleCurve", -2200, -700)
+    b.feed(res.inputs["Curve"], line.outputs["Curve"])
+    res.inputs["Count"].default_value = FANG_POINTS
+    inst = b.node("GeometryNodeInstanceOnPoints", -2000, -500)
+    b.feed(inst.inputs["Points"], based)
+    b.feed(inst.inputs["Instance"], res.outputs["Curve"])
+    real = b.node("GeometryNodeRealizeInstances", -1800, -500)
+    b.feed(real.inputs["Geometry"], inst.outputs["Instances"])
+    w = b.node("GeometryNodeSplineParameter", -1800, -800).outputs["Factor"]
+    base = b.named_attribute("mmdd_base", "FLOAT_VECTOR", x=-1800, y=-950)[0]
+    upper, across, taper, length, wide = (b.named_attribute(name, "FLOAT", x=-1800, y=-1100 - 150 * i)[0]
+                                          for i, name in enumerate(("mmdd_upper", "mmdd_x", "mmdd_taper", "mmdd_len",
+                                                                    "mmdd_wide")))
+    up, out = gi.outputs["Up"], gi.outputs["Out"]
+    # the jaws apart: the upper teeth up Upper of it, the lower ones down the rest
+    gap = b.math("MULTIPLY", b.math("MULTIPLY", gi.outputs["Gap"], mouth, x=-1600, y=-1700), b.math(
+        "SQRT", b.math("MAXIMUM", taper, 0.0, x=-1800, y=-1850), x=-1600, y=-1850), x=-1400, y=-1750)
+    lift = b.math("MULTIPLY", gap, b.math("SUBTRACT", b.math("ADD", gi.outputs["Upper"], upper, x=-1400, y=-1900),
+                                          1.0, x=-1200, y=-1900), x=-1000, y=-1800)
+    # gone inside the mask's split, and with the grin
+    gone_to = b.math("MULTIPLY", gi.outputs["Split Width"], split, x=-1600, y=-2100)
+    beside = b.map_range(b.math("ABSOLUTE", across, x=-1600, y=-2250), gone_to, b.math(
+        "ADD", gone_to, b.math("MULTIPLY", wide, 2.0, x=-1600, y=-2400), x=-1400, y=-2350), x=-1200, y=-2250)
+    shown = b.math("MULTIPLY", grin, b.math("MAXIMUM", beside, b.compare("LESS_THAN", gone_to, 1e-9, x=-1400,
+                                                                         y=-2500), x=-1000, y=-2350),
+                   x=-800, y=-2300)
+    sign = b.math("MULTIPLY_ADD", upper, -2.0, 1.0, x=-1400, y=-2650)  # (-1 upper: down; +1 lower: up)
+    heading = b.vmath("NORMALIZE", b.vmath("ADD", b.vmath("SCALE", up, scale=sign, x=-1200, y=-2650), b.vmath(
+        "SCALE", out, scale=FANG_TILT, x=-1200, y=-2800), x=-1000, y=-2700), x=-800, y=-2700)
+    reach = b.math("MULTIPLY", length, shown, x=-800, y=-2900)
+    pos = b.vmath("ADD", b.vmath("ADD", base, b.vmath("SCALE", up, scale=lift, x=-600, y=-1800), x=-400, y=-1700),
+                  b.vmath("SUBTRACT", b.vmath("SCALE", heading, scale=b.math("MULTIPLY", reach, w, x=-600, y=-2950),
+                                              x=-400, y=-2800),
+                          b.vmath("SCALE", out, scale=b.math("MULTIPLY", b.math("MULTIPLY", reach, FANG_CURVE,
+                                                                                x=-600, y=-3100),
+                                                             b.math("MULTIPLY", w, w, x=-600, y=-3250), x=-400,
+                                                             y=-3150), x=-200, y=-3100), x=-100, y=-2900),
+                  x=0, y=-2000)
+    shaped = b.set_position(real.outputs["Geometry"], position=pos, x=200, y=-500)
+    radius = b.math("MULTIPLY", b.math("MULTIPLY", wide, shown, x=0, y=-3400), b.math(
+        "POWER", b.math("MAXIMUM", b.math("SUBTRACT", 1.0, w, x=-200, y=-3550), 0.0, x=0, y=-3550), FANG_TAPER,
+        x=200, y=-3550), x=400, y=-3450)
+    sized = b.node("GeometryNodeSetCurveRadius", 400, -500)
+    b.feed(sized.inputs["Curve"], shaped)
+    b.feed(sized.inputs["Radius"], radius)
+    marked = b.store(sized.outputs["Curve"], "mmdd_fang_w", w, x=600, y=-500)
+    circle = b.node("GeometryNodeCurvePrimitiveCircle", 600, -800, mode="RADIUS")
+    circle.inputs["Resolution"].default_value = 6
+    circle.inputs["Radius"].default_value = 1.0
+    tube = b.curve_to_mesh(marked, circle.outputs["Curve"], x=800, y=-500)
+    caps = tube.node.inputs.get("Fill Caps")
+    if caps is not None:
+        caps.default_value = True
+    smooth = b.node("GeometryNodeSetShadeSmooth", 1000, -500)
+    b.feed(smooth.inputs["Geometry"], tube)
+    mat = b.node("GeometryNodeSetMaterial", 1200, -500)
+    b.feed(mat.inputs["Geometry"], smooth.outputs["Geometry"])
+    b.feed(mat.inputs["Material"], gi.outputs["Material"])
+    b.feed(go.inputs["Geometry"], b.switch("GEOMETRY", b.compare("GREATER_THAN", grin, 0.01, x=1200, y=-200), None,
+                                           mat.outputs["Geometry"], x=1600, y=-300))
+    return ng
+
+
+def ensure_fangs_group():
+    if not _is_current(FANGS_GROUP):
+        build_fangs_group()
+    return bpy.data.node_groups[FANGS_GROUP]
 
 
 def ensure_title_group():

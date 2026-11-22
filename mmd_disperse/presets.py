@@ -53,7 +53,7 @@ PRESETS = (
      dict(_OFF, path="SURFACE", seeds="ORIGIN", venom_enable=True, venom_color=(0.006, 0.006, 0.009),
           old_surface="VEINS", surface_color=(0.006, 0.006, 0.009), layer_enable=True, layer_style="GOO",
           edge_glow=False, venom_tendrils=220, venom_strands=80, venom_coil=0.35, venom_feelers=True,
-          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, venom_eyes=True, venom_teeth=True,
+          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, venom_eyes=True, venom_teeth=True, venom_fangs=True,
           layer_width=Height(0.3), surface_width=Height(0.18))),  # (the goo coat lingers: her face stays covered a
     # while, the eyes open)
     ("VENOM_HANDS", "Symbiote from the Hands", "The symbiote takes her from the hands and feet: the goo climbs up her "
@@ -62,7 +62,7 @@ PRESETS = (
      dict(_OFF, path="SURFACE", seeds="LIMBS", venom_enable=True, venom_color=(0.006, 0.006, 0.009),
           old_surface="VEINS", surface_color=(0.006, 0.006, 0.009), layer_enable=True, layer_style="GOO",
           edge_glow=False, venom_tendrils=220, venom_strands=80, venom_coil=0.45, venom_feelers=True,
-          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, venom_eyes=True, venom_teeth=True,
+          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, venom_eyes=True, venom_teeth=True, venom_fangs=True,
           layer_width=Height(0.3), surface_width=Height(0.18))),
     ("VENOM_WHIP", "Symbiote at the Head Whip", "On a quick toss of her head the symbiote takes her from the head: "
                                                 "the goo mask with its white eyes and grin first, then it pours down "
@@ -71,7 +71,7 @@ PRESETS = (
      dict(_OFF, path="SURFACE", seeds="ORIGIN", trigger="FLIP", venom_enable=True, venom_color=(0.006, 0.006, 0.009),
           old_surface="VEINS", surface_color=(0.006, 0.006, 0.009), layer_enable=True, layer_style="GOO",
           edge_glow=False, venom_tendrils=220, venom_strands=80, venom_coil=0.35, venom_feelers=True,
-          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, venom_eyes=True, venom_teeth=True,
+          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, venom_eyes=True, venom_teeth=True, venom_fangs=True,
           layer_width=Height(0.3), surface_width=Height(0.18))),
     ("VENOM_CLASSIC", "Symbiote, the Classic Beats", "The film's beats: veins throb under her skin, the goo takes her "
                                                      "from the hands, tendrils coil up her limbs, her head goes last, "
@@ -86,8 +86,8 @@ PRESETS = (
      dict(_OFF, path="SURFACE", seeds="LIMBS", venom_enable=True, venom_color=(0.006, 0.006, 0.009),
           old_surface="VEINS", surface_color=(0.006, 0.006, 0.009), layer_enable=True, layer_style="GOO",
           edge_glow=False, venom_tendrils=240, venom_strands=90, venom_coil=0.45, venom_feelers=True,
-          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, venom_eyes=True, venom_teeth=True, venom_split=True,
-          venom_split_after=1.2, venom_split_hold=1.0, layer_stay=True, layer_width=Height(0.3),
+          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, venom_eyes=True, venom_teeth=True, venom_fangs=True,
+          venom_split=True, venom_split_after=1.2, venom_split_hold=1.0, layer_stay=True, layer_width=Height(0.3),
           surface_width=Height(0.18), moment_at="FACE", shot_enable=True, shot_style="CLOSEUP", shot_length=4.2,
           time_warp="SLOW", warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True,
           shockwave=False, surface_prelude=1.5, venom_back=4, venom_back_length=0.45, venom_roar=True, venom_slime=True,
@@ -98,8 +98,8 @@ PRESETS = (
      dict(_OFF, path="SURFACE", seeds="LIMBS", venom_enable=True, venom_color=(0.006, 0.006, 0.009),
           old_surface="VEINS", surface_color=(0.006, 0.006, 0.009), layer_enable=True, layer_style="GOO",
           edge_glow=False, venom_tendrils=240, venom_strands=90, venom_coil=0.45, venom_feelers=True,
-          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, venom_eyes=True, venom_teeth=True, venom_split=True,
-          venom_split_after=1.2, venom_split_hold=1.0, layer_stay=True, layer_width=Height(0.3),
+          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, venom_eyes=True, venom_teeth=True, venom_fangs=True,
+          venom_split=True, venom_split_after=1.2, venom_split_hold=1.0, layer_stay=True, layer_width=Height(0.3),
           surface_width=Height(0.18), moment_at="FACE", shot_enable=True, shot_style="CLOSEUP", shot_length=4.2,
           time_warp="SLOW", warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True,
           shockwave=False, surface_prelude=1.5, venom_back=4, venom_back_length=0.45, venom_roar=True, venom_slime=True,

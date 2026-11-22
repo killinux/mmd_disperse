@@ -787,6 +787,10 @@ _ZH = {
     ("*", "Drips"): "黏液滴落",
     ("*", "Symbiote Eyes"): "共生体之眼",
     ("*", "Grin of Teeth"): "咧嘴獠牙",
+    ("*", "3D Fangs"): "立体獠牙",
+    ("*", "The grin's teeth as real fangs standing out of her face, interlocking, catching the light and parting with "
+          "the jaws (the drawn ones become gums; 1.33)"):
+        "咧嘴的牙做成从脸上立起来的真牙：上下交错、会反光、跟着嘴张开（画在脸上的那排牙变成牙龈；1.33）",
     ("*", "Undersuit Stays"): "黏液留在身上（内衬不变回去）",
     ("*", "Mask Splits Open"): "面罩中分露脸",
     ("*", "Splits After"): "盖住后几秒裂开",
@@ -812,8 +816,9 @@ _ZH = {
     ("*", "Copied the old outfit as the new one"): "已把旧服装复制一份当新服装",
     ("*", "Slime Strands"): "黏液拉丝",
     ("*", "While it roars, strands of slime stretch between its jaws, thinner the more they stretch; some snap and "
-          "pull back to the teeth (1.31)"):
-        "吼叫张嘴时上下牙之间拉出黏液丝，拉得越长越细；有几根会断开，缩回牙上（1.31）",
+          "pull back to the teeth (1.31); its tongue drools, and strands stretch across the mask as it splits open "
+          "(1.33)"):
+        "吼叫张嘴时上下牙之间拉出黏液丝，拉得越长越细；有几根会断开，缩回牙上（1.31）；舌头滴口水，面罩裂开时两边之间也拉出黏液丝（1.33）",
     ("*", "The outfit has no meshes"): "这件服装没有网格",
     ("*", "Inertia"): "惯性甩动",
     ("*", "Eyes need the goo on her face: unlock Face* and Eye*"):

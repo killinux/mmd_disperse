@@ -1305,6 +1305,10 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                          "out of the lock patterns; needs eye bones)")
     venom_teeth: BoolProperty(name="Grin of Teeth", default=True, update=_sync,
                               description="With the eyes: a wide grin of white teeth opens under them a moment later")
+    venom_fangs: BoolProperty(name="3D Fangs", default=True, update=_sync,
+                              description="The grin's teeth as real fangs standing out of her face, interlocking, "
+                                          "catching the light and parting with the jaws (the drawn ones become gums; "
+                                          "1.33)")
     venom_split: BoolProperty(name="Mask Splits Open", default=False, update=_sync,
                               description="With the eyes: the goo mask splits down the middle of her face and shows "
                                           "her own face through the gap (\"We are Venom\"); it closes again when the "
@@ -1329,7 +1333,8 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                    description="Seconds the roar lasts")
     venom_slime: BoolProperty(name="Slime Strands", default=True, update=_sync,
                               description="While it roars, strands of slime stretch between its jaws, thinner the "
-                                          "more they stretch; some snap and pull back to the teeth (1.31)")
+                                          "more they stretch; some snap and pull back to the teeth (1.31); its tongue "
+                                          "drools, and strands stretch across the mask as it splits open (1.33)")
     venom_retract: BoolProperty(name="Snaps Back", default=False, update=_sync,
                                 description="The goo snaps back into her chest: in less than half a second it is "
                                             "gone, from her hands, feet and head inwards, the big tendrils whip back "

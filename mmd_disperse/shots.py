@@ -12,7 +12,7 @@ import math
 
 import bpy
 from bpy_extras.object_utils import world_to_camera_view
-from mathutils import Euler, Matrix, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 from . import compositor, voyage
 
@@ -31,6 +31,21 @@ CLOSEUP_SHARE = 0.33  # the push-in on her face: her head this share of the pict
 CLOSEUP_ZOOM = (1.15, 4.0)  # ... within these focal length factors ...
 CLOSEUP_IN, CLOSEUP_OUT = 0.5, 0.7  # ... pushed in over these seconds before the moment and eased back out after ...
 CLOSEUP_AIM = 0.55  # ... aimed this far up her head bone (0 its root at the neck, 1 the crown)
+CLOSEUP_FACE = math.radians(30.0)  # (1.33) ... coming round her as it pushes in, to at most this far off the way her
+# face faces at the moment (from the front, not the top of her head when she looks down or away) ...
+CLOSEUP_SWING = math.radians(60.0)  # ... swinging at most this far round her from the scene camera's side ...
+CLOSEUP_LEVEL = (math.radians(-15.0), math.radians(30.0))  # ... from no further below / above her face's level ...
+CLOSEUP_LOW = 0.3  # ... and never lower than this share of her height over her feet (looking down, her face
+# would take it under the floor) ...
+CLOSEUP_AWAY = (math.radians(120.0), math.radians(165.0))  # ... and less, then not at all, when she faces this far away
+CLOSEUP_AIM_LEAD = 0.25  # (1.33) ... its aim at her head fully on by this share of the push-in (and kept on until
+# the ease back is this share from its end): half on while it came round her face, it looked past her
+CLOSEUP_SMOOTH = 0.5  # ... following her face frame by frame, smoothed over this many seconds ...
+CLOSEUP_TURN = math.radians(90.0)  # ... turning round her no faster than this a second ...
+CLOSEUP_CLEAR = (0.25, 0.3)  # ... and less where something stands between her face and it (looked for from this
+# share of her height off her face; the camera stays that much clear of it, a share of the way round)
+_ROUND = {}  # (1.33) what the push-in came round to, for what (kept while Blender runs: a sync on every setting
+# changed would hide and show her meshes again to look for what stands between)
 SWING = 2.5  # how far a whip pan swings each way, in the picture's widths (between ...
 SWING_RANGE = (math.radians(20.0), math.radians(75.0))  # ... these angles)
 ROLL = math.radians(100.0)  # ... and a roll
@@ -315,11 +330,191 @@ def _cuts(scene, mask, user, collection, armature, frame, length, focus, height)
     return out
 
 
-def _closeup(scene, ride, user, armature, frame, length, focus, height, fps):
+def _face_ahead(armature, head):
+    """(1.33) The way her face faces in her head bone's own space: her eyes in front of her head (level, in her rest
+    pose), else -Y (an MMD model faces -Y)."""
+    from .motion import EYES
+
+    bones = armature.data.bones
+    eyes = [next((bones[n] for n in names if n in bones), None) for names in EYES]
+    ahead = Vector((0.0, -1.0, 0.0))
+    if all(e is not None for e in eyes):
+        mid = (eyes[0].head_local + eyes[1].head_local) / 2.0 - head.bone.head_local
+        mid.z = 0.0
+        if mid.length > 1e-6:
+            ahead = mid.normalized()
+    return head.bone.matrix_local.to_3x3().inverted() @ ahead
+
+
+def _face_swing(seen, facing, spot, far, low):
+    """(1.33) The way from her face `spot` to the riding camera for the push-in, from the scene camera's way `seen` (at
+    `far`) towards the way her face faces `facing`: to CLOSEUP_FACE off it (swinging at most CLOSEUP_SWING; less and
+    less when she faces away), from no further below or above her face's level than CLOSEUP_LEVEL (never past where
+    the scene camera is), never under the world height `low`."""
+    off = seen.angle(facing)
+    away = min(max((off - CLOSEUP_AWAY[0]) / (CLOSEUP_AWAY[1] - CLOSEUP_AWAY[0]), 0.0), 1.0)
+    swing = min(max(off - CLOSEUP_FACE, 0.0), CLOSEUP_SWING) * (1.0 - away)
+    turn_axis = seen.cross(facing)
+    if swing < 1e-3 or turn_axis.length < 1e-6:
+        return seen.copy()
+    goal = Quaternion(turn_axis.normalized(), swing) @ seen
+    level = math.asin(min(max(goal.z, -1.0), 1.0))
+    was = math.asin(min(max(seen.z, -1.0), 1.0))
+    keep = min(max(level, min(CLOSEUP_LEVEL[0], was)), max(CLOSEUP_LEVEL[1], was))
+    if low is not None:  # (not under the floor)
+        keep = max(keep, math.asin(min(max((low - spot.z) / max(far, 1e-9), -1.0), 1.0)))
+    flat = Vector((goal.x, goal.y, 0.0))
+    if flat.length < 1e-6:
+        flat = Vector((seen.x, seen.y, 0.0))
+    if flat.length < 1e-6:
+        return goal
+    return flat.normalized() * math.cos(keep) + Vector((0.0, 0.0, math.sin(keep)))
+
+
+def _clear_shares(scene, hidden, spots, seens, fars, goals, shares, near):
+    """(1.33) How far round to her face (0 .. the share pushed in) the riding camera can come at each frame with
+    nothing between her face `spots` and it (the way `seens` -> `goals`, `fars` away): her meshes and the effect's
+    (`hidden`) off meanwhile, our own objects looked through; from `near` off her face. A prop she dances by, the
+    floor or a wall in the way: it comes round less there (pulled back a little more, to stay clear)."""
+    off = [ob for ob in hidden if ob is not None and not ob.hide_viewport]
+    for ob in off:
+        ob.hide_viewport = True
+    out = []
+    try:
+        bpy.context.view_layer.update()
+        deps = bpy.context.evaluated_depsgraph_get()
+
+        def blocked(spot, way, far):
+            start, left = spot + way * near, far - near
+            for _try in range(6):
+                if left <= 0.0:
+                    return False
+                hit, where, _n, _i, ob, _m = scene.ray_cast(deps, start, way, distance=left)
+                if not hit:
+                    return False
+                if ob is None or not (ob.name.startswith("MMD Disperse") or any(
+                        str(k).startswith("mmd_disperse") for k in ob.keys())):
+                    return True
+                step = (where - start).length + 1e-4  # (ours: looked through)
+                start, left = where + way * 1e-4, left - step
+            return False
+
+        for spot, seen, far, goal, share in zip(spots, seens, fars, goals, shares):
+            whole = seen.rotation_difference(goal)
+
+            def way_at(k):
+                return Quaternion().slerp(whole, k) @ seen
+
+            if share <= 0.0 or far <= near or not blocked(spot, way_at(share), far):
+                out.append(share)
+                continue
+            low, high = 0.0, share
+            for _step in range(7):
+                mid = (low + high) / 2.0
+                if blocked(spot, way_at(mid), far):
+                    high = mid
+                else:
+                    low = mid
+            out.append(max(low - CLOSEUP_CLEAR[1] * share, 0.0))
+    finally:
+        for ob in off:
+            ob.hide_viewport = False
+        bpy.context.view_layer.update()
+    return out
+
+
+def _round_to_face(scene, user, armature, head, keys, hidden, low, fps, height=1.0):
+    """(1.33) The riding camera's place in the scene camera's space at each of `keys` ((frame, how far it is pushed in
+    0 .. 1), a frame apart) for the push-in to come round to her face: her dance played once (her head and the scene
+    camera, `hidden` off meanwhile: inertia.play), at each frame the way round to her face (_face_swing), smoothed
+    over CLOSEUP_SMOOTH seconds and turning at most CLOSEUP_TURN a second (her head's quick turns do not shake it),
+    as far round as it is pushed in, never under the world height `low`, and less where something stands between
+    (_clear_shares). [] when it never need move."""
+    from . import inertia
+
+    frames = [int(f) for f, _e in keys]
+    drive = next((tuple(d.driver.expression for d in ob.animation_data.drivers) for ob in bpy.data.objects
+                  if ob.type == "EMPTY" and ob.get("mmd_disperse_roar") is not None and ob.animation_data), ())
+    ua = user.animation_data.action.name if user.animation_data and user.animation_data.action else ""
+    key = inertia._motion_key(scene, armature, frames, ("CLOSEUP", user.name, ua, str(drive),
+                                                         tuple(round(v, 4) for v in user.location)))
+    want = (key, round(low, 5) if low is not None else None, round(height, 5),
+            tuple(round(min(max(e, 0.0), 1.0), 4) for _f, e in keys))
+    if want in _ROUND:
+        return _ROUND[want]
+    played = inertia.play(scene, armature, [head.name], frames, hidden, key, objects=[user])
+    heads, cams = played[head.name], played[("OB", user.name)]
+    ahead = _face_ahead(armature, head)
+    aim = Vector((0.0, CLOSEUP_AIM * head.bone.length, 0.0))
+    spots, seens, fars, goals = [], [], [], []
+    for m, c in zip(heads, cams):
+        spot = m @ aim
+        there = c.translation - spot
+        far = max(there.length, 1e-9)
+        seen = there / far
+        facing = m.to_3x3() @ ahead
+        goal = _face_swing(seen, facing.normalized(), spot, far, low) if facing.length > 1e-9 else seen.copy()
+        spots.append(spot)
+        seens.append(seen)
+        fars.append(far)
+        goals.append(goal)
+    if all(g.angle(v) < 1e-3 for g, v in zip(goals, seens)):
+        _ROUND.clear()
+        _ROUND[want] = []
+        return []
+    # smoothed (a Gaussian over CLOSEUP_SMOOTH seconds) and turning no faster than CLOSEUP_TURN
+    sigma = max(CLOSEUP_SMOOTH * fps / 4.0, 0.5)
+    reach = int(math.ceil(2.0 * sigma))
+    smooth = []
+    for i in range(len(goals)):
+        total = Vector((0.0, 0.0, 0.0))
+        for j in range(max(0, i - reach), min(len(goals), i + reach + 1)):
+            total += goals[j] * math.exp(-0.5 * ((j - i) / sigma) ** 2)
+        smooth.append(total.normalized() if total.length > 1e-9 else goals[i])
+    step = CLOSEUP_TURN / max(fps, 1.0)
+    for i in range(1, len(smooth)):
+        apart = smooth[i - 1].angle(smooth[i])
+        if apart > step:
+            smooth[i] = Quaternion().slerp(smooth[i - 1].rotation_difference(smooth[i]), step / apart) @ smooth[i - 1]
+    # (less round where a prop, the floor or a wall stands between; that eased in and out over the frames about - on
+    # the share of the push-in it keeps, so where nothing stands between it comes round with the push-in: eased on the
+    # push-in itself it lagged it, not half way round at the moment)
+    pushed = [min(max(e, 0.0), 1.0) for _f, e in keys]
+    shares = _clear_shares(scene, hidden, spots, seens, fars, smooth, pushed, CLOSEUP_CLEAR[0] * height)
+    kept = [share / push if push > 1e-6 else 1.0 for share, push in zip(shares, pushed)]
+    least = [min(kept[max(0, i - reach):i + reach + 1]) for i in range(len(kept))]
+    eased = []
+    for i in range(len(least)):
+        total = weight = 0.0
+        for j in range(max(0, i - reach), min(len(least), i + reach + 1)):
+            w = math.exp(-0.5 * ((j - i) / sigma) ** 2)
+            total += least[j] * w
+            weight += w
+        eased.append(pushed[i] * min(total / max(weight, 1e-9), kept[i]))
+    out = []
+    for (f, _e), e, spot, seen, far, goal, c in zip(keys, eased, spots, seens, fars, smooth, cams):
+        way = Quaternion().slerp(seen.rotation_difference(goal), min(max(e, 0.0), 1.0)) @ seen
+        there = spot + way * far
+        if low is not None and there.z < low and e > 0.0:
+            there.z = low
+        out.append((f, c.inverted() @ there))
+    _ROUND.clear()
+    _ROUND[want] = out
+    return out
+
+
+def _lead(e):
+    """(1.33) How far the push-in's aim is on when it is pushed in `e` (0 .. 1): fully by CLOSEUP_AIM_LEAD, smoothly."""
+    t = min(max(e / CLOSEUP_AIM_LEAD, 0.0), 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _closeup(scene, ride, user, armature, frame, length, focus, height, fps, hidden=()):
     """The push-in on her face on the riding camera (1.28): its focal length up to where her head takes CLOSEUP_SHARE
     of the picture's height (as the scene camera sees it at the moment), over CLOSEUP_IN seconds before frame `frame`,
     held for `length` seconds and eased back; a Damped Track at her head bone, its influence keyed with the zoom, turns
-    the camera onto her face and follows it (without a head bone it zooms on the chest `focus`, lifted). Its cuts."""
+    the camera onto her face and follows it (without a head bone it zooms on the chest `focus`, lifted); 1.33: and
+    it comes round to the front of her face, following it (_round_to_face). Its cuts."""
     head = _bone(armature, HEAD_BONES)
     current = scene.frame_current
     scene.frame_set(int(frame))
@@ -350,8 +545,16 @@ def _closeup(scene, ride, user, armature, frame, length, focus, height, fps):
     shares = ([(frame - before + k, e) for k, e in enumerate(eased_in)] + [(hold, 1.0)]
               + [(hold + k, e) for k, e in enumerate(eased_out, 1)])
     _key(ride, '["%s"]' % ZOOM, [(f, 1.0 + (zoom - 1.0) * e) for f, e in shares])
-    if head is not None:
-        _key(ride, 'constraints["%s"].influence' % AIM, shares)
+    if head is not None:  # (on ahead of the push-in: it comes round her face with it)
+        _key(ride, 'constraints["%s"].influence' % AIM,
+             [(f, _lead(e)) for f, e in shares])
+    if head is not None:  # (1.33) round to her face as it pushes in, following it, and back as it eases out
+        every = dict(shares)
+        frames = range(frame - before, hold + after + 1)
+        keys = _round_to_face(scene, user, armature, head, [(f, every.get(f, 1.0)) for f in frames], hidden,
+                              armature.matrix_world.translation.z + CLOSEUP_LOW * height, fps, height)
+        if keys:
+            _key(ride, "location", keys)
     return [(frame - before, ride), (hold + after + 1, None)]
 
 
@@ -407,6 +610,8 @@ def sync(settings, mask, moment, focus, armature=None, height=1.0, rise=None, hi
         ride = _riding(mask, user, collection)
         _clear_keys(ride)
         ride[ZOOM] = 1.0
+        ride.location = (0.0, 0.0, 0.0)  # (1.33: the push-in's swing round her face left it elsewhere)
+        ride.rotation_euler = (0.0, 0.0, 0.0)
         if style != "CLOSEUP":
             for con in [c for c in ride.constraints if c.name == AIM]:
                 ride.constraints.remove(con)
@@ -421,7 +626,7 @@ def sync(settings, mask, moment, focus, armature=None, height=1.0, rise=None, hi
         elif style == "RISE":
             cuts = _rise(ride, user, rise, focus, height, fps)
         elif style == "CLOSEUP":
-            cuts = _closeup(scene, ride, user, armature, frame, settings.shot_length, focus, height, fps)
+            cuts = _closeup(scene, ride, user, armature, frame, settings.shot_length, focus, height, fps, hidden)
         elif style == "PUNCH":
             before, after = max(int(round(0.07 * fps)), 2), max(int(round(0.15 * fps)), 3)
             _key(ride, '["%s"]' % ZOOM, [(frame - before, 1.0), (frame, PUNCH), (frame + 1, PUNCH),

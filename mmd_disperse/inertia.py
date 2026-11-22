@@ -22,7 +22,8 @@ BACK = (0.9, 0.3)  # ... the big tendrils'
 LIMIT = 0.35  # the lag is at most this share of the length
 STEPS = 4  # spring steps a frame
 P_KEY = "mmd_disperse_inertia_key"  # on what carries a lag: what it was worked out for
-_PLAYED = {}  # motion key -> {bone: [world matrices]} while Blender runs
+_PLAYED = {}  # motion key -> {bone: [world matrices]} while Blender runs (1.33: a few of them, the latest last)
+KEEP = 4  # (1.33) replays kept: the inertia's and the push-in's (shots.py) both
 
 
 def forget():
@@ -61,14 +62,17 @@ def _limit(lag, length):
     return lag * scale[:, None]
 
 
-def play(scene, armature, bones, frames, hidden, key=None):
+def play(scene, armature, bones, frames, hidden, key=None, objects=()):
     """World matrices of the pose bones `bones` of `armature` at each of `frames`, played in order with the objects
     `hidden` off meanwhile (kept under `key` for the next time). The rigid body world is off meanwhile unless it is
     baked: the head and the chest are the dance's, and stepping it from here would fill its cache from the wrong
-    start (switched on again, its cache is outdated and plays again from its first frame)."""
+    start (switched on again, its cache is outdated and plays again from its first frame). 1.33: the world matrices
+    of `objects` too, under ("OB", their name)."""
     if key is not None and key in _PLAYED:
         return _PLAYED[key]
     out = {name: [] for name in bones}
+    for ob in objects:
+        out[("OB", ob.name)] = []
     current = scene.frame_current
     off = [ob for ob in hidden if ob is not None and not ob.hide_viewport]
     world = scene.rigidbody_world
@@ -84,6 +88,8 @@ def play(scene, armature, bones, frames, hidden, key=None):
             mw = armature.matrix_world.copy()
             for name in bones:
                 out[name].append(mw @ armature.pose.bones[name].matrix)
+            for ob in objects:
+                out[("OB", ob.name)].append(ob.matrix_world.copy())
     finally:
         for ob in off:
             ob.hide_viewport = False
@@ -91,7 +97,8 @@ def play(scene, armature, bones, frames, hidden, key=None):
             world.enabled = True
         scene.frame_set(current)
     if key is not None:
-        _PLAYED.clear()
+        while len(_PLAYED) >= KEEP:
+            del _PLAYED[next(iter(_PLAYED))]
         _PLAYED[key] = out
     return out
 

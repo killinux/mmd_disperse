@@ -49,9 +49,9 @@ INNER = "MMDD Inner"
 P_INNER = "mmd_disperse_inner"
 LAYER = "MMDD Layer"
 P_LAYER = "mmd_disperse_layer"
-LAYER_REVISION = 4  # bumped when the undersuit's nodes change (1.29: the snap back, the roaring mouth; 1.31: the goo
-# streaming in as it snaps back; 1.33: the face's lips round the eyes, rounded glossy teeth, the jaw dropping): made
-# again
+LAYER_REVISION = 5  # bumped when the undersuit's nodes change (1.29: the snap back, the roaring mouth; 1.31: the goo
+# streaming in as it snaps back; 1.33: the face's lips round the eyes, rounded glossy teeth, the jaw dropping; 1.35: the
+# split mask's opening up to her brow): made again
 RETRACT_FLOW = 0.55  # 1.31: the goo's smears and veins come this share of the way in to her chest as it snaps back
 SWALLOW = "MMDD Swallow"  # 1.34 (swallow.py): her hair turning into wet goo as the symbiote swallows it
 P_SWALLOW = "mmd_disperse_swallow_coat"
@@ -1689,6 +1689,8 @@ GUM_COLOR = (0.16, 0.012, 0.022)
 WHITE_GLOSS = (0.5, 0.18)  # ... and the eyes and teeth glossy: this much of a white reflection this rough
 SPLIT_SHAPE = (0.9, 1.25, 1.7, 0.3)  # the mask splitting: half the opening at its widest, the face's half width and
 # half height (eye distances), how far under the eye line the face's middle is
+SPLIT_TOP = 1.2  # (1.35) ... and its half height above the middle: the goo stays on her brow and her head (a hood round
+# her face; up to 1.7 her head showed bald once the goo had swallowed her hair)
 FACE_DEPTH = (0.7, 1.0)  # the front of her head: this far from the eyes' plane the face marks fade (eye distances)
 
 
@@ -1821,10 +1823,13 @@ def _symbiote_face(nt, rest, shader, x, y, goo=None):
             nt.links.new(coat_bump.outputs["Normal"], coat)
     # --- the mask splitting down the middle: her face shows inside a band round the middle line, Split Open wide
     opening = m("MULTIPLY", strengths[" Split Open"], SPLIT_SHAPE[0])
+    upright = m("ADD", gz, SPLIT_SHAPE[3])
+    tall = m("SUBTRACT", SPLIT_SHAPE[2], m("MULTIPLY", m("GREATER_THAN", upright, 0.0),
+                                           SPLIT_SHAPE[2] - SPLIT_TOP))  # (1.35: less above its middle)
     face = m("SUBTRACT", 1.0, smooth(m("ADD", m("MULTIPLY", m("DIVIDE", gx, SPLIT_SHAPE[1]),
                                                   m("DIVIDE", gx, SPLIT_SHAPE[1])),
-                                         m("MULTIPLY", m("DIVIDE", m("ADD", gz, SPLIT_SHAPE[3]), SPLIT_SHAPE[2]),
-                                           m("DIVIDE", m("ADD", gz, SPLIT_SHAPE[3]), SPLIT_SHAPE[2]))), 0.85, 1.0))
+                                         m("MULTIPLY", m("DIVIDE", upright, tall), m("DIVIDE", upright, tall))),
+                                     0.85, 1.0))
     split = m("MULTIPLY", m("MULTIPLY", m("SUBTRACT", 1.0, smooth(m("ABSOLUTE", gx), m("MULTIPLY", opening, 0.85),
                                                                  opening)),
                             smooth(opening, 0.0, 0.02)), m("MULTIPLY", face, front), clamp=True)

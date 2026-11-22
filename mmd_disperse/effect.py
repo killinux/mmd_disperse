@@ -760,13 +760,22 @@ def _update_ridge(ob, retract, height):
             mod[ids["Drop Fling"]] = RETRACT_DROPS[2] * height if on else 0.0
             if on and ids.get("Drop Material") is not None:
                 mod[ids["Drop Material"]] = materials.ensure_goo_material()
+        if ids.get("Retract Strands") is not None:  # (1.35: strands left stretched from her limbs' far ends)
+            on = retract is not None
+            mod[ids["Retract Strands"]] = (RETRACT_STRANDS[0] / (RETRACT_STRANDS[3] * BODY_AREA * height * height)
+                                           if on else 0.0)
+            mod[ids["Strand Width"]] = RETRACT_STRANDS[1] * height if on else 0.0
+            mod[ids["Strand Snap"]] = RETRACT_STRANDS[2] * height if on else 0.0
 
 
 RETRACT = 0.45  # 1.29: seconds the goo takes to snap back into her chest ...
 RETRACT_RIM = 0.04  # ... the edge of what is left of it this soft (a share of her height) ...
 RETRACT_RIDGE = 0.02  # ... (1.31) and the goo bunches up in a ridge this high just inside it ...
 RETRACT_DROPS = (160, 0.007, 0.07)  # ... (1.32) and flings about this many drops off its edge in all, this big
-# (radius) and flying this far (shares of her height)
+# (radius) and flying this far (shares of her height) ...
+RETRACT_STRANDS = (14, 0.008, 0.3, 0.3)  # ... (1.35) and leaves about this many strands of goo stretched from her
+# limbs' far ends to it, this thick (radius), snapping about this long (shares of her height; her far ends are about
+# this share of her skin)
 BODY_AREA = 0.7  # (a body's skin is about this many times its height squared)
 PRELUDE_BEATS = 1.1  # the veins' prelude: this many heartbeats a second at first (then faster, 2.6 times by its end)
 BACK_EMERGE = 0.06  # the big tendrils off her back come out once the edge is this far past their root ...

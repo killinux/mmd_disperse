@@ -6356,6 +6356,79 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.34 checks")
 
+    # --- 1.35: as the goo snaps back it leaves strands of goo stretched between her limbs' far ends and its edge,
+    # thinning, snapping, their free ends flying back to it
+    saved35_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    s.trigger, s.finale, s.beat_sync, s.time_warp, s.warp_effect = "NONE", False, False, "NONE", False
+    s.impact_enable, s.body_grow, s.surface_prelude, s.venom_back, s.venom_inertia = False, 0.0, 0.0, 0, 0.0
+    s.path, s.seeds, s.entrance, s.exit_style, s.easing = "SURFACE", "ORIGIN", "GROW", "SHRINK", "LINEAR"
+    s.layer_width, s.layer_stay, s.edge_glow, s.frame_start, s.frame_end = 0.3 * height, False, False, 40, 160
+    s.venom_enable, s.old_surface, s.layer_enable, s.layer_style = True, "VEINS", True, "GOO"
+    s.venom_eyes, s.venom_split, s.venom_roar, s.venom_retract, s.venom_retract_after = True, False, False, True, 1.0
+    s.moment_at, s.shot_enable, s.venom_hair = "FACE", False, False
+    s.base, s.target = base_root, target_root
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.35: built snapping back")
+    when35_ = effect._retract_frames(s, s.mask)
+    body35_ = max(target.meshes, key=lambda m_: len(m_.data.vertices))
+    mod35_ = next((m_ for m_ in body35_.modifiers if m_.type == "NODES" and m_.node_group is not None
+                   and m_.node_group.name == ng33_.TARGET_GROUP), None)
+    ids35_ = ng33_.input_identifiers(mod35_.node_group) if mod35_ is not None else {}
+    if when35_ is not None and ids35_.get("Retract Strands") is not None:
+        strands35_ = float(mod35_[ids35_["Retract Strands"]])
+
+        def strand_points35_(f_, on_=True):
+            """(points of the evaluated body carrying a strand's root, their roots) at frame f_ (with the strands, or
+            without)"""
+            mod35_[ids35_["Retract Strands"]] = strands35_ if on_ else 0.0
+            body35_.update_tag()
+            scene.frame_set(f_)
+            bpy.context.view_layer.update()
+            ev_ = body35_.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            me_ = ev_.to_mesh()
+            try:
+                a_ = me_.attributes.get("mmdd_sr")
+                roots_ = np.zeros(0)
+                if a_ is not None and len(a_.data):
+                    roots_ = np.zeros(len(a_.data) * 3)
+                    a_.data.foreach_get("vector", roots_)
+                    roots_ = roots_.reshape(-1, 3)
+                n_ = int((np.abs(roots_).sum(axis=1) > 0).sum()) if len(roots_) else 0
+                return n_, len(me_.vertices)
+            finally:
+                ev_.to_mesh_clear()
+
+        mid35_ = int(when35_[0] + 0.55 * when35_[1])
+        with35_, all35_ = strand_points35_(mid35_)
+        without35_, none35_ = strand_points35_(mid35_, False)
+        before35_, _b35 = strand_points35_(int(when35_[0]) - 2)
+        after35_, _a35 = strand_points35_(int(when35_[0] + when35_[1] + ng33_.SNAP_STRANDS[3]) + 3)
+        mod35_[ids35_["Retract Strands"]] = strands35_
+        body35_.update_tag()
+        check(strands35_ > 0.0 and with35_ > 0 and all35_ > none35_ and without35_ == 0 and before35_ == 0
+              and after35_ == 0,
+              "strands stretched from her far ends half way in (%d points; %d more than without), none before it "
+              "snaps back nor once it is all in" % (with35_, all35_ - none35_))
+        # Snaps Back off: none asked for
+        s.venom_retract = False
+        check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.35: built not snapping back")
+        mod35_ = next((m_ for m_ in body35_.modifiers if m_.type == "NODES" and m_.node_group is not None
+                       and m_.node_group.name == ng33_.TARGET_GROUP), None)  # (a build makes our modifier again: the
+        # one held from before is gone, and reading it crashes Blender 3.6)
+        ids35_ = ng33_.input_identifiers(mod35_.node_group) if mod35_ is not None else {}
+        check(mod35_ is not None and float(mod35_[ids35_["Retract Strands"]]) == 0.0, "not snapping back: no strands")
+    else:
+        check(False, "1.35: snapping back with strands (%s, %s)" % (when35_, sorted(ids35_)[:3]))
+    for key_, value_ in saved35_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.35 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

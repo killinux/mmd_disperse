@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 26
+VERSION = 27
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -269,7 +269,16 @@ RIDGE_INPUTS = (
     ("Drop Size", "NodeSocketFloat", 0.0, 0.0, 1e9, None),
     ("Drop Fling", "NodeSocketFloat", 0.0, 0.0, 1e9, None),
     ("Drop Material", "NodeSocketMaterial", None, None, None, None),
+    # (1.35) strands of goo it leaves stretched between her limbs' far ends and that edge: this many on each unit of
+    # the outfit's area out there (0: none), this thick (radius), snapping at about this long (object units)
+    ("Retract Strands", "NodeSocketFloat", 0.0, 0.0, 1e9, None),
+    ("Strand Width", "NodeSocketFloat", 0.0, 0.0, 1e9, None),
+    ("Strand Snap", "NodeSocketFloat", 0.0, 0.0, 1e9, None),
 )
+SNAP_STRANDS = (0.55, 10, 0.12, 4.0, 0.3)  # (1.35) the strands: from points this share of the ball's reach or farther
+# out, this many points along each, sagging this share of their length, the free end flying back in this many frames,
+# bowing out of her surface this share of their length (straight, from a point of a limb to another, they ran through
+# it)
 DROP_LIFE = 1.6  # (1.32) a drop flies for this many times the frames the goo takes to snap back
 DROP_STRETCH = (0.3, 3.0)  # (1.33) ... stretched the way it flies: 1 + this times its speed (in Drop Flings over its
 # life), at most this
@@ -1602,6 +1611,7 @@ def build_target_group(field_group, venom_group):
     b.feed(d_mat.inputs["Geometry"], d_smooth.outputs["Geometry"])
     b.feed(d_mat.inputs["Material"], gi.outputs["Drop Material"])
     retract_drops = b.switch("GEOMETRY", d_on, None, d_mat.outputs["Geometry"], x=5300, y=-5300)
+    retract_strands = _snap_strands(b, gi, suit, me, r_frame, r_ball, 1100, -9000)
     # Inner glow: 1 at the edge, fading over Inner Depth; materials light up the back faces there, the inside of the
     # outfit seen through the cut.
     cut = b.math("SUBTRACT", 1.0, b.math("DIVIDE", b.math("ABSOLUTE", b.math("SUBTRACT", d, radius, x=-700, y=-3400),
@@ -2060,8 +2070,129 @@ def build_target_group(field_group, venom_group):
     # 1.12: the spirit self (the Dharma form, three heads and six arms) of what the new outfit shows
     spirit = _spirit(b, gi, geo, me, radius, 4000, 56000)
     b.feed(go.inputs["Geometry"], b.join([_toon(b, gi, join.outputs["Geometry"], True, 2200, 4000), spirit,
-                                          retract_drops], x=2400, y=250))
+                                          retract_drops, retract_strands], x=2400, y=250))
     return ng
+
+
+def _snap_strands(b, gi, suit, me, frame, ball, x, y):
+    """(1.35) Strands of goo left stretched between her limbs' far ends and the edge as the goo snaps back
+    (RIDGE_INPUTS: the ball the coat is left in shrinks to nothing; `ball` its radius now, `frame` the effect's frame):
+    points spread over the coat out at its far ends (SNAP_STRANDS[0] of the ball's reach from the centre or farther),
+    each from the frame the edge passes it a strand from where it is to where the edge is on its way in (in her rest
+    pose on the line to the centre as far out as the ball's radius: the coat's point nearest to that, where it is
+    now), thinning as the edge rushes in, sagging, snapping once as long as Strand Snap (give or take) - or when the
+    goo is all in - its free end flying back to the edge in SNAP_STRANDS[3] frames. Nothing without Retract Strands
+    or outside that time."""
+    recoil = SNAP_STRANDS[3]
+    on = b.boolean("AND", b.compare("GREATER_THAN", gi.outputs["Retract Strands"], 0.0, x=x, y=y),
+                   b.compare("GREATER_THAN", gi.outputs["Retract Frames"], 0.5, x=x, y=y - 150), x=x + 200, y=y - 50)
+    window = b.boolean("AND", b.compare("GREATER_THAN", frame, gi.outputs["Retract At"], x=x, y=y - 300),
+                       b.compare("LESS_THAN", frame, b.math("ADD", b.math(
+                           "ADD", gi.outputs["Retract At"], gi.outputs["Retract Frames"], x=x - 200, y=y - 450),
+                           recoil, x=x, y=y - 450), x=x + 200, y=y - 400), x=x + 400, y=y - 350)
+    on = b.boolean("AND", on, window, x=x + 600, y=y - 200)
+    reach = b.math("MAXIMUM", gi.outputs["Retract Reach"], 1e-6, x=x, y=y - 600)
+    rest, has_rest = b.named_attribute(ATTR_REST, "FLOAT_VECTOR", x=x, y=y - 750)
+    rest = b.switch("VECTOR", has_rest, b.node("GeometryNodeInputPosition", x, y - 900).outputs[0], rest, x=x + 200,
+                    y=y - 800)
+    far = b.compare("GREATER_THAN", b.vmath("DISTANCE", rest, gi.outputs["Retract Centre"], x=x + 400, y=y - 800),
+                    b.math("MULTIPLY", reach, SNAP_STRANDS[0], x=x + 400, y=y - 950), x=x + 600, y=y - 850)
+    spread = b.node("GeometryNodeDistributePointsOnFaces", x + 800, y - 600, distribute_method="RANDOM")
+    b.feed(spread.inputs["Mesh"], suit)
+    b.feed(spread.inputs["Selection"], far)
+    b.feed(spread.inputs["Density"], gi.outputs["Retract Strands"])
+    spread.inputs["Seed"].default_value = 53
+    # each point: when the edge passes it, when its strand snaps (rest lengths: as far in as the edge has come), how far
+    # its free end has flown back
+    away = b.vmath("SUBTRACT", rest, gi.outputs["Retract Centre"], x=x + 1000, y=y - 800)
+    dist = b.math("MAXIMUM", b.vmath("LENGTH", away, x=x + 1200, y=y - 800), 1e-6, x=x + 1400, y=y - 800)
+    rnd = b.white_noise(b.vmath("SCALE", rest, scale=17.3, x=x + 1000, y=y - 1000), x=x + 1200, y=y - 1000)[0]
+    snap = b.math("MULTIPLY", gi.outputs["Strand Snap"], b.math("MULTIPLY_ADD", rnd, 0.8, 0.6, x=x + 1400, y=y - 1050),
+                  x=x + 1600, y=y - 1050)
+
+    def at_radius(left, xx, yy):  # (the frame the ball's radius is down to `left`: Reach (1 - u^2) = left)
+        u = b.math("SQRT", b.math("MAXIMUM", b.math("SUBTRACT", 1.0, b.math("DIVIDE", left, reach, x=xx, y=yy),
+                                                    x=xx + 200, y=yy), 0.0, x=xx + 400, y=yy), x=xx + 600, y=yy)
+        return b.math("MULTIPLY_ADD", b.math("MINIMUM", u, 1.0, x=xx + 800, y=yy), gi.outputs["Retract Frames"],
+                      gi.outputs["Retract At"], x=xx + 1000, y=yy)
+
+    born = at_radius(dist, x + 1600, y - 1200)
+    snapped = at_radius(b.math("SUBTRACT", dist, snap, x=x + 1400, y=y - 1350), x + 1600, y - 1350)
+    flown = b.map_range(frame, snapped, b.math("ADD", snapped, recoil, x=x + 2800, y=y - 1400), x=x + 3000,
+                        y=y - 1350, smooth=True)
+    live = b.delete(spread.outputs["Points"], b.boolean("NOT", b.boolean(
+        "AND", b.compare("GREATER_THAN", frame, born, x=x + 3000, y=y - 1100),
+        b.compare("LESS_THAN", flown, 1.0, x=x + 3000, y=y - 1250), x=x + 3200, y=y - 1150), x=x + 3400, y=y - 1150),
+        "POINT", x=x + 3600, y=y - 600)
+    # where the edge is on its way in, where it is now: the coat's point nearest to it in her rest pose
+    posed = b.store(suit, "mmdd_posed", b.node("GeometryNodeInputPosition", x + 1000, y - 1600).outputs[0],
+                    data_type="FLOAT_VECTOR", x=x + 1200, y=y - 1550)
+    at_rest = b.set_position(posed, position=rest, x=x + 1400, y=y - 1550)
+    edge_rest = b.vmath("ADD", gi.outputs["Retract Centre"], b.vmath("SCALE", away, scale=b.math(
+        "DIVIDE", b.math("MAXIMUM", ball, 0.0, x=x + 3200, y=y - 1800), dist, x=x + 3400, y=y - 1800),
+        x=x + 3600, y=y - 1750), x=x + 3800, y=y - 1700)
+    nearest = b.node("GeometryNodeSampleNearestSurface", x + 4000, y - 1600, data_type="FLOAT_VECTOR")
+    b.feed(nearest.inputs["Mesh"], at_rest)
+    b.feed(_enabled(nearest.inputs, "Value")[0], b.named_attribute("mmdd_posed", "FLOAT_VECTOR", x=x + 3800,
+                                                                    y=y - 1950)[0])
+    b.feed(nearest.inputs["Sample Position"], edge_rest)
+    root = _enabled(nearest.outputs, "Value")[0]
+    here = b.node("GeometryNodeInputPosition", x + 4000, y - 1350).outputs[0]
+    free = b.vmath("ADD", here, b.vmath("SCALE", b.vmath("SUBTRACT", root, here, x=x + 4200, y=y - 1400), scale=flown,
+                                        x=x + 4400, y=y - 1400), x=x + 4600, y=y - 1350)
+    ends = b.store(b.store(live, "mmdd_sf", free, data_type="FLOAT_VECTOR", x=x + 3800, y=y - 600), "mmdd_sr", root,
+                   data_type="FLOAT_VECTOR", x=x + 4000, y=y - 600)
+    ends = b.store(ends, "mmdd_sn", spread.outputs["Normal"], data_type="FLOAT_VECTOR", x=x + 4100, y=y - 450)
+    ends = b.store(ends, "mmdd_sk", b.math("SUBTRACT", 1.0, flown, x=x + 4200, y=y - 1200), x=x + 4200, y=y - 600)
+    line = b.node("GeometryNodeCurvePrimitiveLine", x + 4000, y - 300, mode="POINTS")
+    line.inputs["Start"].default_value = (0.0, 0.0, 0.0)
+    line.inputs["End"].default_value = (0.0, 0.0, 1.0)
+    res = b.node("GeometryNodeResampleCurve", x + 4200, y - 300)
+    b.feed(res.inputs["Curve"], line.outputs["Curve"])
+    res.inputs["Count"].default_value = SNAP_STRANDS[1]
+    inst = b.node("GeometryNodeInstanceOnPoints", x + 4400, y - 600)
+    b.feed(inst.inputs["Points"], ends)
+    b.feed(inst.inputs["Instance"], res.outputs["Curve"])
+    real = b.node("GeometryNodeRealizeInstances", x + 4600, y - 600)
+    b.feed(real.inputs["Geometry"], inst.outputs["Instances"])
+    w = b.node("GeometryNodeSplineParameter", x + 4600, y - 900).outputs["Factor"]
+    end_a = b.named_attribute("mmdd_sf", "FLOAT_VECTOR", x=x + 4600, y=y - 1050)[0]
+    end_b = b.named_attribute("mmdd_sr", "FLOAT_VECTOR", x=x + 4600, y=y - 1200)[0]
+    kept = b.named_attribute("mmdd_sk", "FLOAT", x=x + 4600, y=y - 1350)[0]
+    span = b.vmath("SUBTRACT", end_b, end_a, x=x + 4800, y=y - 1100)
+    length = b.vmath("LENGTH", span, x=x + 5000, y=y - 1100)
+    arch = b.math("SINE", b.math("MULTIPLY", w, math.pi, x=x + 4800, y=y - 1400), x=x + 5000, y=y - 1400)
+    sag = b.vmath("SCALE", _unrotate(b, me, (0.0, 0.0, -1.0), x + 4800, y - 1600), scale=b.math("MULTIPLY", b.math(
+        "MULTIPLY", length, SNAP_STRANDS[2], x=x + 5000, y=y - 1650), b.math("MULTIPLY", arch, kept, x=x + 5000,
+                                                                             y=y - 1800), x=x + 5200, y=y - 1700),
+        x=x + 5400, y=y - 1650)
+    bow = b.vmath("SCALE", b.named_attribute("mmdd_sn", "FLOAT_VECTOR", x=x + 4800, y=y - 1900)[0], scale=b.math(
+        "MULTIPLY", b.math("MULTIPLY", length, SNAP_STRANDS[4], x=x + 5000, y=y - 1950), arch, x=x + 5200, y=y - 1950),
+        x=x + 5400, y=y - 1900)
+    pos = b.vmath("ADD", b.vmath("ADD", b.vmath("ADD", end_a, b.vmath("SCALE", span, scale=w, x=x + 5200, y=y - 1200),
+                                              x=x + 5400, y=y - 1200), sag, x=x + 5600, y=y - 1300), bow, x=x + 5800,
+                  y=y - 1400)
+    shaped = b.set_position(real.outputs["Geometry"], position=pos, x=x + 5000, y=y - 600)
+    # thinner the longer it is stretched (down to a half), a little thinner still in its middle
+    thin = b.math("MAXIMUM", b.math("SUBTRACT", 1.0, b.math("MULTIPLY", b.math("DIVIDE", length, b.math(
+        "MAXIMUM", gi.outputs["Strand Snap"], 1e-6, x=x + 5200, y=y - 2000), x=x + 5400, y=y - 2000), 0.6, x=x + 5500,
+        y=y - 2000), x=x + 5600, y=y - 2000), 0.5, x=x + 5800, y=y - 2000)
+    radius = b.math("MULTIPLY", b.math("MULTIPLY", gi.outputs["Strand Width"], thin, x=x + 6000, y=y - 2000), b.math(
+        "SUBTRACT", 1.0, b.math("MULTIPLY", arch, 0.3, x=x + 5800, y=y - 2150), x=x + 6000, y=y - 2150),
+        x=x + 6200, y=y - 2050)
+    sized = b.node("GeometryNodeSetCurveRadius", x + 5200, y - 600)
+    b.feed(sized.inputs["Curve"], shaped)
+    b.feed(sized.inputs["Radius"], radius)
+    circle = b.node("GeometryNodeCurvePrimitiveCircle", x + 5200, y - 900, mode="RADIUS")
+    circle.inputs["Resolution"].default_value = 6
+    circle.inputs["Radius"].default_value = 1.0
+    tube = b.curve_to_mesh(sized.outputs["Curve"], circle.outputs["Curve"], x=x + 5400, y=y - 600)
+    smooth = b.node("GeometryNodeSetShadeSmooth", x + 5600, y - 600)
+    b.feed(smooth.inputs["Geometry"], tube)
+    mat = b.node("GeometryNodeSetMaterial", x + 5800, y - 600)
+    b.feed(mat.inputs["Geometry"], smooth.outputs["Geometry"])
+    b.feed(mat.inputs["Material"], gi.outputs["Drop Material"])
+    return b.switch("GEOMETRY", on, None, mat.outputs["Geometry"], x=x + 6000, y=y - 300)
 
 
 SQUASH = 0.35  # how flat the body is squashed (its height)

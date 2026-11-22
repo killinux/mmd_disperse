@@ -48,6 +48,7 @@ TITLE_TEXT = "MMDD Title Text"  # its String to Curves node (finish.py sets its 
 TONGUE_GROUP = "MMDDisperse Tongue"  # 1.29 (roar.py): the symbiote's tongue
 SLIME_GROUP = "MMDDisperse Slime"  # 1.31 (roar.py): strands of slime between its jaws
 FANGS_GROUP = "MMDDisperse Fangs"  # 1.33 (roar.py): the symbiote's 3D fangs
+SWALLOW_GROUP = "MMDDisperse Swallow"  # 1.34 (swallow.py): the goo swallows her hair
 
 ATTR_EDGE = "disperse_edge"
 ATTR_LOCK = "disperse_lock"
@@ -609,6 +610,26 @@ FANGS_INPUTS = (  # 1.33 (roar.py): the grin opening and shutting, the jaws part
     ("Effect Clock", "NodeSocketBool", False, None, None, None),
     ("Effect Time", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
 )
+SWALLOW_INPUTS = (  # 1.34 (swallow.py): the hair's points to swallow marked ATTR_HAIR; times in frames, sizes in the
+    # hair mesh's object space
+    ("Skull", "NodeSocketObject", None, None, None, None),
+    ("Inside", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
+    ("Near", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
+    ("Reach", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
+    ("Soft", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
+    ("Grab", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
+    ("From", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+    ("Frames", "NodeSocketFloat", 20.0, 0.0, 1e6, None),
+    ("Back From", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+    ("Back Frames", "NodeSocketFloat", 10.0, 0.0, 1e6, None),
+    ("Effect Clock", "NodeSocketBool", False, None, None, None),
+    ("Effect Time", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
+)
+ATTR_HAIR = "mmdd_hair"  # (1.34) 1 on the points of her hair the goo swallows (swallow.py writes it)
+ATTR_SWALLOW = "mmdd_swallow"  # (1.34) how far the goo coats her hair there (0 .. 1), for its material
+SWALLOW_REEL = 0.22  # (1.34) the goo grabs her hair at its roots in this share of the swallow (the top of her head is
+# covered by then), then reels it in, slowly, fast, slowly (smoothstep: fast at first, it was all gone in three frames
+# before the slow motion of the big moment set in)
 FANG_POINTS = 6  # points along a fang ...
 FANG_TILT = 0.35  # ... pointing this much out of her face too (along her face they lie in it: they stand out) ...
 FANG_CURVE = 0.06  # ... its tip bent back this share of its length ...
@@ -5996,6 +6017,70 @@ def ensure_fangs_group():
     if not _is_current(FANGS_GROUP):
         build_fangs_group()
     return bpy.data.node_groups[FANGS_GROUP]
+
+
+def build_swallow_group():
+    """(1.34, swallow.py) The goo swallows her hair, on the points of the mesh marked ATTR_HAIR (1): from From over
+    Frames the goo grabs it at its roots (ATTR_SWALLOW 0 -> 1 on it, for its material: an edge Soft wide going out
+    Grab from Near, about where its roots are, in SWALLOW_REEL of the time), then reels it in towards the middle of her
+    head (the Skull object's origin, riding on her head): every point the same way nearer (Reach in all: then all of it
+    is Inside that far from the middle, under the goo of her head), slowly, fast, slowly, the roots gone in first, the
+    tips last; the goo's edge goes out along it as much, so the hair streams in as it was and turns to goo
+    just before it goes in. From Back From over Back Frames the other way round: out again, then the goo leaves it."""
+    ng = _new_group(SWALLOW_GROUP, is_modifier=True)
+    _add_socket(ng, "Geometry", "INPUT", "NodeSocketGeometry")
+    for spec in SWALLOW_INPUTS:
+        _add_socket(ng, spec[0], "INPUT", *spec[1:])
+    _add_socket(ng, "Geometry", "OUTPUT", "NodeSocketGeometry")
+    b = _Builder(ng)
+    gi = b.node("NodeGroupInput", -2200, 0)
+    go = b.node("NodeGroupOutput", 1200, 0)
+    frame = b.switch("FLOAT", gi.outputs["Effect Clock"], b.node("GeometryNodeInputSceneTime", -2200, 600).outputs[
+        "Frame"], gi.outputs["Effect Time"], x=-2000, y=600)
+
+    def window(start, frames, x, y):  # (0 -> 1 from start over frames)
+        return b.map_range(frame, start, b.math("ADD", start, b.math("MAXIMUM", frames, 1e-3, x=x - 200, y=y - 100),
+                                                 x=x - 100, y=y - 100), x=x, y=y)
+
+    took = b.math("MULTIPLY", window(gi.outputs["From"], gi.outputs["Frames"], -1700, 600),
+                  b.math("SUBTRACT", 1.0, window(gi.outputs["Back From"], gi.outputs["Back Frames"], -1700, 400),
+                         x=-1500, y=400), x=-1300, y=500)
+    info = b.node("GeometryNodeObjectInfo", -1900, -100, transform_space="RELATIVE")
+    b.feed(info.inputs["Object"], gi.outputs["Skull"])
+    centre = info.outputs["Location"]
+    rel = b.vmath("SUBTRACT", b.node("GeometryNodeInputPosition", -1900, -400).outputs[0], centre, x=-1700, y=-300)
+    d0 = b.vmath("LENGTH", rel, x=-1500, y=-300)
+    hair = b.named_attribute(ATTR_HAIR, "FLOAT", x=-1900, y=-700)[0]
+    # reeled in: every point the same way nearer the middle, but none nearer than Inside (nor any already nearer)
+    reel = b.map_range(took, SWALLOW_REEL, 1.0, x=-1100, y=-600, smooth=True)
+    pulled = b.math("MULTIPLY", gi.outputs["Reach"], reel, x=-900, y=-500)
+    # the goo on it (on where it is before it is reeled in): its edge Grab out from the roots, then as far again as
+    # the hair has gone in
+    soft = gi.outputs["Soft"]
+    edge = b.math("ADD", b.math("ADD", b.math("SUBTRACT", gi.outputs["Near"], soft, x=-1300, y=200), b.math(
+        "MULTIPLY", gi.outputs["Grab"], b.map_range(took, 0.0, SWALLOW_REEL, x=-1300, y=400), x=-1100, y=300),
+        x=-900, y=250), pulled, x=-700, y=200)
+    coat = b.math("MULTIPLY", b.map_range(d0, b.math("SUBTRACT", edge, soft, x=-700, y=100), edge, 1.0, 0.0,
+                                          x=-500, y=0, smooth=True),
+                  b.math("MULTIPLY", hair, b.compare("GREATER_THAN", took, 1e-4, x=-700, y=-200), x=-500, y=-200),
+                  x=-300, y=-100)
+    coated = b.store(gi.outputs["Geometry"], ATTR_SWALLOW, coat, x=-100, y=0)
+    nearer = b.math("SUBTRACT", d0, pulled, x=-700, y=-450)
+    d = b.math("MINIMUM", d0, b.math("MAXIMUM", nearer, gi.outputs["Inside"], x=-500, y=-450), x=-300, y=-450)
+    moved = b.vmath("ADD", centre, b.vmath("SCALE", rel, scale=b.math("DIVIDE", d, b.math(
+        "MAXIMUM", d0, 1e-6, x=-300, y=-650), x=-100, y=-600), x=100, y=-500), x=300, y=-450)
+    shaped = b.set_position(coated, selection=b.compare("GREATER_THAN", hair, 0.5, x=300, y=-700), position=moved,
+                            x=500, y=0)
+    # (nothing to do before the goo comes or after it has gone)
+    b.feed(go.inputs["Geometry"], b.switch("GEOMETRY", b.compare("GREATER_THAN", took, 1e-4, x=700, y=200),
+                                           gi.outputs["Geometry"], shaped, x=900, y=0))
+    return ng
+
+
+def ensure_swallow_group():
+    if not _is_current(SWALLOW_GROUP):
+        build_swallow_group()
+    return bpy.data.node_groups[SWALLOW_GROUP]
 
 
 def ensure_title_group():

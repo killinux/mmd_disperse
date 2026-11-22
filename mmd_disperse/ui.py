@@ -804,6 +804,7 @@ class MMDDISPERSE_PT_venom(_Panel, bpy.types.Panel):
         sub_f = sub.column(align=True)
         sub_f.active = s.venom_eyes and s.venom_teeth
         sub_f.prop(s, "venom_fangs")
+        sub.prop(s, "venom_hair")
         sub.prop(s, "venom_split")
         sub2 = sub.column(align=True)
         sub2.active = s.venom_eyes and s.venom_split

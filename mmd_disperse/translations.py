@@ -791,6 +791,12 @@ _ZH = {
     ("*", "The grin's teeth as real fangs standing out of her face, interlocking, catching the light and parting with "
           "the jaws (the drawn ones become gums; 1.33)"):
         "咧嘴的牙做成从脸上立起来的真牙：上下交错、会反光、跟着嘴张开（画在脸上的那排牙变成牙龈；1.33）",
+    ("*", "Swallows Her Hair"): "吞掉头发",
+    ("*", "With the eyes: the goo runs up her hair and reels it into her head, a smooth black head like Venom's (a "
+          "dome of goo rounds it off where the model has no skull under its hair); it comes out again as the goo "
+          "snaps back. Her hair: materials with hair, 髪 or 发 in their names (1.34)"):
+        "有眼睛时：黏液顺着头发往上爬，把头发卷进头里，变成毒液那样光溜溜的黑脑袋（模型头发底下没有后脑的，用一层黏液把后脑补圆）；"
+        "黏液缩回时头发再长出来。头发指名字里带 hair、髪 或 发 的材质（1.34）",
     ("*", "Undersuit Stays"): "黏液留在身上（内衬不变回去）",
     ("*", "Mask Splits Open"): "面罩中分露脸",
     ("*", "Splits After"): "盖住后几秒裂开",

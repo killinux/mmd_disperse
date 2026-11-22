@@ -53,6 +53,9 @@ LAYER_REVISION = 4  # bumped when the undersuit's nodes change (1.29: the snap b
 # streaming in as it snaps back; 1.33: the face's lips round the eyes, rounded glossy teeth, the jaw dropping): made
 # again
 RETRACT_FLOW = 0.55  # 1.31: the goo's smears and veins come this share of the way in to her chest as it snaps back
+SWALLOW = "MMDD Swallow"  # 1.34 (swallow.py): her hair turning into wet goo as the symbiote swallows it
+P_SWALLOW = "mmd_disperse_swallow_coat"
+SWALLOW_GLOSS = (0.12, 0.6)  # its roughness and specular (under a clear coat)
 SURFACE = "MMDD Surface"
 P_SURFACE = "mmd_disperse_surface"  # the style the surface nodes were made for
 SURFACE_STYLES = ("VEINS", "FROST", "CHAR", "INK", "STONE", "GOLD", "SILK", "CODE", "PAPERCUT", "TATTOO", "LED",
@@ -104,7 +107,7 @@ P_SWEAT = "mmd_disperse_sweat"
 GHOST = "MMDD Ghost"  # 1.16 (ghost.py): she turns see-through from the feet up, a rim of light flowing up her
 P_GHOST = "mmd_disperse_ghost"
 P_GHOST_BLEND = "mmd_disperse_ghost_blend"  # blend mode to put back once the ghost is gone (Hashed before 4.2)
-_CHAIN = ((REAL + " Cel Mix", 1), (REAL + " Mix", 1), (PORCELAIN + " Mix", 1), (LEATHER + " Mix", 1), (OIL + " Mix", 1), (SURFACE + " Mix", 1), (LAYER + " Mix", 1), (PAINT + " Mix", 1), (TINT + " Mix", 1),
+_CHAIN = ((REAL + " Cel Mix", 1), (REAL + " Mix", 1), (PORCELAIN + " Mix", 1), (LEATHER + " Mix", 1), (OIL + " Mix", 1), (SURFACE + " Mix", 1), (LAYER + " Mix", 1), (SWALLOW + " Mix", 1), (PAINT + " Mix", 1), (TINT + " Mix", 1),
           (INNER + " Mix", 1), (HOLO + " Mix", 1),
           (HUSK + " Mix", 1), (GLOW + " Add", 0), (PRINT + " Add", 0), (SWEAT + " Add", 0), (LINING + " Mix", 1), (GHOST + " Mix", 1),
           (SHADOW + " Mix", 1))
@@ -2372,6 +2375,55 @@ def remove_shadow(mat):
     for node in [n for n in nt.nodes if n.name.startswith(SHADOW)]:
         nt.nodes.remove(node)
     del mat[P_SHADOW]
+
+
+def add_swallow(mat):
+    """(1.34) Where node_groups.ATTR_SWALLOW > 0 (the goo running up her hair as the symbiote swallows it) the surface
+    turns into wet goo: the symbiote's colour, glossy under a clear coat; cut-outs (hair cards) keep their holes."""
+    from .node_groups import ATTR_SWALLOW
+
+    nt = mat.node_tree
+    if nt is None or mat.get(P_SWALLOW):
+        return
+    outputs = _outputs(nt)
+    if not outputs:
+        return
+    x = min(n.location.x for n in outputs) - 250
+    y = min(n.location.y for n in outputs) - 4800
+    attr = _new(nt, "ShaderNodeAttribute", SWALLOW + " Attribute", x - 500, y + 200, attribute_type="GEOMETRY",
+                attribute_name=ATTR_SWALLOW)
+    bsdf = _new(nt, "ShaderNodeBsdfPrincipled", SWALLOW + " BSDF", x - 300, y - 100)
+    _set_input(bsdf, ("Roughness",), SWALLOW_GLOSS[0])
+    _set_input(bsdf, ("Specular IOR Level", "Specular"), SWALLOW_GLOSS[1])
+    _set_input(bsdf, ("Coat Weight", "Clearcoat"), 1.0)
+    _set_input(bsdf, ("Coat Roughness", "Clearcoat Roughness"), 0.03)
+    alpha = _alpha_source(nt)
+    if alpha is not None:  # (hair cards keep their holes)
+        nt.links.new(alpha, bsdf.inputs["Alpha"])
+    for i, out in enumerate(outputs):
+        mix = _new(nt, "ShaderNodeMixShader", "%s Mix %d" % (SWALLOW, i), out.location.x - 180, out.location.y + 900)
+        nt.links.new(attr.outputs[2], mix.inputs[0])  # "Fac" / "Factor"
+        nt.links.new(bsdf.outputs[0], mix.inputs[2])
+        _splice(nt, out, mix)
+    mat[P_SWALLOW] = 1
+
+
+def update_swallow(mat, color, metallic=0.0):
+    """(1.34) The goo on her hair the symbiote's colour (and as metallic as its goo)."""
+    bsdf = mat.node_tree.nodes.get(SWALLOW + " BSDF") if mat.node_tree is not None else None
+    if bsdf is not None:
+        _set_input(bsdf, ("Base Color",), tuple(color)[:3] + (1.0,))
+        _set_input(bsdf, ("Metallic",), float(metallic))
+
+
+def remove_swallow(mat):
+    nt = mat.node_tree
+    if nt is None or not mat.get(P_SWALLOW):
+        return
+    _unsplice(nt, SWALLOW + " Mix")
+    for node in [n for n in nt.nodes if n.name.startswith(SWALLOW)]:
+        nt.nodes.remove(node)
+    del mat[P_SWALLOW]
 
 
 def ensure_smoke_material():

@@ -79,11 +79,13 @@ def skeleton(ob):
     return sk if isinstance(sk, bpy.types.Object) else None
 
 
-def signature(settings, s, back=False):
+def signature(settings, s, back=False, counts=None):
     """What the skeleton of a mesh with scale `s` depends on (object units; the frames the strands are looked for in
-    come from the transformation's frame range); with `back` it carries the big tendrils off her back (1.29)."""
+    come from the transformation's frame range); with `back` it carries the big tendrils off her back (1.29);
+    `counts`: (tendrils, strands) on it (1.34: by its area, effect._venom_counts; None: the panel's)."""
     count = int(getattr(settings, "venom_back", 0)) if back else 0
-    return (float(settings.venom_tendrils), float(settings.venom_strands), settings.venom_length / s,
+    tendrils, strands = counts if counts is not None else (settings.venom_tendrils, settings.venom_strands)
+    return (float(tendrils), float(strands), settings.venom_length / s,
             float(settings.venom_webs), float(settings.frame_start), float(settings.frame_end),
             float(getattr(settings, "venom_coil", 0.0)), float(getattr(settings, "venom_feelers", False)),
             float(count), getattr(settings, "venom_back_length", 0.0) * settings.size_reference / s if count else 0.0)
@@ -768,25 +770,26 @@ def sample_poses_many(scene, obs, frames, quiet):
     _POSES.update(found)
 
 
-def build(ob, values, settings, height, scene, poses=(), pose_key=None, back=False):
+def build(ob, values, settings, height, scene, poses=(), pose_key=None, back=False, counts=None):
     """Trace the tendrils, webs and strands of mesh `ob` (field `values` per vertex, object units) and give it a new
     skeleton; strands are also looked for in `poses` (vertex positions, object space), and kept for the next trace when
-    those have a `pose_key` (sample_poses); with `back` the big tendrils off her back too (1.29). Returns (tendrils,
-    strands)."""
+    those have a `pose_key` (sample_poses); with `back` the big tendrils off her back too (1.29); `counts`: how many
+    tendrils and strands (1.34: by its area; None: the panel's counts). Returns (tendrils, strands)."""
     remove(ob)
     s = max(sum(abs(v) for v in ob.matrix_world.to_scale()) / 3.0, 1e-9)
     surface = _Surface(ob, values)
     rng = np.random.default_rng(len(ob.data.vertices) + 7919)
-    tendrils = _tendrils(surface, settings.venom_tendrils, settings.venom_length / s, height / s, rng,
+    tendril_count, strand_count = counts if counts is not None else (settings.venom_tendrils, settings.venom_strands)
+    tendrils = _tendrils(surface, tendril_count, settings.venom_length / s, height / s, rng,
                          settings.venom_webs, getattr(settings, "venom_coil", 0.0),
                          getattr(settings, "venom_feelers", False))
-    key = None if pose_key is None else (pose_key, settings.venom_strands, round(height / s, 6))
+    key = None if pose_key is None else (pose_key, strand_count, round(height / s, 6))
     strands = _STRANDS.get(key)
     if strands is None:
         posed = [_Surface(ob, values, co) for co in poses
                  if float(np.abs(np.asarray(co).reshape(-1, 3) - surface.co).max()) > 1e-4 * height / s]
         # (their own random numbers: the strands do not change with the tendrils)
-        strands = _strands([surface] + posed, settings.venom_strands, height / s,
+        strands = _strands([surface] + posed, strand_count, height / s,
                            np.random.default_rng(len(ob.data.vertices) + 104729))
         if key is not None:
             _STRANDS[key] = strands
@@ -800,7 +803,7 @@ def build(ob, values, settings, height, scene, poses=(), pose_key=None, back=Fal
     sk = bpy.data.objects.new(SKELETON, me)
     sk.hide_render = True
     particles.asset_collection(scene).objects.link(sk)
-    sk[P_SIGNATURE] = _encode(signature(settings, s, back))
+    sk[P_SIGNATURE] = _encode(signature(settings, s, back, (tendril_count, strand_count)))
     sk[P_BACK] = len(bigs)
     sk[P_VERTICES] = len(ob.data.vertices)
     ob[P_SKELETON] = sk

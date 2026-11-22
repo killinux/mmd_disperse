@@ -1266,7 +1266,9 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                            "and sticky strands stretch across gaps. They stick to the body while it "
                                            "dances. Pair it with the undersuit's Symbiote Goo style")
     venom_tendrils: IntProperty(name="Tendril Count", default=160, min=0, soft_max=600, update=_sync,
-                                description="About how many tendrils grow over the outfit (each may branch)")
+                                description="About how many tendrils grow over the outfit (each may branch); on a "
+                                            "model in many pieces, over its biggest piece and as densely over the "
+                                            "others (1.34)")
     venom_length: _distance("Tendril Length", "How long a tendril grows", 2.0)
     venom_thickness: _distance("Tendril Thickness", "Radius of the tendrils (strands are thinner)", 0.06,
                                soft_max=0.5)
@@ -1275,7 +1277,8 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                            "ahead of it")
     venom_strands: IntProperty(name="Strand Count", default=60, min=0, soft_max=400, update=_sync,
                                description="About how many sticky strands stretch across gaps (armpits, between the "
-                                           "legs, skirt and legs ...); they sag, thin out and snap")
+                                           "legs, skirt and legs ...); they sag, thin out and snap (on a model in "
+                                           "many pieces: on its biggest piece, as many for their size on the others)")
     venom_webs: BoolProperty(name="Webbing", default=True, update=_sync,
                              description="A web of goo fills the fork where a tendril branches")
     venom_color: FloatVectorProperty(name="Goo Color", subtype="COLOR", size=3, min=0.0, max=1.0,
@@ -1309,6 +1312,11 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                               description="The grin's teeth as real fangs standing out of her face, interlocking, "
                                           "catching the light and parting with the jaws (the drawn ones become gums; "
                                           "1.33)")
+    venom_hair: BoolProperty(name="Swallows Her Hair", default=True, update=_sync,
+                             description="With the eyes: the goo runs up her hair and reels it into her head, a "
+                                         "smooth black head like Venom's (a dome of goo rounds it off where the "
+                                         "model has no skull under its hair); it comes out again as the goo snaps "
+                                         "back. Her hair: materials with hair, 髪 or 发 in their names (1.34)")
     venom_split: BoolProperty(name="Mask Splits Open", default=False, update=_sync,
                               description="With the eyes: the goo mask splits down the middle of her face and shows "
                                           "her own face through the gap (\"We are Venom\"); it closes again when the "

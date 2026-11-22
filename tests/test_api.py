@@ -6214,6 +6214,148 @@ def run():
         anim33_.action = action_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.33 checks")
 
+    # --- 1.34: the goo swallows her hair: it runs up the old model's locked hair and reels it into her head (a dome of
+    # goo rounds her head off where the model has no skull under its hair), and lets it out again as it snaps back
+    from mmd_disperse import swallow as swallow34_
+
+    saved34_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    s.trigger, s.finale, s.beat_sync, s.time_warp, s.warp_effect = "NONE", False, False, "NONE", False
+    s.impact_enable, s.body_grow, s.surface_prelude, s.venom_back, s.venom_inertia = False, 0.0, 0.0, 0, 0.0
+    s.path, s.seeds, s.entrance, s.exit_style, s.easing = "SURFACE", "ORIGIN", "GROW", "SHRINK", "LINEAR"
+    s.layer_width, s.layer_stay, s.edge_glow, s.frame_start, s.frame_end = 0.3 * height, True, False, 40, 160
+    s.venom_enable, s.old_surface, s.layer_enable, s.layer_style = True, "VEINS", True, "GOO"
+    s.venom_eyes, s.venom_teeth, s.venom_split, s.venom_roar, s.venom_retract = True, True, False, False, True
+    s.venom_retract_after, s.moment_at, s.shot_enable = 2.5, "FACE", False
+    s.use_lock, s.lock_patterns, s.venom_hair = True, "*hair*;*髪*;*inner*", True
+    s.base, s.target = base_root, target_root
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.34: built with the goo swallowing her hair")
+    fps34_ = scene.render.fps / scene.render.fps_base
+    when34_ = effect._symbiote_eye_frames(s, s.mask)
+    back34_ = effect._retract_frames(s, s.mask)
+    hairs34_ = swallow34_.hair_meshes(s.mask)
+    dome34_ = swallow34_.skull(s.mask)
+    check(bool(hairs34_) and all(ob_ in base.meshes for ob_ in hairs34_) and dome34_ is not None
+          and when34_ is not None and back34_ is not None,
+          "her hair (the old model's, locked) gets it, and the dome is made (%s)" % [ob_.name for ob_ in hairs34_])
+    if hairs34_ and dome34_ is not None and when34_ is not None and back34_ is not None:
+        ob34_ = hairs34_[0]
+        mod34_ = ob34_.modifiers.get(swallow34_.NAME)
+        hair_attr34_ = ob34_.data.attributes.get(ng33_.ATTR_HAIR)
+        marked34_ = np.zeros(len(ob34_.data.vertices), dtype=np.float32)
+        if hair_attr34_ is not None:
+            hair_attr34_.data.foreach_get("value", marked34_)
+        hair34_ = marked34_ > 0.5
+        mats34_ = [sl_.material for sl_ in ob34_.material_slots if sl_.material is not None
+                   and "hair" in sl_.material.name.lower()]
+        check(mod34_ is not None and ob34_.modifiers[-1] == mod34_ and hair34_.any() and not hair34_.all()
+              and mats34_ and all(m_.get(materials.P_SWALLOW) for m_ in mats34_)
+              and not any(sl_.material.get(materials.P_SWALLOW) for sl_ in ob34_.material_slots
+                          if sl_.material is not None and sl_.material not in mats34_),
+              "the modifier last on her mesh, her hair's points marked (%d of %d), the goo coat on its materials only"
+              % (int(hair34_.sum()), len(hair34_)))
+        start34_ = when34_[0] - swallow34_.TIMES[0] * fps34_
+        took34_ = swallow34_.TIMES[1] * fps34_
+        out34_, out_n34_ = swallow34_.back_frames(when34_, back34_, fps34_)
+
+        def hair_at34_(f_):
+            """(world positions of the points with the swallow, without it, the dome's world place, its scale, the goo
+            coat on them, which are her hair: as evaluated, the effect's own modifier before ours) at frame f_"""
+            scene.frame_set(f_)
+            bpy.context.view_layer.update()
+            on_ = evaluated_positions(ob34_).astype(np.float64)
+            deps_ = bpy.context.evaluated_depsgraph_get()
+            ev_ = ob34_.evaluated_get(deps_)
+            me_ = ev_.to_mesh()
+            coat_ = None
+            mark_ = np.zeros(len(me_.vertices), dtype=np.float64)
+            try:
+                a_ = me_.attributes.get(ng33_.ATTR_SWALLOW)
+                if a_ is not None:
+                    coat_ = np.zeros(len(a_.data), dtype=np.float64)
+                    a_.data.foreach_get("value", coat_)
+                h_ = me_.attributes.get(ng33_.ATTR_HAIR)
+                if h_ is not None and h_.domain == "POINT":
+                    h_.data.foreach_get("value", mark_)
+            finally:
+                ev_.to_mesh_clear()
+            mod34_.show_viewport = False
+            bpy.context.view_layer.update()
+            off_ = evaluated_positions(ob34_).astype(np.float64)
+            mod34_.show_viewport = True
+            bpy.context.view_layer.update()
+            mw_ = np.array(ob34_.matrix_world, dtype=np.float64)
+            return (on_ @ mw_[:3, :3].T + mw_[:3, 3], off_ @ mw_[:3, :3].T + mw_[:3, 3],
+                    np.array(dome34_.matrix_world.translation), dome34_.matrix_world.to_scale().x, coat_, mark_ > 0.5)
+
+        eyes34_ = [arm33_.data.bones.get(n_) for n_ in ("目.L", "目.R")]
+        size34_ = ((arm33_.matrix_world @ eyes34_[1].head_local - arm33_.matrix_world @ eyes34_[0].head_local).length
+                   if all(eyes34_) else 0.1 * height)
+        on34_, off34_, at34_, scale34_, coat34_, h34_ = hair_at34_(int(start34_) - 4)
+        check(np.abs(on34_ - off34_).max() < 1e-4 * height and scale34_ < 0.01 and coat34_ is None,
+              "before the goo comes: her hair as it was (%.2g), the dome not there (%.3f)" % (
+                  np.abs(on34_ - off34_).max() / height, scale34_))
+        on34_, off34_, at34_, scale34_, coat34_, h34_ = hair_at34_(int(start34_ + 0.4 * took34_))
+        check(coat34_ is not None and h34_.any() and coat34_[h34_].max() > 0.9
+              and (h34_.all() or coat34_[~h34_].max() < 1e-6),
+              "the goo has her hair by its roots (coat up to %.2f), nothing else" % (
+                  coat34_[h34_].max() if coat34_ is not None and h34_.any() else -1))
+        on34_, off34_, at34_, scale34_, coat34_, h34_ = hair_at34_(int(start34_ + took34_) + 2)
+        d34_ = np.linalg.norm(on34_[h34_] - at34_, axis=1) if h34_.any() else np.array([1e9])
+        check(d34_.max() < (swallow34_.INSIDE + 0.05) * size34_ and abs(scale34_ - 1.0) < 1e-3
+              and (h34_.all() or np.abs(on34_[~h34_] - off34_[~h34_]).max() < 1e-4 * height),
+              "all of her hair reeled into her head (%.2f eye distances from its middle at most), the dome full size, "
+              "nothing else moved" % (d34_.max() / size34_))
+        on34_, off34_, at34_, scale34_, coat34_, h34_ = hair_at34_(int(out34_ + out_n34_) + 3)
+        check(np.abs(on34_ - off34_).max() < 1e-4 * height and scale34_ < 0.01,
+              "out again as the goo snaps back (%.2g), the dome gone (%.3f)" % (
+                  np.abs(on34_ - off34_).max() / height, scale34_))
+        # the dome: a closed egg round the middle of her head, riding on it, smaller where her face is
+        dirs34_, _f34_ = swallow34_._directions()
+        co34_ = np.zeros(len(dome34_.data.vertices) * 3)
+        dome34_.data.vertices.foreach_get("co", co34_)
+        r34_ = np.linalg.norm(co34_.reshape(-1, 3), axis=1) / size34_
+        front34_ = r34_[dirs34_[:, 1] > 0.9].mean()
+        back_r34_ = r34_[dirs34_[:, 1] < -0.9].mean()
+        check(any(c_.type == "CHILD_OF" for c_ in dome34_.constraints) and dome34_.data.materials
+              and dome34_.data.materials[0] == materials.ensure_goo_material() and front34_ < back_r34_
+              and r34_.max() <= max(swallow34_.SKULL_HALF) + 1e-3,
+              "the dome rides on her head, in the goo, inside her face in front (%.2f) and round at the back (%.2f)"
+              % (front34_, back_r34_))
+    # off: all of it gone
+    s.venom_hair = False
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.34: built without swallowing her hair")
+    check(not swallow34_.hair_meshes(s.mask) and swallow34_.skull(s.mask) is None
+          and not any(ob_.modifiers.get(swallow34_.NAME) or ob_.data.attributes.get(ng33_.ATTR_HAIR)
+                      for ob_ in base.meshes + target.meshes)
+          and not any(sl_.material is not None and sl_.material.get(materials.P_SWALLOW)
+                      for ob_ in base.meshes + target.meshes for sl_ in ob_.material_slots),
+          "off: the modifier, the marks, the dome and the goo coat all gone")
+    # her hair not locked: the new outfit's (in the goo) is swallowed, no goo coat needed on its material
+    s.venom_hair, s.use_lock = True, False
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.34: built with her hair not locked")
+    hairs34_ = swallow34_.hair_meshes(s.mask)
+    check(bool(hairs34_) and all(ob_ in target.meshes for ob_ in hairs34_)
+          and not any(sl_.material is not None and sl_.material.get(materials.P_SWALLOW)
+                      for ob_ in hairs34_ for sl_ in ob_.material_slots),
+          "not locked: the new outfit's hair is swallowed (%s), no goo coat spliced" % [o_.name for o_ in hairs34_])
+    # remove: nothing of it left
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"}, "1.34: removed")
+    check(not any(o_.get(swallow34_.P_SWALLOW) is not None for o_ in bpy.data.objects)
+          and not any(ob_.modifiers.get(swallow34_.NAME) or ob_.data.attributes.get(ng33_.ATTR_HAIR)
+                      for ob_ in base.meshes + target.meshes),
+          "removed: no dome, modifier or marks left")
+    check(not draw_panels(bpy.context), "panels draw with the 1.34 options")
+    for key_, value_ in saved34_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.34 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

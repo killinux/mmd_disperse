@@ -1103,7 +1103,7 @@
             <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
           </figure>
           <div class="info">
-            <div class="meta"><span class="mode">完整的电影片段 · 女武神 · 跳舞（有声音）</span><span class="ver">1.33</span><span class="tag">VMD 舞蹈</span><span class="tag">毒液共生体</span><span class="tag">血管前奏</span><span class="tag">从手开始</span><span class="tag">盘绕的触手</span><span class="tag">共生体之眼</span><span class="tag">立体獠牙</span><span class="tag">咆哮吐舌</span><span class="tag">舌尖滴口水</span><span class="tag">黏液拉丝</span><span class="tag">后背大触手</span><span class="tag">变壮</span><span class="tag">面罩中分露脸</span><span class="tag">面罩拉丝</span><span class="tag">一下缩回</span><span class="tag">缩回起脊</span><span class="tag">甩出黏液滴</span><span class="tag">推近看脸（绕到正脸）</span><span class="tag">慢放</span><span class="tag">变身也一起慢</span><span class="tag">惯性甩动</span><span class="tag">冲击帧</span><span class="tag">另一个模型</span></div>
+            <div class="meta"><span class="mode">完整的电影片段 · 女武神 · 跳舞（有声音）</span><span class="ver">1.34</span><span class="tag">VMD 舞蹈</span><span class="tag">毒液共生体</span><span class="tag">血管前奏</span><span class="tag">从手开始</span><span class="tag">盘绕的触手</span><span class="tag">共生体之眼</span><span class="tag">吞掉头发</span><span class="tag">立体獠牙</span><span class="tag">咆哮吐舌</span><span class="tag">舌尖滴口水</span><span class="tag">黏液拉丝</span><span class="tag">后背大触手</span><span class="tag">变壮</span><span class="tag">面罩中分露脸</span><span class="tag">面罩拉丝</span><span class="tag">一下缩回</span><span class="tag">缩回起脊</span><span class="tag">甩出黏液滴</span><span class="tag">推近看脸（绕到正脸）</span><span class="tag">慢放</span><span class="tag">变身也一起慢</span><span class="tag">惯性甩动</span><span class="tag">冲击帧</span><span class="tag">另一个模型</span></div>
             <h3>毒液·一下缩回（新预设，另一个模型）</h3>
             <p class="lead">白金的女武神装被共生体吞没，照电影的顺序走完一整段：黏液出来前，手脚皮下的黑血管先跟着心跳一下一下地跳，越跳越快；
             黏液从双手双脚往上爬，触手盘着手臂和腿往上绕，头最后盖上，镜头推近，白眼睛睁开，咧开一排獠牙；接着张大嘴，上下两排牙分开，
@@ -1114,12 +1114,14 @@
             正好在推镜和冲击帧那一帧睁眼；舌头和后背触手跟着她的头、后背甩（惯性）。1.33：推近时镜头逐帧跟着绕到她脸的正前方
             （她低头偏头的那一下也看得到睁眼，绕的时候躲开身边的花环）；咧开的是从脸上立起来、上下交错的白色獠牙，张嘴时下巴往下掉，
             獠牙跟着两排分开；舌头暗红湿润、中间一道沟，舌尖挂着一根浅色口水丝，一滴一滴往下掉；眼睛四周隆起一圈黏液边、带反光；
-            面罩裂开时两边之间拉着几根往下垂的黏液丝，很快断开缩回；缩回时甩出的黏液滴（1.32）顺着飞的方向拉长。</p>
+            面罩裂开时两边之间拉着几根往下垂的黏液丝，很快断开缩回；缩回时甩出的黏液滴（1.32）顺着飞的方向拉长。1.34：黏液盖到头上时咬住发根、
+            把她的银发吸进头里（挡在脸前的刘海在睁眼那一下被吸走，辫子随后从背后飞回来），剩下光溜溜的黑脑袋，白眼睛和獠牙全露出来，
+            黏液缩回时头发再长出来；推镜时头顶不再是一团黑铁丝（触手按网格面积分，脸上原来挤了和全身一样多的触手）。</p>
             <h4>手动操作</h4>
             <ol class="steps">
               <li>给旧模型加载舞蹈动作（VMD），开始帧和结束帧设在舞里想变身的那一段；场景里要有相机。</li>
               <li>填好 <span class="ui">旧服装</span>，点 <span class="ui">新服装</span> 右边的复制按钮（1.31）：同一个模型复制一份当新服装，材质各自独立、不带刚体（她要变成毒液，不是换衣服：黏液层会一直留在这第二份上，直到缩回）。</li>
-              <li><span class="ui">预设</span> 选 <span class="v">毒液·一下缩回</span>（想让她一直是毒液就选 <span class="v">毒液·经典变身</span>）：<span class="ui">出发点</span> <span class="v">只从手脚</span>，<span class="ui">旧服装表面</span> 的 <span class="ui">前奏</span> <span class="v">1.5</span> 秒，<span class="ui">共生体之眼</span> <span class="ui">咧嘴獠牙</span> <span class="ui">立体獠牙</span>（1.33） <span class="ui">咆哮（张嘴吐舌仰头）</span> <span class="ui">面罩中分露脸</span> 勾上，<span class="ui">后背大触手</span> <span class="v">4</span>，<span class="ui">黏液拉丝</span> 勾上（1.31），<span class="ui">一下缩回</span> 勾上、<span class="ui">关键时刻后几秒缩回</span> <span class="v">4.5</span>；<span class="ui">长高变壮</span> <span class="v">1</span>。</li>
+              <li><span class="ui">预设</span> 选 <span class="v">毒液·一下缩回</span>（想让她一直是毒液就选 <span class="v">毒液·经典变身</span>）：<span class="ui">出发点</span> <span class="v">只从手脚</span>，<span class="ui">旧服装表面</span> 的 <span class="ui">前奏</span> <span class="v">1.5</span> 秒，<span class="ui">共生体之眼</span> <span class="ui">咧嘴獠牙</span> <span class="ui">立体獠牙</span>（1.33） <span class="ui">吞掉头发</span>（1.34） <span class="ui">咆哮（张嘴吐舌仰头）</span> <span class="ui">面罩中分露脸</span> 勾上，<span class="ui">后背大触手</span> <span class="v">4</span>，<span class="ui">黏液拉丝</span> 勾上（1.31），<span class="ui">一下缩回</span> 勾上、<span class="ui">关键时刻后几秒缩回</span> <span class="v">4.5</span>；<span class="ui">长高变壮</span> <span class="v">1</span>。</li>
               <li><span class="ui">锁定部件</span> 里只留头发和头饰（演示用 <span class="v">*hair*;*Hair*;*Leaf*;*Headgear*</span>），脸和眼睛要让黏液盖到（1.31 起毒液预设自动把脸、眼、嘴去掉）。</li>
               <li>（预设已带上）<span class="ui">镜头与时间</span> 面板：<span class="ui">关键时刻在</span> <span class="v">前沿到脸</span>，<span class="ui">镜头运动</span> 勾上、运镜 <span class="v">推近看脸</span>、<span class="ui">运镜时长</span> <span class="v">4.2</span> 秒，<span class="ui">时间</span> <span class="v">慢放</span> <span class="v">1.2</span> 秒；<span class="ui">冲击帧</span> 勾上、<span class="v">3</span> 帧；<span class="ui">变身也一起慢</span> 勾上（1.30）；毒液面板的 <span class="ui">惯性甩动</span> <span class="v">1</span>。</li>
             </ol>

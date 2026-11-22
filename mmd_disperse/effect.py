@@ -14,6 +14,7 @@ from . import (arrival, beats, chain, compositor, cover, dimension, domain, fini
                ribbons, rings, sampling, shadowplay, shell, shots, spirit, timewarp, tint, toon, totem, trails, venom)
 from . import roar  # noqa: E402  (1.29: the symbiote's roar)
 from . import clock, inertia  # noqa: E402  (1.30: the transformation's own time, inertia)
+from . import swallow  # noqa: E402  (1.34: the goo swallows her hair)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, TARGET_GROUP, ensure_node_groups,
                           input_identifiers)
@@ -542,6 +543,7 @@ def _cleanup_mesh(ob):
         plumage.clear_grow([ob])
         morph.clear([ob])
         dimension.clear_outline([ob])
+        swallow.clear([ob])  # (1.34)
     saved = ob.get(P_ARM)
     if saved:
         for mod_name, arm_name in saved.to_dict().items():
@@ -633,6 +635,7 @@ def remove_effect(mask):
     crown.remove(mask)
     grow.remove(mask)
     roar.remove(mask)  # 1.29
+    swallow.remove(mask)  # 1.34
     clock.remove(mask)  # 1.30
     inertia.forget()
     chain.remove(mask)
@@ -1043,6 +1046,18 @@ def _venom_owners(objects):
     return [ob for ob in meshes if ob.get(P_ROLE) == role]
 
 
+def _venom_counts(owners, settings):
+    """(1.34) (tendrils, strands) on each of the meshes the tendrils run over, by name: Tendril Count and Strand Count
+    on the biggest of them (its unlocked area) and as many for their area on the others. Each mesh had the full counts:
+    on a model in many pieces her face, her eyes and every ribbon were crowded with as many as her whole body (a nest of
+    thin black wires over her head as the camera pushed in)."""
+    areas = {ob.name: mdl.free_area(ob) for ob in owners}
+    most = max(areas.values(), default=0.0)
+    return {name: (int(round(settings.venom_tendrils * (area / most if most > 0.0 else 1.0))),
+                   int(round(settings.venom_strands * (area / most if most > 0.0 else 1.0))))
+            for name, area in areas.items()}
+
+
 def _update_venom(settings, mask, objects):
     """Trace the tendrils and strands when the symbiote is on (again when what they depend on or the mesh changed),
     drop them when it is off. Returns the goo material (None when off)."""
@@ -1060,13 +1075,15 @@ def _update_venom(settings, mask, objects):
     # to trace in one pass over those frames)
     start, end = settings.frame_start, max(settings.frame_end, settings.frame_start + 1)
     frames = [int(round(start + (end - start) * (i + 1) / (venom.POSES + 1))) for i in range(venom.POSES)]
-    stale = [ob for ob in owners if not venom.matches(ob, venom.signature(settings, _object_scale(ob), ob == back))]
+    counts = _venom_counts(owners, settings)  # (1.34: by their area)
+    stale = [ob for ob in owners
+             if not venom.matches(ob, venom.signature(settings, _object_scale(ob), ob == back, counts[ob.name]))]
     if stale and settings.venom_strands > 0:
         venom.sample_poses_many(scene, stale, frames, objects)
     for ob in stale:
         values = venom.field_values(ob, mask.matrix_world.translation, arrival_path)
         poses, key = venom.sample_poses(scene, ob, frames, objects) if settings.venom_strands > 0 else ([], None)
-        venom.build(ob, values, settings, height, scene, poses, key, ob == back)
+        venom.build(ob, values, settings, height, scene, poses, key, ob == back, counts[ob.name])
     goo = materials.ensure_goo_material()
     materials.update_goo_material(settings.venom_color, GOO_CELL * height, settings.venom_metallic,
                                   settings.venom_sheen, settings.venom_pulse)
@@ -1666,7 +1683,10 @@ def sync(settings):
     grow_at = mask.get(P_MOMENT) if settings.moment_at == "FACE" and _at_face(settings, mask) else landing
     grow.sync(settings, mask, next(iter(_models(settings)), None), grow_at, _retract_frames(settings, mask),
               taller=not settings.venom_enable)
-    roar.sync(settings, mask, _models(settings), _face_beats(settings, mask))  # 1.29: the symbiote's roar
+    face_now = _face_beats(settings, mask)
+    roar.sync(settings, mask, _models(settings), face_now)  # 1.29: the symbiote's roar
+    swallow.sync(settings, mask, _models(settings), _symbiote_eye_frames(settings, mask) if face_now else None,
+                 _retract_frames(settings, mask))  # 1.34: the goo swallows her hair
     _update_inertia(settings, mask, objects)  # 1.30: the tongue and the big tendrils swing behind her
     # 1.12: the spirit self (the Dharma form, three heads and six arms), about empties following the dancer's joints
     outfit_meshes = [ob for ob in objects if ob.type == "MESH" and ob.get(P_ROLE) in ("BASE", "TARGET")]

@@ -1317,6 +1317,20 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                          "smooth black head like Venom's (a dome of goo rounds it off where the "
                                          "model has no skull under its hair); it comes out again as the goo snaps "
                                          "back. Her hair: materials with hair, 髪 or 发 in their names (1.34)")
+    # (1.36) the new outfit is another model with a skeleton of its own (become.py)
+    become_fit: BoolProperty(name="Fit to Old Model", default=False, update=_sync,
+                             description="The new outfit is another model with a skeleton of its own (a creature she "
+                                         "turns into: give it the same dance): while it transforms it is sized to "
+                                         "the old model, its head as high as hers, and stands where she stands")
+    become_rise: FloatProperty(name="Rises To", default=1.0, min=0.3, soft_max=2.0, update=_sync,
+                               description="At the big moment the new model grows to this many times that size, its "
+                                           "feet on the floor (1: it stays as it is; it needs a skeleton of its own)")
+    become_rise_time: FloatProperty(name="Rise Time", default=0.8, min=0.05, soft_max=5.0, update=_sync,
+                                    description="Seconds the new model takes to rise")
+    become_roar: BoolProperty(name="New Model Roars", default=False, update=_sync,
+                              description="At the big moment the new model throws its head back and its tongue "
+                                          "lashes, for Roar Time seconds (its own tongue: bones with tongue or 舌 in "
+                                          "their names)")
     venom_split: BoolProperty(name="Mask Splits Open", default=False, update=_sync,
                               description="With the eyes: the goo mask splits down the middle of her face and shows "
                                           "her own face through the gap (\"We are Venom\"); it closes again when the "

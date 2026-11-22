@@ -634,6 +634,24 @@ _ZH = {
     ("*", "Line Weight"): "描边粗细",
     ("*", "Into the Anime"): "走进二次元",
     ("*", "Wind at the Change"): "换装吹风",
+    ("*", "Becomes Another Model"): "变成另一个模型",
+    ("*", "Fit to Old Model"): "先缩放到旧模型的身高",
+    ("*", "The new outfit is another model with a skeleton of its own (a creature she turns into: give it the same "
+          "dance): while it transforms it is sized to the old model, its head as high as hers, and stands where she "
+          "stands"):
+        "新服装是另一个带自己骨架的模型（她要变成的怪物，给它加载同一段舞蹈）：变身期间把它缩放到旧模型的大小，头和她一样高，站在她站的地方",
+    ("*", "Rises To"): "长高到",
+    ("*", "At the big moment the new model grows to this many times that size, its feet on the floor (1: it stays as "
+          "it is; it needs a skeleton of its own)"):
+        "关键时刻新模型长到这么多倍，脚不离地（1 不变；新模型要有自己的骨架）",
+    ("*", "Rise Time"): "长高用时",
+    ("*", "Seconds the new model takes to rise"): "新模型长高用几秒",
+    ("*", "New Model Roars"): "新模型咆哮",
+    ("*", "At the big moment the new model throws its head back and its tongue lashes, for Roar Time seconds (its own "
+          "tongue: bones with tongue or 舌 in their names)"):
+        "关键时刻新模型仰头、甩舌头，持续「咆哮时长」秒（用它自己的舌头：名字里带 tongue 或 舌 的骨骼）",
+    ("*", "The new outfit follows the old skeleton: these do nothing"): "新服装跟随旧骨架：这几项不起作用",
+    ("*", "Give the new model the same dance (its own skeleton)"): "给新模型也加载同一段舞蹈（它用自己的骨架）",
     ("*", "From the Front"): "迎面吹来",
     ("*", "Updraft"): "上升气流",
     ("*", "Whirlwind"): "旋风",
@@ -812,6 +830,7 @@ _ZH = {
     ("*", "Snaps Back After"): "关键时刻后几秒缩回",
     ("*", "Prelude"): "前奏",
     ("*", "Symbiote, Then It Snaps Back"): "毒液·一下缩回",
+    ("*", "Symbiote, Becoming It"): "毒液·彻底变成它",
     ("*", "Transformation Slows Too"): "变身也一起慢",
     ("Operator", "Copy the Old Outfit as the New One"): "复制旧服装当新服装",
     ("Operator", "Copy the old outfit's model as the new one (own materials; it follows the old armature and physics)"):

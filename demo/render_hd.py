@@ -67,6 +67,11 @@ def parse_args():
     p.add_argument("--angle", type=float, default=0.0,
                    help="camera angle around the model in degrees (0 = from the front, 90 = from its left)")
     p.add_argument("--save", default="")
+    p.add_argument("--target-vmd", action="store_true",
+                   help="(1.36) the new outfit has a skeleton of its own: load the dance on its armature too")
+    p.add_argument("--target-fit", type=float, default=0.0,
+                   help="(1.36) size the new outfit to this many times the old model's height before building (its "
+                        "armature's delta scale; 0: as it is)")
     p.add_argument("--physics-reach", type=float, default=None,
                    help="when the physics is built here: non-collision pairs found this far apart, in the bodies' "
                         "sizes (mmd_tools' default 1.5; more calms a sash that fights its neighbours)")
@@ -113,7 +118,7 @@ def surface_kind(base_name):
         return "eye"
     if "mouth" in n:
         return "mouth"
-    if "leather" in n:
+    if "leather" in n or "venom" in n or "symbiote" in n:
         return "latex"
     if n.startswith(("tifa", "gens")):
         return "skin"
@@ -387,6 +392,18 @@ def main():
         physics_start = int(action.frame_range[0]) if action is not None else 1
         print("PHYSICS built at %d: rigid bodies move %s bones, gravity %.2f"
               % (physics_start, ensure_physics(base_root, physics_start, args.physics_reach), scene.gravity[2]))
+    if args.target_vmd and args.vmd and target.armature is not None and target.armature is not base.armature:
+        # (1.36) another creature with its own skeleton and proportions: it dances the same dance on its own bones
+        # (its leg IK plants its own feet)
+        load_dance(target.armature, args.vmd, args.vmd_scale)
+        print("TARGET DANCE on", target.armature.name)
+    if args.target_fit > 0.0 and target.armature is not None:
+        lo_b, hi_b = rest_bounds(base.meshes)
+        lo_t, hi_t = rest_bounds(target.meshes)
+        fit = args.target_fit * (hi_b.z - lo_b.z) / max(hi_t.z - lo_t.z, 1e-6)
+        target.armature.delta_scale = (fit, fit, fit)
+        bpy.context.view_layer.update()
+        print("TARGET FIT x%.3f (old %.2f tall, new %.2f)" % (fit, hi_b.z - lo_b.z, hi_t.z - lo_t.z))
     chained = []
     for item in args.chain:  # the outfits worn before the old one (chain.py), appended from their own files
         blend, root = item.split("::")

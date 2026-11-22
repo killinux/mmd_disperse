@@ -777,6 +777,10 @@ class MMDDISPERSE_PT_venom(_Panel, bpy.types.Panel):
                            ("VENOM_SNAP", "Symbiote, Then It Snaps Back")):
             op = row.operator("mmd_disperse.apply_preset", text=iface_(label), translate=False, icon="PRESET")
             op.preset = key
+        # (1.36) and the one that turns her into another model altogether
+        op = layout.operator("mmd_disperse.apply_preset", text=iface_("Symbiote, Becoming It"), translate=False,
+                             icon="PRESET")
+        op.preset = "VENOM_BECOME"
         layout = layout.column()
         layout.active = s.venom_enable
         col = layout.column(align=True)
@@ -1114,6 +1118,34 @@ class MMDDISPERSE_PT_morph(_Panel, bpy.types.Panel):
         col.prop(s, "morph_time")
         if s.morph_style == "SKIRT":
             layout.prop(s, "morph_parts")
+
+
+class MMDDISPERSE_PT_become(_Panel, bpy.types.Panel):
+    bl_label = "Becomes Another Model"
+    bl_parent_id = "MMDDISPERSE_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        s = context.scene.mmd_disperse
+        layout.prop(s, "become_fit")
+        col = layout.column(align=True)
+        col.prop(s, "become_rise")
+        sub = col.column(align=True)
+        sub.active = abs(s.become_rise - 1.0) > 1e-4
+        sub.prop(s, "become_rise_time")
+        col = layout.column(align=True)
+        col.prop(s, "become_roar")
+        sub = col.column(align=True)
+        sub.active = s.become_roar
+        sub.prop(s, "venom_roar_time")
+        mask = s.mask
+        if mask is not None and not mask.get("mmd_disperse_own_skeleton"):
+            layout.label(text="The new outfit follows the old skeleton: these do nothing", icon="INFO")
+        else:
+            layout.label(text="Give the new model the same dance (its own skeleton)", icon="INFO")
 
 
 class MMDDISPERSE_PT_wind(_Panel, bpy.types.Panel):
@@ -1567,6 +1599,7 @@ classes = (
     MMDDISPERSE_PT_plumage,
     MMDDISPERSE_PT_morph,
     MMDDISPERSE_PT_wind,
+    MMDDISPERSE_PT_become,
     MMDDISPERSE_PT_hologram,
     MMDDISPERSE_PT_glitch,
     MMDDISPERSE_PT_beats,

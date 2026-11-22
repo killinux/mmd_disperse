@@ -6429,6 +6429,200 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.35 checks")
 
+    # --- 1.36: the new outfit is another creature dancing on a skeleton of its own (Follow Old Armature off here: the
+    # two test models share their bones): its pose sized to the old model by their head bones about the point under
+    # her hips (no object scaled), a front of its own paced by the old model's, the moment as the goo leaves its face,
+    # then it rises and roars, her tendrils sucked back in as the last of her goes; all of it put back by remove
+    from mmd_disperse import become as become36_
+
+    saved36_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    arm36_ = target.armature
+    scale_was36_ = tuple(arm36_.scale)
+    arm36_.scale = tuple(v * 1.25 for v in scale_was36_)  # (the creature a quarter bigger than her)
+    bpy.context.view_layer.update()
+    s.trigger, s.finale, s.beat_sync, s.time_warp, s.warp_effect = "NONE", False, False, "NONE", False
+    s.impact_enable, s.body_grow, s.surface_prelude, s.venom_back, s.venom_inertia = False, 0.0, 0.0, 0, 0.0
+    s.path, s.seeds, s.entrance, s.exit_style, s.easing = "SURFACE", "LIMBS", "GROW", "SHRINK", "LINEAR"
+    s.layer_width, s.layer_stay, s.edge_glow, s.frame_start, s.frame_end = 0.3 * height, False, False, 40, 160
+    s.venom_enable, s.old_surface, s.layer_enable, s.layer_style = True, "VEINS", True, "GOO"
+    s.venom_eyes, s.venom_split, s.venom_roar, s.venom_retract, s.venom_hair = False, False, False, False, False
+    s.moment_at, s.shot_enable, s.use_lock, s.follow_base = "FACE", False, False, False
+    s.become_fit, s.become_rise, s.become_rise_time, s.become_roar, s.venom_roar_time = True, 1.3, 0.5, True, 1.0
+    s.base, s.target = base_root, target_root
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.36: built with the new outfit on its own skeleton")
+    fps36_ = scene.render.fps / scene.render.fps_base
+    mask36_ = s.mask
+    moment36_ = mask36_.get(effect.P_MOMENT, -1)
+    roots36_ = [pb_ for pb_ in arm36_.pose.bones if pb_.parent is None]
+    head36_ = next(n_ for n_ in ("頭", "head", "Head") if n_ in arm36_.pose.bones)
+    hips36_ = next(n_ for n_ in become36_.HIPS if n_ in base.armature.pose.bones)
+
+    def size_empty36_():
+        return next(iter(become36_.empties(s.mask, become36_.SIZE)), None)
+
+    def sized36_():
+        """the root bones of the creature that carry our size constraint"""
+        return [pb_.name for pb_ in roots36_ if any(c_.name == become36_.SIZE and c_.target == size_empty36_()
+                                                    for c_ in pb_.constraints)]
+
+    def spot36_(frame_, mute_):
+        """where the creature's head bone is in the world at `frame_` (with our size constraints muted: its own size),
+        where her hips are, and the size the empty gives then"""
+        for pb_ in roots36_:
+            for c_ in pb_.constraints:
+                if c_.name == become36_.SIZE:
+                    c_.mute = mute_
+        scene.frame_set(int(frame_))
+        bpy.context.view_layer.update()
+        empty_ = size_empty36_()
+        size_ = empty_.matrix_world.to_scale().x if empty_ is not None else 1.0
+        return (np.array(arm36_.matrix_world @ arm36_.pose.bones[head36_].head),
+                np.array(base.armature.matrix_world @ base.armature.pose.bones[hips36_].head), size_)
+
+    def sized_right36_(frame_):
+        """(the size the empty gives at `frame_`, how far the creature's head is from where that size about the point
+        on the floor under her hips puts it)"""
+        own_, _hips, _size = spot36_(frame_, True)
+        now_, hips_, size_ = spot36_(frame_, False)
+        floor_ = np.array((hips_[0], hips_[1], arm36_.matrix_world.translation.z))
+        return size_, float(np.linalg.norm(now_ - (floor_ + size_ * (own_ - floor_))))
+
+    check(bool(mask36_.get(effect.P_OWN)) and become36_.armatures(mask36_) == [arm36_] and moment36_ >= 0
+          and abs(become36_.factor(s, base, target) - 0.8) < 2e-3 and size_empty36_() is not None
+          and len(sized36_()) == len(roots36_) > 0
+          and all(abs(v_ - w_) < 1e-6 for v_, w_ in zip(arm36_.delta_scale, (1.0, 1.0, 1.0)))
+          and all(abs(v_ - 1.25 * w_) < 1e-6 for v_, w_ in zip(arm36_.scale, scale_was36_)),
+          "a skeleton of its own: its %d root bones multiplied by the size empty (fit x%.3f), no object scaled"
+          % (len(roots36_), become36_.factor(s, base, target)))
+    if moment36_ >= 0 and size_empty36_() is not None:
+        before36_, after36_ = sized_right36_(moment36_ - 6), sized_right36_(moment36_ + 0.5 * fps36_ + 3)
+        check(abs(before36_[0] - 0.8) < 2e-3 and before36_[1] < 2e-3 * height
+              and abs(after36_[0] - 0.8 * 1.3) < 5e-3 and after36_[1] < 2e-3 * height,
+              "sized to her about the point under her hips (x%.3f, head %.4f off), then it rises to x%.3f (head %.4f "
+              "off)" % (before36_[0], before36_[1], after36_[0], after36_[1]))
+    else:
+        check(False, "1.36: a moment and a size empty")
+
+    def arrival_at36_(model_, bone_names_):
+        """the arrival distance (world) of the vertex of `model_` nearest to the first of the bones it has"""
+        bone_ = next((model_.armature.data.bones[n_] for n_ in bone_names_ if n_ in model_.armature.data.bones), None)
+        if bone_ is None:
+            return None
+        spot_ = np.array(model_.armature.matrix_world @ bone_.head_local)
+        best_ = None
+        for ob_ in model_.meshes:
+            attr_ = ob_.data.attributes.get(ATTR_ARRIVAL)
+            if attr_ is None or not len(ob_.data.vertices):
+                continue
+            v_ = np.zeros(len(attr_.data))
+            attr_.data.foreach_get("value", v_)
+            d_ = np.linalg.norm(rest_points_world(ob_) - spot_, axis=1)
+            k_ = int(d_.argmin())
+            if best_ is None or d_[k_] < best_[0]:
+                best_ = (float(d_[k_]), float(v_[k_]) * effect._object_scale(ob_))
+        return best_[1] if best_ else None
+
+    heads36_ = [arrival_at36_(m_, ("頭", "head", "Head")) for m_ in (base, target)]
+    hands36_ = [arrival_at36_(m_, ("手首.L", "左手首")) for m_ in (base, target)]
+    check(None not in heads36_ and None not in hands36_ and abs(heads36_[0] - heads36_[1]) < 0.15 * heads36_[0]
+          and max(hands36_) < 0.2 * min(heads36_),
+          "a front of its own from its own hands, paced by the old model's (at the heads %.2f and %.2f, at the hands "
+          "%.2f and %.2f)" % (heads36_[0], heads36_[1], hands36_[0], hands36_[1]))
+    # nothing of hers is left once the front is over her head, and her tendrils are sucked back in from there
+    last36_ = 0.0
+    for ob_ in base.meshes:
+        attr_ = ob_.data.attributes.get(ATTR_ARRIVAL)
+        v_ = np.zeros(len(attr_.data))
+        attr_.data.foreach_get("value", v_)
+        last36_ = max(last36_, float(v_.max()) * effect._object_scale(ob_))
+    gone36_ = float(mask36_.get(effect.P_GONE, -1.0))
+    owner36_ = next((ob_ for ob_ in base.meshes if venom.skeleton(ob_) is not None), None)
+    retract36_ = None
+    if owner36_ is not None:
+        mod_ = our_modifiers(owner36_)[0]
+        ids_ = input_identifiers(mod_.node_group)
+        retract36_ = (mod_[ids_["Retract At"]], mod_[ids_["Retract Frames"]])
+    check(gone36_ > 0.0 and abs(last36_ - gone36_) < 1e-3 * height and gone36_ < heads36_[0] + 0.2 * height
+          and retract36_ is not None and abs(retract36_[0] - effect._frame_at(mask36_, gone36_)) < 0.51
+          and retract36_[1] >= 2.0,
+          "all of her gone %.2f past her head (the last of her at %.2f), her tendrils sucked back in from frame %.1f "
+          "over %.1f" % (gone36_ - heads36_[0], last36_, retract36_[0] if retract36_ else -1.0,
+                         retract36_[1] if retract36_ else -1.0))
+    # the moment as the goo leaves its face; a face without eye bones is guessed about where the eyes are
+    when36_ = effect._symbiote_eye_frames(s, mask36_)
+    face36_ = next((effect._face_guess(ob_) for ob_ in target.meshes if effect._face_guess(ob_) is not None), None)
+    eyes36_ = next((effect._symbiote_eyes(ob_, s) for ob_ in target.meshes
+                    if effect._face_guess(ob_) is not None and effect._symbiote_eyes(ob_, s) is not None), None)
+    off36_ = -1.0
+    if face36_ is not None and eyes36_ is not None:
+        off36_ = ((Vector(face36_[0]) + Vector(face36_[1])) / 2.0 - (Vector(eyes36_[0]) + Vector(eyes36_[1])) / 2.0
+                  ).length / eyes36_[3]
+    check(bool(mask36_.get(effect.P_AT_FACE)) and when36_ is not None and when36_[1] > when36_[0] + 1.0
+          and abs(moment36_ - when36_[1]) <= 1.0 and off36_ < 1.2,
+          "the moment as the goo leaves its face (frame %d; it covers it at %.1f); a face without eye bones guessed "
+          "%.2f eye distances from her eyes" % (moment36_, when36_[0] if when36_ else -1.0, off36_))
+    # it roars
+    if moment36_ >= 0:
+        tilt36_ = next(iter(become36_.empties(mask36_, become36_.TILT)), None)
+        start36_, end36_ = become36_.roar_frames(s, moment36_, fps36_)
+        scene.frame_set(int((start36_ + end36_) / 2.0))
+        bpy.context.view_layer.update()
+        turned36_ = abs(tilt36_.rotation_euler.x) if tilt36_ is not None else 0.0
+        tongue36_ = become36_.tongue_bones(arm36_)
+        lashing36_ = max((abs(pb_.rotation_euler.x) + abs(pb_.rotation_euler.z) for pb_ in tongue36_), default=0.0)
+        necks36_ = [c_.name for pb_ in arm36_.pose.bones for c_ in pb_.constraints if c_.name == become36_.TILT]
+        check(turned36_ > 0.3 and len(necks36_) == 1 and (not tongue36_ or lashing36_ > 0.01),
+              "it roars: its head back %.2f rad, its tongue's %d bones lashing (%.3f)"
+              % (turned36_, len(tongue36_), lashing36_))
+        s.become_roar, s.become_rise = False, 1.0
+        still36_ = sized_right36_(moment36_ + 0.5 * fps36_ + 3)
+        check(not become36_.empties(s.mask, become36_.TILT)
+              and not any(c_.name == become36_.TILT for pb_ in arm36_.pose.bones for c_ in pb_.constraints)
+              and abs(still36_[0] - 0.8) < 2e-3 and still36_[1] < 2e-3 * height
+              and all(pb_.rotation_mode == "QUATERNION" for pb_ in tongue36_),
+              "roar and rise off: its neck and tongue free, its size as fitted (x%.3f)" % still36_[0])
+        s.become_fit = False
+        check(not become36_.empties(s.mask) and not sized36_()
+              and not any(c_.name.startswith(become36_.CONSTRAINT) for pb_ in arm36_.pose.bones
+                          for c_ in pb_.constraints), "fit off too: its own size, nothing on its bones")
+        s.become_fit = True
+        check(len(sized36_()) == len(roots36_), "fit on again: its root bones sized")
+    else:
+        check(False, "1.36: a moment for the rise and the roar")
+    # following the old skeleton again: nothing of it
+    s.follow_base, s.become_roar, s.become_rise = True, True, 1.3
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.36: built following the old armature again")
+    check(not s.mask.get(effect.P_OWN) and not become36_.armatures(s.mask) and not become36_.empties(s.mask)
+          and effect.P_GONE not in s.mask
+          and not any(c_.name.startswith(become36_.CONSTRAINT) for pb_ in arm36_.pose.bones
+                      for c_ in pb_.constraints)
+          and not any(ob_.type == "EMPTY" and ob_.get(become36_.P_BECOME) is not None for ob_ in bpy.data.objects),
+          "following the old armature: no fit, no rise, no roar")
+    s.follow_base = False
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.36: built on its own skeleton once more")
+    check(len(sized36_()) == len(roots36_) and bool(become36_.empties(s.mask, become36_.TILT)),
+          "on its own skeleton once more: sized, roaring")
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"}, "1.36: removed")
+    check(become36_.P_BECOME not in arm36_ and become36_.P_TONGUE not in arm36_
+          and not any(c_.name.startswith(become36_.CONSTRAINT) for pb_ in arm36_.pose.bones
+                      for c_ in pb_.constraints)
+          and not any(ob_.name.startswith(become36_.CONSTRAINT) for ob_ in bpy.data.objects)
+          and all(pb_.rotation_mode == "QUATERNION" for pb_ in become36_.tongue_bones(arm36_)),
+          "removed: its bones, its neck and its tongue as they were, our empties gone")
+    check(not draw_panels(bpy.context), "panels draw with the 1.36 options")
+    arm36_.scale = scale_was36_
+    bpy.context.view_layer.update()
+    for key_, value_ in saved36_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.36 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature
@@ -6657,6 +6851,12 @@ def run():
     for key, _label, _desc in presets.ITEMS:
         s.frame_start, s.frame_end = 1, 100  # (a move of the dance or the hands' pace moves them)
         check(bpy.ops.mmd_disperse.apply_preset(preset=key) == {"FINISHED"}, "preset " + key)
+        if key == "VENOM_BECOME":  # (1.36)
+            check(not s.use_lock and s.become_fit and s.become_roar and abs(s.become_rise - 1.3) < 1e-6
+                  and not s.venom_eyes and not s.mask.get(effect.P_OWN),
+                  "becoming it preset: nothing of hers kept, fit, rise and roar on (the test models share a skeleton: "
+                  "the new one follows)")
+            s.use_lock = True
         if key == "VENOM":
             check(s.venom_enable and s.layer_style == "GOO" and s.old_surface == "VEINS"
                   and venom.skeleton(base.meshes[0]) is not None, "symbiote preset: tendrils traced, veins, goo")

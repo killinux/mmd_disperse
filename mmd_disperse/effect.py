@@ -15,6 +15,7 @@ from . import (arrival, beats, chain, compositor, cover, dimension, domain, fini
 from . import roar  # noqa: E402  (1.29: the symbiote's roar)
 from . import clock, inertia  # noqa: E402  (1.30: the transformation's own time, inertia)
 from . import swallow  # noqa: E402  (1.34: the goo swallows her hair)
+from . import become  # noqa: E402  (1.36: the new outfit is another creature with its own skeleton)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, TARGET_GROUP, ensure_node_groups,
                           input_identifiers)
@@ -31,6 +32,9 @@ P_ARM = "mmd_disperse_armatures"
 P_MATRIX = "mmd_disperse_matrix"
 P_ROOTS = "mmd_disperse_roots"
 P_FOLLOWERS = "mmd_disperse_followers"  # on the mask: armatures whose bones copy the old armature's pose
+P_OWN = "mmd_disperse_own_skeleton"  # (1.36) on the mask: the new outfit dances on a skeleton of its own (become.py)
+P_GONE = "mmd_disperse_gone"  # (1.36) on the mask: the radius at which the last of the old model is gone then
+GONE_TIME = 0.25  # ... and her tendrils and strands are sucked back in over this many seconds from there
 FOLLOW = "MMD Disperse Follow"  # name of those bone constraints
 # What sync() needs to know about the built effect (stored on the mask).
 P_PATH = "mmd_disperse_path"
@@ -636,6 +640,7 @@ def remove_effect(mask):
     grow.remove(mask)
     roar.remove(mask)  # 1.29
     swallow.remove(mask)  # 1.34
+    become.remove(mask)  # 1.36
     clock.remove(mask)  # 1.30
     inertia.forget()
     chain.remove(mask)
@@ -865,6 +870,8 @@ def _update_inertia(settings, mask, objects):
                  and venom.skeleton(ob).get(venom.P_BACK, 0)), None)
     models = _models(settings)
     arm = models[0].armature if models else None
+    if models and mask.get(P_OWN):  # (1.36: the big tendrils ride the new creature's own back)
+        arm = models[-1].armature
     head = next((n for n in motion.HEAD if arm is not None and n in arm.pose.bones), None)
     chest = next((n for n in venom.BACK_CHEST if arm is not None and n in arm.pose.bones), None)
     want_tongue = strength > 0.0 and tongue is not None and tid is not None and head is not None
@@ -945,6 +952,95 @@ def _symbiote_eyes(ob, settings):
             size, 1.0)
 
 
+def _face_guess(ob):
+    """(1.36) Where the face of a model without eye bones is, to time the front's arrival at it: as _symbiote_eyes
+    (left centre, right centre, the axis between them, their distance, 1.0; mesh `ob`'s object space) guessed from the
+    vertices its head bone moves: two spots on their front, a third of their width apart, 0.6 of their height up.
+    None without a head bone or such vertices on this mesh."""
+    arm = mdl.find_armature(ob)
+    head = next((arm.data.bones[n] for n in motion.HEAD if n in arm.data.bones), None) if arm is not None else None
+    group = ob.vertex_groups.get(head.name) if head is not None else None
+    if group is None:
+        return None
+    me = ob.data
+    index = group.index
+    mine = [v.index for v in me.vertices if any(g.group == index and g.weight > 0.5 for g in v.groups)]
+    if len(mine) < 30:
+        return None
+    co = np.empty(len(me.vertices) * 3, dtype=np.float64)
+    me.vertices.foreach_get("co", co)
+    to_arm = np.array(arm.matrix_world.inverted() @ ob.matrix_world, dtype=np.float64)
+    pts = co.reshape(-1, 3)[mine] @ to_arm[:3, :3].T + to_arm[:3, 3]  # (armature space: an MMD model faces -Y)
+    lo, hi = pts.min(axis=0), pts.max(axis=0)
+    wide = hi[0] - lo[0]
+    if wide <= 1e-9:
+        return None
+    middle = np.array(((lo[0] + hi[0]) / 2.0, lo[1] + 0.2 * (hi[1] - lo[1]), lo[2] + 0.6 * (hi[2] - lo[2])))
+    to_mesh = ob.matrix_world.inverted() @ arm.matrix_world
+    left = to_mesh @ Vector(middle - np.array((wide / 6.0, 0.0, 0.0)))
+    right = to_mesh @ Vector(middle + np.array((wide / 6.0, 0.0, 0.0)))
+    axis = right - left
+    size = axis.length
+    if size < 1e-9:
+        return None
+    return tuple(left), tuple(right), tuple(axis.normalized()), size, 1.0
+
+
+BECOME_OVER = 0.12  # (1.36) all of the old model is gone this far (a share of her height) past her head bone
+
+
+def _head_arrival(model, values):
+    """(1.36) The arrival distance at the model's head bone (the vertex nearest to it; world units), None without."""
+    bones = model.armature.data.bones if model.armature is not None else {}
+    head = next((bones[n] for n in motion.HEAD if n in bones), None)
+    if head is None:
+        return None
+    spot = np.asarray(model.armature.matrix_world @ head.head_local, dtype=np.float64)
+    best = None
+    for ob, v in zip(model.meshes, values):
+        pts = mdl.rest_points_world(ob)
+        if len(pts):
+            d = np.linalg.norm(pts - spot, axis=1)
+            k = int(d.argmin())
+            if best is None or d[k] < best[0]:
+                best = (float(d[k]), float(v[k]))
+    return best[1] if best is not None else None
+
+
+def _pace(base, old_values, target, new_values):
+    """(1.36) What the new creature's own arrival distances are to be multiplied by for its front to keep pace with
+    the old model's: as far along at its head, its neck, its hips, its hands and its feet (the bones both have; least
+    squares over them), 1.0 when they tell nothing."""
+    def at(model, values, point):
+        best, found = None, 0.0
+        for ob, v in zip(model.meshes, values):
+            pts = mdl.rest_points_world(ob)
+            if not len(pts):
+                continue
+            d = np.linalg.norm(pts - np.asarray(point, dtype=np.float64), axis=1)
+            k = int(d.argmin())
+            if best is None or d[k] < best:
+                best, found = float(d[k]), float(v[k])
+        return found
+
+    def marks(model):
+        bones = model.armature.data.bones
+        out = []
+        for names in (motion.HEAD, motion.NECK, motion.HIPS) + tuple(arrival.LIMB_BONES):
+            bone = next((bones[n] for n in names if n in bones), None)
+            out.append(None if bone is None else model.armature.matrix_world @ bone.head_local)
+        return out
+
+    top = bottom = 0.0
+    for old, new in zip(marks(base), marks(target)):
+        if old is None or new is None:
+            continue
+        a, b = at(base, old_values, old), at(target, new_values, new)
+        top += a * b
+        bottom += b * b
+    return top / bottom if bottom > 1e-9 and top > 1e-9 else 1.0
+
+
 _EYE_FRAMES = {}  # the symbiote's eye frames of a build, keyed by what they depend on (one scan a sync)
 
 
@@ -961,7 +1057,7 @@ def _symbiote_eye_frames(settings, mask):
     _EYE_FRAMES.clear()
     reach = None
     for ob in meshes:
-        eyes = _symbiote_eyes(ob, settings)
+        eyes = _symbiote_eyes(ob, settings) or _face_guess(ob)  # (1.36: a creature without eye bones)
         if eyes is None:
             continue
         me = ob.data
@@ -1071,15 +1167,24 @@ def _update_venom(settings, mask, objects):
     """Trace the tendrils and strands when the symbiote is on (again when what they depend on or the mesh changed),
     drop them when it is off. Returns the goo material (None when off)."""
     owners = _venom_owners(objects) if settings.venom_enable else []
+    height = max(settings.size_reference, 1e-3)
+    # (1.36) another creature on its own skeleton: the big tendrils grow off ITS back (the new outfit's mesh there
+    # carries them, and nothing else)
+    creature = None
+    if owners and mask.get(P_OWN) and settings.venom_back > 0:
+        creature = venom.back_mesh([ob for ob in objects if ob.type == "MESH" and ob.get(P_ROLE) == "TARGET"], height)
     for ob in objects:
-        if ob.type == "MESH" and ob not in owners and venom.skeleton(ob) is not None:
+        if ob.type == "MESH" and ob not in owners and ob != creature and venom.skeleton(ob) is not None:
             venom.remove(ob)
     if not owners:
         return None
     arrival_path = mask.get(P_PATH, "SPHERE") != "SPHERE"
-    height = max(settings.size_reference, 1e-3)
     scene = settings.id_data
-    back = venom.back_mesh(owners, height) if settings.venom_back > 0 else None  # (1.29: the big tendrils' mesh)
+    back = venom.back_mesh(owners, height) if settings.venom_back > 0 and not mask.get(P_OWN) else None  # (1.29)
+    if creature is not None and not venom.matches(creature, venom.signature(settings, _object_scale(creature), True,
+                                                                             (0, 0))):
+        venom.build(creature, venom.field_values(creature, mask.matrix_world.translation, arrival_path), settings,
+                    height, scene, (), None, True, (0, 0))
     # strands are also looked for in the poses the body takes while it transforms (1.32: sampled for all the meshes
     # to trace in one pass over those frames)
     start, end = settings.frame_start, max(settings.frame_end, settings.frame_start + 1)
@@ -1430,6 +1535,10 @@ def _face_moment(settings, mask):
         return None
     if settings.layer_enable and settings.layer_style == "GOO" and settings.venom_eyes:
         return materials.eyes_open_at(when[0], when[1])
+    if mask.get(P_OWN) and settings.layer_enable and when[1] < when[0] + 1e5:
+        # (1.36) another creature with a face of its own under the coat: the moment is its face showing, as the coat
+        # leaves it (the front reaching her face is only the goo closing over it)
+        return when[1]
     return when[0]
 
 
@@ -1574,6 +1683,7 @@ def sync(settings):
     big_frame = _big_frame(settings, mask, wave_big)
     held = finish.hold(settings, mask, _models(settings), big_frame)  # 1.12: the finishing pose holds everything still
     timewarp.sync(settings, mask, _models(settings), big_frame, held)
+    become.sync(settings, mask, _models(settings), big_frame)  # 1.36: the new creature's size, its rise and its roar
     replay.sync(settings, mask, big_frame)  # 1.12: the tape look of Rewind and Replay
     update_white_flash(settings)
     update_impact(settings)
@@ -1584,8 +1694,9 @@ def sync(settings):
     # (1.17: the journey into the pupil plays the dance once with all of this switched off, and finds the eyes on the
     # dancing model)
     hidden = [ob for m in models for ob in m.meshes] + [ob for ob in objects if ob.type == "MESH"]
-    shots.sync(settings, mask, big_frame, focus, models[0].armature if models else None,
-               max(settings.size_reference, 1e-3), rise, hidden, models[0].meshes if models else ())
+    seen = models[-1] if models and mask.get(P_OWN) else (models[0] if models else None)  # (1.36: the new creature)
+    shots.sync(settings, mask, big_frame, focus, seen.armature if seen else None,
+               max(settings.size_reference, 1e-3), rise, hidden, seen.meshes if seen else ())
     _update_look(settings, big_frame)
     wire = bpy.data.materials.get(WIRE_MATERIAL)
     materials.update_wire_material(wire, settings)
@@ -1910,6 +2021,12 @@ def sync(settings):
     wind = wind.normalized() * settings.frag_wind if wind.length > 1e-9 else Vector((0.0, 0.0, 0.0))
     moment = _moment(settings, wave, mask)  # (on the beat with beat sync)
     finale_start = _finale_start(settings, wave, mask)
+    gone_at = None
+    if mask.get(P_OWN) and mask.get(P_GONE) is not None and not getattr(settings, "venom_retract", False):
+        at = _frame_at(mask, float(mask[P_GONE]))
+        if at is not None:
+            scene = settings.id_data
+            gone_at = (float(at), max(GONE_TIME * scene.render.fps / scene.render.fps_base, 2.0))
     for ob in objects:
         role = ob.get(P_ROLE)
         # Node trees work in object space: world distances shrink with the object's scale (densities and
@@ -1932,6 +2049,8 @@ def sync(settings):
                     launch.remove(ob, "chunks" if chunks else "vertices")
             if launch.space(ob) is not None:
                 own["Launch Space"] = launch.space(ob)
+        if role == "BASE" and gone_at is not None:  # (1.36: nothing of hers floats on where she was)
+            own["Retract At"], own["Retract Frames"] = gone_at
         if role == "BASE":
             own["Split Offset"], own["Figurine Offset"] = _beside(settings, height)
             brooch = mask.get(P_BROOCH)
@@ -2270,6 +2389,9 @@ def build(context, settings):
             _copy_pose(link.armature, base.armature)
             followers.append(link.armature.name)
 
+    # (1.36) another creature on its own skeleton (become.py sizes its pose to the old model in sync: no object is
+    # scaled, what is measured here is its own rest shape)
+    own = become.own_skeleton(base, target, followers)
     # Measured after the snap: the new outfit takes over the old one's transform (and scale).
     lo, hi = mdl.rest_bounds((target or base).meshes)
     height = hi.z - lo.z
@@ -2285,6 +2407,7 @@ def build(context, settings):
     location, bone = _origin(context, settings, owner)
     seeds = []
     layout = None
+    gone = None  # (1.36) the radius at which the last of the old model is gone, when she becomes another creature
     starts = None  # the many starting points (origins.py)
     t0 = time.time()
     # A move of the dance starts it (Start On): found from the start frame on. A clap, a kiss, a salute or a toss of
@@ -2325,8 +2448,27 @@ def build(context, settings):
                                                        for q in patterns) else mdl.material_key(s.material)
                      for s in ob.material_slots] for ob in meshes]
             roles = ["TARGET"] * len(target.meshes) + ["BASE"] * len(base.meshes)
-            values = arrival.compute(meshes, path, seeds, height, frame, settings.spiral_pitch, owner.armature, roles,
-                                     keys, settings.garment_order)
+            if own and path == "SURFACE":
+                # (1.36) another creature: the front runs along each body by itself, from its own hands and feet (in
+                # one field the two rest shapes short-cut each other), the new one's paced by the old one's: as far
+                # along at its head, its hips, its hands and feet
+                count = len(target.meshes)
+                own_seeds = _seeds(settings, _origin(context, settings, target)[0], target)
+                new_values = arrival.compute(target.meshes, path, own_seeds, height, frame, settings.spiral_pitch,
+                                             target.armature, roles[:count], keys[:count], settings.garment_order)
+                old_values = arrival.compute(base.meshes, path, seeds, height, frame, settings.spiral_pitch,
+                                             base.armature, roles[count:], keys[count:], settings.garment_order)
+                pace = _pace(base, old_values, target, new_values)
+                # (and nothing of hers left once the front is over her head: her hair's tips, a halo, props floating
+                # round her are reached long after it along the body)
+                last = _head_arrival(base, old_values)
+                if last is not None:
+                    old_values = [np.minimum(v, last + BECOME_OVER * height) for v in old_values]
+                gone = max((float(v.max()) for v in old_values if len(v)), default=0.0) + lead
+                values = [v * pace for v in new_values] + old_values
+            else:
+                values = arrival.compute(meshes, path, seeds, height, frame, settings.spiral_pitch, owner.armature,
+                                         roles, keys, settings.garment_order)
             if path == "PRINT":  # 1.14: the sweep up in whole layers, each coming at once (printer.py)
                 values = printer.layered(values, printer.layer_height(settings, height))
         values = [v + lead for v in values]
@@ -2386,6 +2528,11 @@ def build(context, settings):
     chain.attach(mask, links)
     mask[P_ROOTS] = roots
     mask[P_FOLLOWERS] = followers
+    mask[P_OWN] = bool(own)
+    if own:
+        become.attach(mask, target)
+    if gone is not None:
+        mask[P_GONE] = gone
     mask[P_PATH] = path
     mask[P_REACH] = radius
     mask[P_WAVE] = wave

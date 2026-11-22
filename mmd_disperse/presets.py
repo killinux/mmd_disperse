@@ -22,6 +22,7 @@ _OFF = dict(
     echo_enable=False, title_enable=False, sweat_enable=False, peel_enable=False, peel_threads=0.0, peel_layers=1, fumble_enable=False, talisman_enable=False,
     plume_enable=False, morph_enable=False, dim_reverse=False, dim_cel=False, dim_outline=1.0, wind_style="NONE",
     after_enable=False, crown_enable=False, venom_eyes=False, venom_split=False, layer_stay=False,
+    become_fit=False, become_rise=1.0, become_roar=False,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -106,6 +107,22 @@ PRESETS = (
           time_warp="SLOW", warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True,
           shockwave=False, surface_prelude=1.5, venom_back=4, venom_back_length=0.45, venom_roar=True, venom_slime=True,
           venom_roar_time=1.4, body_grow=1.0, venom_retract=True, venom_retract_after=4.5, warp_effect=True,
+          venom_inertia=1.0)),
+    ("VENOM_BECOME", "Symbiote, Becoming It", "She turns into another model altogether, a creature with a skeleton "
+                                              "of its own (the new outfit; give it the same dance; nothing of hers "
+                                              "stays): veins throb under her skin, the goo climbs from her hands "
+                                              "and feet and behind it she is the creature, sized to her; as its "
+                                              "face forms the camera pushes in, the dance slows, impact frames hit, "
+                                              "and it rises to its full size, throws its head back and its tongue "
+                                              "lashes (1.36)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", venom_enable=True, venom_color=(0.006, 0.006, 0.009),
+          old_surface="VEINS", surface_color=(0.006, 0.006, 0.009), layer_enable=True, layer_style="GOO",
+          edge_glow=False, venom_tendrils=240, venom_strands=90, venom_coil=0.45, venom_feelers=True,
+          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, layer_width=Height(0.2), surface_width=Height(0.18),
+          moment_at="FACE", shot_enable=True, shot_style="CLOSEUP", shot_length=2.6, time_warp="SLOW",
+          warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True, shockwave=False,
+          surface_prelude=1.5, venom_roar_time=1.6, warp_effect=True, use_lock=False, become_fit=True,
+          become_rise=1.3, become_rise_time=0.9, become_roar=True, venom_back=4, venom_back_length=0.45,
           venom_inertia=1.0)),
     ("LIQUID_METAL", "Liquid Metal", "Liquid metal runs over the body from the chest in silver veins and tendrils, "
                                      "coats it and turns into the new outfit (Terminator 2's T-1000)",
@@ -897,6 +914,7 @@ PRESETS = (
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)
 BUILD_TIME = {"path", "seeds", "entrance", "exit_style", "particles", "spiral_pitch", "trigger", "garment_order",
+              "use_lock",
               "picture_front", "picture_angle", "picture_follow", "picture_brush", "spot_side", "spray_reach",
               "motion_amount", "cover_style", "origins_style", "origins_count", "print_layers", "print_supports"}
 WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPARKLE_SPIRAL", "BROOCH", "MARK50",

@@ -72,7 +72,8 @@ class MMDDISPERSE_OT_build(bpy.types.Operator):
         except effect.EffectError as err:
             self.report({"ERROR"}, str(err))
             return {"CANCELLED"}
-        if info["unbound"]:
+        meant = settings.become_fit or settings.become_roar or abs(settings.become_rise - 1.0) > 1e-4
+        if info["unbound"] and not meant:  # (1.36: meant to keep its own skeleton when it becomes another model)
             self.report({"WARNING"}, "Bone names differ, not following the old armature: "
                         + ", ".join(info["unbound"]))
         else:

@@ -1007,10 +1007,26 @@ def _head_arrival(model, values):
     return best[1] if best is not None else None
 
 
+PACE_FAR = 0.25  # (1.36.1) the marks the pace is read at: this share of the farthest one's distance or farther
+
+
+def pace_factor(pairs):
+    """(1.36.1) The pace from (old model's, new model's) arrival distances at the same marks: the median of their
+    ratios at the marks far from where the fronts set off (PACE_FAR: the hands and feet are reached at once on both,
+    their ratios say nothing). A median: one mark that sits on another part of one body does not pull it (least squares
+    did); 1.0 when no mark tells."""
+    far = max((b for _a, b in pairs), default=0.0)
+    ratios = sorted(a / b for a, b in pairs if b > max(PACE_FAR * far, 1e-9) and a > 1e-9)
+    if not ratios:
+        return 1.0
+    middle = len(ratios) // 2
+    return ratios[middle] if len(ratios) % 2 else 0.5 * (ratios[middle - 1] + ratios[middle])
+
+
 def _pace(base, old_values, target, new_values):
     """(1.36) What the new creature's own arrival distances are to be multiplied by for its front to keep pace with
-    the old model's: as far along at its head, its neck, its hips, its hands and its feet (the bones both have; least
-    squares over them), 1.0 when they tell nothing."""
+    the old model's: as far along at its head, its neck, its hips, its hands and its feet (the bones both have;
+    pace_factor). The hips by the lower-body bone (1.36.1: an MMD model's centre bone is a handle, put anywhere)."""
     def at(model, values, point):
         best, found = None, 0.0
         for ob, v in zip(model.meshes, values):
@@ -1026,19 +1042,13 @@ def _pace(base, old_values, target, new_values):
     def marks(model):
         bones = model.armature.data.bones
         out = []
-        for names in (motion.HEAD, motion.NECK, motion.HIPS) + tuple(arrival.LIMB_BONES):
+        for names in (motion.HEAD, motion.NECK, become.HIPS) + tuple(arrival.LIMB_BONES):
             bone = next((bones[n] for n in names if n in bones), None)
             out.append(None if bone is None else model.armature.matrix_world @ bone.head_local)
         return out
 
-    top = bottom = 0.0
-    for old, new in zip(marks(base), marks(target)):
-        if old is None or new is None:
-            continue
-        a, b = at(base, old_values, old), at(target, new_values, new)
-        top += a * b
-        bottom += b * b
-    return top / bottom if bottom > 1e-9 and top > 1e-9 else 1.0
+    return pace_factor([(at(base, old_values, old), at(target, new_values, new))
+                        for old, new in zip(marks(base), marks(target)) if old is not None and new is not None])
 
 
 _EYE_FRAMES = {}  # the symbiote's eye frames of a build, keyed by what they depend on (one scan a sync)

@@ -6524,6 +6524,12 @@ def run():
                 best_ = (float(d_[k_]), float(v_[k_]) * effect._object_scale(ob_))
         return best_[1] if best_ else None
 
+    # (1.36.1) the pace is the median of the far marks' ratios: one mark on another part of one body (an MMD centre
+    # bone at her knees, at its hips) does not pull it; the hands and feet (reached at once on both) say nothing
+    check(abs(effect.pace_factor([(8.0, 8.4), (7.6, 8.0), (3.6, 8.6), (0.2, 0.1), (0.1, 0.3)]) - 7.6 / 8.0) < 1e-9
+          and effect.pace_factor([(0.2, 0.1)]) == 2.0 and effect.pace_factor([]) == 1.0,
+          "the pace: the median of the far marks' ratios (%.3f; an odd mark does not pull it)"
+          % effect.pace_factor([(8.0, 8.4), (7.6, 8.0), (3.6, 8.6), (0.2, 0.1), (0.1, 0.3)]))
     heads36_ = [arrival_at36_(m_, ("頭", "head", "Head")) for m_ in (base, target)]
     hands36_ = [arrival_at36_(m_, ("手首.L", "左手首")) for m_ in (base, target)]
     check(None not in heads36_ and None not in hands36_ and abs(heads36_[0] - heads36_[1]) < 0.15 * heads36_[0]

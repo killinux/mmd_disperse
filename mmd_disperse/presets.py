@@ -22,7 +22,7 @@ _OFF = dict(
     echo_enable=False, title_enable=False, sweat_enable=False, peel_enable=False, peel_threads=0.0, peel_layers=1, fumble_enable=False, talisman_enable=False,
     plume_enable=False, morph_enable=False, dim_reverse=False, dim_cel=False, dim_outline=1.0, wind_style="NONE",
     after_enable=False, crown_enable=False, venom_eyes=False, venom_split=False, layer_stay=False,
-    become_fit=False, become_rise=1.0, become_roar=False,
+    become_fit=False, become_rise=1.0, become_roar=False, venom_evil_eyes=False,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -93,7 +93,7 @@ PRESETS = (
           shot_style="CLOSEUP", shot_length=4.2,
           time_warp="SLOW", warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True,
           shockwave=False, surface_prelude=1.5, venom_back=4, venom_back_length=0.45, venom_roar=True, venom_slime=True,
-          venom_roar_time=1.4, body_grow=1.0, warp_effect=True, venom_inertia=1.0)),
+          venom_roar_time=1.4, body_grow=1.0, warp_effect=True, venom_inertia=1.0, venom_evil_eyes=True)),
     ("VENOM_SNAP", "Symbiote, Then It Snaps Back", "The classic beats, then the goo snaps back into her chest in a "
                                                     "few frames (from her hands, feet and head inwards), the big "
                                                     "tendrils whip back in and she is herself again (Snaps Back)",
@@ -107,7 +107,7 @@ PRESETS = (
           time_warp="SLOW", warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True,
           shockwave=False, surface_prelude=1.5, venom_back=4, venom_back_length=0.45, venom_roar=True, venom_slime=True,
           venom_roar_time=1.4, body_grow=1.0, venom_retract=True, venom_retract_after=4.5, warp_effect=True,
-          venom_inertia=1.0)),
+          venom_inertia=1.0, venom_evil_eyes=True)),
     ("VENOM_BECOME", "Symbiote, Becoming It", "She turns into another model altogether, a creature with a skeleton "
                                               "of its own (the new outfit; give it the same dance; nothing of hers "
                                               "stays): veins throb under her skin, the goo climbs from her hands "
@@ -123,7 +123,7 @@ PRESETS = (
           warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True, shockwave=False,
           surface_prelude=1.5, venom_roar_time=1.6, warp_effect=True, use_lock=False, become_fit=True,
           become_rise=1.3, become_rise_time=0.9, become_roar=True, venom_back=4, venom_back_length=0.45,
-          venom_inertia=1.0)),
+          venom_inertia=1.0, venom_evil_eyes=True)),
     ("LIQUID_METAL", "Liquid Metal", "Liquid metal runs over the body from the chest in silver veins and tendrils, "
                                      "coats it and turns into the new outfit (Terminator 2's T-1000)",
      dict(_OFF, path="SURFACE", seeds="ORIGIN", venom_enable=True, venom_metallic=1.0, venom_color=(0.85, 0.87, 0.9),

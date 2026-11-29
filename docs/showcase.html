@@ -1118,7 +1118,8 @@
             面罩裂开时两边之间拉着几根往下垂的黏液丝，很快断开缩回；缩回时甩出的黏液滴（1.32）顺着飞的方向拉长。1.34：黏液盖到头上时咬住发根、
             把她的银发吸进头里（挡在脸前的刘海在睁眼那一下被吸走，辫子随后从背后飞回来），剩下光溜溜的黑脑袋，白眼睛和獠牙全露出来，
             黏液缩回时头发再长出来；推镜时头顶不再是一团黑铁丝（触手按网格面积分，脸上原来挤了和全身一样多的触手）。1.35：黏液缩回时，
-            手脚末端和往里退的边缘之间拉着几根黑色长丝，越拉越长、往外拱，拉断后弹回边缘。</p>
+            手脚末端和往里退的边缘之间拉着几根黑色长丝，越拉越长、往外拱，拉断后弹回边缘。1.37：预设默认打开邪眼，睁开的白眼睛
+            从中心渗成发光的血红色（这段视频还是 1.35 渲的，眼睛是白的）。</p>
             <h4>手动操作</h4>
             <ol class="steps">
               <li>给旧模型加载舞蹈动作（VMD），开始帧和结束帧设在舞里想变身的那一段；场景里要有相机。</li>
@@ -1138,19 +1139,20 @@
             <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
           </figure>
           <div class="info">
-            <div class="meta"><span class="mode">彻底变成另一个模型 · 女武神 → 毒液 · 跳舞（有声音）</span><span class="ver">1.36</span><span class="tag">VMD 舞蹈</span><span class="tag">毒液共生体</span><span class="tag">变成另一个模型</span><span class="tag">血管前奏</span><span class="tag">从手开始</span><span class="tag">缩放到旧模型</span><span class="tag">长高</span><span class="tag">新模型咆哮</span><span class="tag">后背触手</span><span class="tag">推近看脸</span><span class="tag">慢放</span><span class="tag">冲击帧</span></div>
+            <div class="meta"><span class="mode">彻底变成另一个模型 · 女武神 → 毒液 · 跳舞（有声音）</span><span class="ver">1.37</span><span class="tag">VMD 舞蹈</span><span class="tag">毒液共生体</span><span class="tag">变成另一个模型</span><span class="tag">血管前奏</span><span class="tag">从手开始</span><span class="tag">缩放到旧模型</span><span class="tag">长高</span><span class="tag">新模型咆哮</span><span class="tag">邪眼</span><span class="tag">后背触手</span><span class="tag">推近看脸</span><span class="tag">慢放</span><span class="tag">冲击帧</span></div>
             <h3>毒液·彻底变成它（新预设，变成现成的毒液模型）</h3>
             <p class="lead">以前她变成的是「被黏液裹住的自己」。这一段里新服装是另一个现成的模型：漫威争锋的毒液，自己的骨架、自己的体型，
             跳同一段舞。手脚皮下的黑血管先跳起来，黏液从双手双脚往上爬，触手盘着手臂和腿；黏液过去的地方露出来的已经不是她，
             是毒液的手臂、腿和胸口的白蜘蛛——这时它被缩放到和她一样高，站在她站的地方，所以两个身体接得上。她的头、头发和光环
             最后一起被吞掉，她身上的触手缩回去。黏液从它脸上退开的那一下，镜头推近、舞蹈慢下来、冲击帧打在它的白眼睛和獠牙上；
-            接着它长高到 1.3 倍，仰起头，长舌头甩起来，后背长出几根粗触手；镜头拉回，站在那里跳舞的是毒液。</p>
+            接着它长高到 1.3 倍，仰起头，长舌头甩起来，后背长出几根粗触手；镜头拉回，站在那里跳舞的是毒液。1.37：黏液从脸上退开的那一下，
+            它的白眼睛从中心往外慢慢渗成发光的血红色（邪眼：从它的贴图里自动找出眼睛），之后像心跳一样搏动。</p>
             <h4>手动操作</h4>
             <ol class="steps">
               <li>两个模型都导入：她（旧服装）和要变成的模型（新服装），导入时的缩放一样，站在同一个位置。给<strong>两个</strong>骨架都加载同一段舞蹈（VMD）；场景里要有相机。</li>
               <li>填好 <span class="ui">旧服装</span> 和 <span class="ui">新服装</span>。骨骼名对不上，新模型会留在自己的骨架上（<span class="ui">跟随旧模型骨架</span> 开着也没关系）。</li>
               <li><span class="ui">毒液共生体</span> 面板顶上点 <span class="v">毒液·彻底变成它</span>（也在 <span class="ui">预设</span> 菜单里）。它会关掉 <span class="ui">保留共用部分</span>：她身上什么都不留。</li>
-              <li>（预设已带上）主面板新子面板 <span class="ui">变成另一个模型</span>：<span class="ui">先缩放到旧模型的身高</span> 勾上，<span class="ui">长高到</span> <span class="v">1.3</span>、<span class="ui">长高用时</span> <span class="v">0.9</span> 秒，<span class="ui">新模型咆哮</span> 勾上（它的舌头骨骼名字里要带 tongue 或 舌），<span class="ui">咆哮时长</span> <span class="v">1.6</span> 秒。</li>
+              <li>（预设已带上）主面板新子面板 <span class="ui">变成另一个模型</span>：<span class="ui">先缩放到旧模型的身高</span> 勾上，<span class="ui">长高到</span> <span class="v">1.3</span>、<span class="ui">长高用时</span> <span class="v">0.9</span> 秒，<span class="ui">新模型咆哮</span> 勾上（它的舌头骨骼名字里要带 tongue 或 舌），<span class="ui">咆哮时长</span> <span class="v">1.6</span> 秒；毒液面板里 <span class="ui">邪眼</span> 勾上（1.37），<span class="ui">邪眼颜色</span> 血红、<span class="ui">邪眼亮度</span> <span class="v">3.5</span>。</li>
               <li>（预设已带上）<span class="ui">镜头与时间</span>：<span class="ui">关键时刻在</span> <span class="v">前沿到脸</span>（这里是黏液从它脸上退开的那一帧），运镜 <span class="v">推近看脸</span> <span class="v">2.6</span> 秒，<span class="ui">时间</span> <span class="v">慢放</span> <span class="v">1.2</span> 秒、<span class="ui">变身也一起慢</span>，冲击帧 3 帧。</li>
               <li>点 <span class="ui">生成变身效果</span>。新模型本身不会被改动：大小是一个空物体加根骨骼上的约束，移除效果就都拿掉。</li>
             </ol>
@@ -4832,8 +4834,8 @@
           <tr><td>彩虹残影</td><td>球形扩散</td><td>瞬间换装</td><td>收缩消失</td><td>彩虹残影（八个，每两帧一个，沿色相轮）、收尾闪光</td></tr>
           <tr><td>毒液·从手开始</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>收缩消失</td><td>毒液共生体（盘绕、触须、脉动、滴落、油光）、黑色血管、黏液内衬、共生体之眼、咧嘴獠牙</td></tr>
           <tr><td>毒液·甩头变脸</td><td>沿体表流动（甩头触发，从头开始）</td><td>边缘生长</td><td>收缩消失</td><td>毒液共生体、黑色血管、黏液内衬、共生体之眼、咧嘴獠牙</td></tr>
-          <tr><td>毒液·经典变身</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>收缩消失</td><td>毒液共生体、黑色血管（前奏 1.5 秒）、黏液内衬（留在身上）、共生体之眼、咧嘴獠牙、咆哮吐舌、后背 4 根大触手、变壮、面罩中分露脸再合上；关键时刻在脸、推近看脸 4.2 秒、慢放 1.2 秒（变身也一起慢）、冲击帧 3 帧；舌头和后背触手有惯性</td></tr>
-          <tr><td>毒液·一下缩回</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>收缩消失</td><td>同经典变身，最后黏液一下缩回胸口（关键时刻后 4.5 秒）</td></tr>
+          <tr><td>毒液·经典变身</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>收缩消失</td><td>毒液共生体、黑色血管（前奏 1.5 秒）、黏液内衬（留在身上）、共生体之眼、咧嘴獠牙、咆哮吐舌、后背 4 根大触手、变壮、面罩中分露脸再合上；关键时刻在脸、推近看脸 4.2 秒、慢放 1.2 秒（变身也一起慢）、冲击帧 3 帧；舌头和后背触手有惯性；邪眼（1.37）</td></tr>
+          <tr><td>毒液·一下缩回</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>收缩消失</td><td>同经典变身，最后黏液一下缩回胸口（关键时刻后 4.5 秒）；邪眼（1.37）</td></tr>
           <tr><td>毒液·彻底变成它</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>收缩消失</td><td>新服装是另一副骨架的模型：毒液共生体、黑色血管（前奏 1.5 秒）、黏液内衬（宽 0.2 身高）、缩放到旧模型、长高到 1.3、新模型咆哮、后背 4 根大触手、推近看脸、慢放、冲击帧；不保留共用部分</td></tr>
         </tbody>
       </table>

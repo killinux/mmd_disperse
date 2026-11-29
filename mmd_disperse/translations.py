@@ -831,6 +831,16 @@ _ZH = {
     ("*", "Prelude"): "前奏",
     ("*", "Symbiote, Then It Snaps Back"): "毒液·一下缩回",
     ("*", "Symbiote, Becoming It"): "毒液·彻底变成它",
+    ("*", "Evil Eyes"): "邪眼",
+    ("*", "At the big moment the symbiote's eyes turn Evil Eye Color, spreading from their middle out, hotter there, "
+          "glowing, then throb: the white eyes drawn on the goo (Symbiote Eyes), or a new model's own white eyes "
+          "(found in its texture: a bright, colourless pair high on its head)"):
+        "关键时刻眼睛变成「邪眼颜色」：从眼睛中心往外渗开，中心更热，发光，然后像心跳一样搏动。黏液上画的白眼睛"
+        "（共生体之眼）和新模型自带的白眼睛（在它的贴图里找：头上高处一对亮白、不带颜色的区域）都可以",
+    ("*", "Evil Eye Color"): "邪眼颜色",
+    ("*", "The colour the eyes turn (their middle a little hotter)"): "眼睛变成的颜色（中心会偏热一点）",
+    ("*", "Evil Eye Glow"): "邪眼亮度",
+    ("*", "How brightly the eyes glow once they have turned"): "眼睛变色后发光的强度",
     ("*", "Transformation Slows Too"): "变身也一起慢",
     ("Operator", "Copy the Old Outfit as the New One"): "复制旧服装当新服装",
     ("Operator", "Copy the old outfit's model as the new one (own materials; it follows the old armature and physics)"):

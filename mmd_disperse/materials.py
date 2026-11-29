@@ -49,11 +49,18 @@ INNER = "MMDD Inner"
 P_INNER = "mmd_disperse_inner"
 LAYER = "MMDD Layer"
 P_LAYER = "mmd_disperse_layer"
-LAYER_REVISION = 5  # bumped when the undersuit's nodes change (1.29: the snap back, the roaring mouth; 1.31: the goo
+LAYER_REVISION = 6  # bumped when the undersuit's nodes change (1.29: the snap back, the roaring mouth; 1.31: the goo
 # streaming in as it snaps back; 1.33: the face's lips round the eyes, rounded glossy teeth, the jaw dropping; 1.35: the
-# split mask's opening up to her brow): made again
+# split mask's opening up to her brow; 1.37: the eyes turning evil): made again
 RETRACT_FLOW = 0.55  # 1.31: the goo's smears and veins come this share of the way in to her chest as it snaps back
 SWALLOW = "MMDD Swallow"  # 1.34 (swallow.py): her hair turning into wet goo as the symbiote swallows it
+EVIL = "MMDD Evil"  # 1.37 (evil.py): a creature's own white eyes turning a glowing evil colour
+P_EVIL = "mmd_disperse_evil"
+EVIL_REVISION = 1
+EVIL_REACH = 1.4  # an evil eye's colour spreads from its middle (0) past its edge (1) to this ...
+EVIL_EDGE = 0.35  # ... its spreading front this soft
+EVIL_FALL = (1.25, 0.5)  # ... and glows this much at its middle, this much less at its edge
+EVIL_GLOSS = (0.3, 0.2)  # ... wet: a white reflection this strong, this rough
 P_SWALLOW = "mmd_disperse_swallow_coat"
 SWALLOW_GLOSS = (0.12, 0.6)  # its roughness and specular (under a clear coat)
 SURFACE = "MMDD Surface"
@@ -107,7 +114,7 @@ P_SWEAT = "mmd_disperse_sweat"
 GHOST = "MMDD Ghost"  # 1.16 (ghost.py): she turns see-through from the feet up, a rim of light flowing up her
 P_GHOST = "mmd_disperse_ghost"
 P_GHOST_BLEND = "mmd_disperse_ghost_blend"  # blend mode to put back once the ghost is gone (Hashed before 4.2)
-_CHAIN = ((REAL + " Cel Mix", 1), (REAL + " Mix", 1), (PORCELAIN + " Mix", 1), (LEATHER + " Mix", 1), (OIL + " Mix", 1), (SURFACE + " Mix", 1), (LAYER + " Mix", 1), (SWALLOW + " Mix", 1), (PAINT + " Mix", 1), (TINT + " Mix", 1),
+_CHAIN = ((REAL + " Cel Mix", 1), (REAL + " Mix", 1), (PORCELAIN + " Mix", 1), (LEATHER + " Mix", 1), (OIL + " Mix", 1), (SURFACE + " Mix", 1), (EVIL + " Mix", 1), (LAYER + " Mix", 1), (SWALLOW + " Mix", 1), (PAINT + " Mix", 1), (TINT + " Mix", 1),
           (INNER + " Mix", 1), (HOLO + " Mix", 1),
           (HUSK + " Mix", 1), (GLOW + " Add", 0), (PRINT + " Add", 0), (SWEAT + " Add", 0), (LINING + " Mix", 1), (GHOST + " Mix", 1),
           (SHADOW + " Mix", 1))
@@ -1846,7 +1853,18 @@ def _symbiote_face(nt, rest, shader, x, y, goo=None):
     white = _new(nt, "ShaderNodeEmission", LAYER + " Eye White", x - 400, y - 1050)
     white.inputs["Color"].default_value = (0.92, 0.96, 1.0, 1.0)
     white.inputs["Strength"].default_value = 1.8
-    nt.links.new(m("MULTIPLY", shade, 1.8), white.inputs["Strength"])  # (1.33: darker to their edges)
+    # (1.37) Evil Eyes: from their middle out (" Evil Spread", a frame driver: 0 .. EVIL_REACH) the eyes, not the
+    # teeth, turn " Evil Color", hotter in the middle, glowing " Evil Glow" (a frame driver: it throbs)
+    spread = _new(nt, "ShaderNodeValue", LAYER + " Evil Spread", x - 400, y - 1900).outputs[0]
+    glow = _new(nt, "ShaderNodeValue", LAYER + " Evil Glow", x - 400, y - 2000).outputs[0]
+    evil = _new(nt, "ShaderNodeRGB", LAYER + " Evil Color", x - 400, y - 2100)
+    evil.outputs[0].default_value = (1.0, 0.03, 0.015, 1.0)
+    turned = m("MULTIPLY", m("SUBTRACT", 1.0, smooth(near, m("SUBTRACT", spread, EVIL_EDGE), spread)),
+               m("GREATER_THAN", eyes, teeth))
+    colour, strength = _evil_colour(nt, LAYER + " Evil", evil.outputs[0], near, glow, turned,
+                                    (0.92, 0.96, 1.0, 1.0), m("MULTIPLY", shade, 1.8), x - 900, y - 2300)
+    nt.links.new(colour, white.inputs["Color"])
+    nt.links.new(strength, white.inputs["Strength"])  # (1.33: darker to their edges)
     gloss = _new(nt, "ShaderNodeBsdfGlossy", LAYER + " Eye Gloss", x - 400, y - 1200)
     gloss.inputs["Color"].default_value = (WHITE_GLOSS[0],) * 3 + (1.0,)
     gloss.inputs["Roughness"].default_value = WHITE_GLOSS[1]
@@ -1933,14 +1951,17 @@ def _face_clock(sock, expression, mask=None):
         clock.drive(sock, "default_value", expression, mask)
 
 
-def update_layer(mat, color, glow_color, lines, cell, goo=None, eyes=None, stay=False, retract=None, mask=None):
+def update_layer(mat, color, glow_color, lines, cell, goo=None, eyes=None, stay=False, retract=None, mask=None,
+                 evil=None):
     """Undersuit colour, colour and brightness of its lines, cell size in object units; `goo` = (colour, smear size,
     metallic, sheen, pulse) for the symbiote's goo instead, and with it `eyes` = (left centre, right centre, the axis
     from the left to the right, the eye distance, clock) for the symbiote's face on it (None: none). The clock is a
     strength, or the face's beats (face_beats). `retract` (1.29): (centre, radius, width, first frame, frames) of the
     goo snapping back into her chest (object space: it is gone outside a ball round the centre shrinking from the
-    radius to nothing), or None. `mask`: the effect's, whose own time the face's drivers follow (1.30)."""
+    radius to nothing), or None. `mask`: the effect's, whose own time the face's drivers follow (1.30). `evil` (1.37,
+    evil.look): the eyes turning evil, or None."""
     nodes = mat.node_tree.nodes if mat.node_tree else {}
+    _evil_clock(nodes, LAYER + " Evil", evil if eyes is not None else None, mask)
     bsdf = nodes.get(LAYER + " BSDF")
     if bsdf is not None:
         _set_input(bsdf, ("Base Color",), tuple(color) + (1.0,))
@@ -2012,6 +2033,192 @@ def update_layer(mat, color, glow_color, lines, cell, goo=None, eyes=None, stay=
     if pull is not None:
         _face_clock(pull.outputs[0], "%.3f * pow(clamp((frame - %.2f) / %.2f, 0, 1), 2)" % (
             RETRACT_FLOW, retract[3], max(retract[4], 1e-3)) if retract is not None else None, mask)
+
+
+def _evil_colour(nt, prefix, evil, near, glow, turned, white, white_strength, x, y):
+    """(1.37) The colour and the emission strength of an eye turning evil: `white` glowing `white_strength` where it
+    has not (`turned` 0), `evil` (a socket) hotter towards its middle (`near`: 0 in its middle, 1 at its edge; evil.HOT
+    mixed in up to evil.HOT_SHARE) glowing `glow` (more in the middle, EVIL_FALL) where it has (`turned` 1). Each
+    value a socket or a number; returns (colour, strength) sockets."""
+    from . import evil as evil_mod
+
+    core = _math(nt, prefix, "SUBTRACT", 1.0, _smooth_node(nt, prefix + " Core", near, 0.0, 0.6, x, y), x=x + 200, y=y)
+    hot = _new(nt, "ShaderNodeMixRGB", prefix + " Hot", x + 400, y, blend_type="MIX")
+    nt.links.new(_math(nt, prefix, "MULTIPLY", core, evil_mod.HOT_SHARE, x=x + 200, y=y - 100), hot.inputs[0])
+    _feed(nt, hot.inputs[1], evil)
+    hot.inputs[2].default_value = tuple(evil_mod.HOT) + (1.0,)
+    colour = _new(nt, "ShaderNodeMixRGB", prefix + " Colour", x + 600, y, blend_type="MIX")
+    _feed(nt, colour.inputs[0], turned)
+    _feed(nt, colour.inputs[1], white)
+    nt.links.new(hot.outputs[0], colour.inputs[2])
+    fall = _math(nt, prefix, "SUBTRACT", EVIL_FALL[0],
+                 _math(nt, prefix, "MULTIPLY", _math(nt, prefix, "MINIMUM", near, 1.0, x=x, y=y - 300), EVIL_FALL[1],
+                       x=x + 200, y=y - 300), x=x + 400, y=y - 300)
+    lit = _math(nt, prefix, "MULTIPLY", glow, fall, x=x + 600, y=y - 300)
+    strength = _math(nt, prefix, "MULTIPLY_ADD", turned, _math(nt, prefix, "SUBTRACT", lit, white_strength, x=x + 800,
+                                                               y=y - 300), white_strength, x=x + 1000, y=y - 300)
+    return colour.outputs[0], strength
+
+
+def _evil_clock(nodes, prefix, evil, mask):
+    """(1.37) An evil eye's colour and the frame drivers of how far it has spread and how it glows from `evil`
+    (evil.look: colour, glow, first frame, frames it spreads over, frames a throb; None: never)."""
+    from . import evil as evil_mod
+
+    spread, glow, colour = (nodes.get(prefix + name) for name in (" Spread", " Glow", " Color"))
+    if spread is None or glow is None:
+        return
+    if evil is None:
+        _face_clock(spread.outputs[0], None, mask)
+        _face_clock(glow.outputs[0], None, mask)
+        return
+    tint, strength, start, frames, beat = evil
+    if colour is not None:
+        colour.outputs[0].default_value = tuple(tint)[:3] + (1.0,)
+    _face_clock(spread.outputs[0], "%.3f * smoothstep(%.2f, %.2f, frame)" % (EVIL_REACH, start, start + frames), mask)
+    _face_clock(glow.outputs[0], "%.4f * smoothstep(%.2f, %.2f, frame) * (1 + %.3f * sin(6.28319 * (frame - %.2f)"
+                " / %.3f))" % (strength, start, start + frames, evil_mod.PULSE[0], start, max(beat, 1e-3)), mask)
+
+
+def base_texture_image(mat):
+    """(1.37) The image of a material's base texture: the mmd_tools base texture, else the first image upstream of a
+    Principled BSDF's Base Color (not one of ours); None."""
+    nt = mat.node_tree if mat is not None else None
+    if nt is None:
+        return None
+    tex = nt.nodes.get("mmd_base_tex")
+    if tex is not None and tex.bl_idname == "ShaderNodeTexImage" and tex.image is not None:
+        return tex.image
+    for node in nt.nodes:
+        if node.bl_idname != "ShaderNodeBsdfPrincipled" or node.name.startswith("MMDD"):
+            continue
+        todo, seen = [node.inputs["Base Color"]], set()
+        while todo:
+            for link in todo.pop().links:
+                source = link.from_node
+                if source.name in seen:
+                    continue
+                seen.add(source.name)
+                if source.bl_idname == "ShaderNodeTexImage" and source.image is not None:
+                    return source.image
+                todo.extend(sock for sock in source.inputs if sock.links)
+    return None
+
+
+def add_evil_eyes(mat):
+    """(1.37) A creature's own white eyes turning evil (evil.py finds them, update_evil_eyes sets them): where the
+    material's base texture is a bright (" Light", linear), colourless white inside the region round either eye
+    (" Centre L" / " R", " Half L" / " R": object space, the rest position), from the eye's middle out as " Spread"
+    grows, the colour and glow of _evil_colour instead of the surface, wet. Under the goo coat (before LAYER in
+    _CHAIN): it shows once the goo has left the face."""
+    from . import evil as evil_mod
+
+    nt = mat.node_tree
+    if nt is None or mat.get(P_EVIL) == EVIL_REVISION:
+        return
+    remove_evil_eyes(mat)
+    outputs = _outputs(nt)
+    if not outputs:
+        return
+    x = min(n.location.x for n in outputs) - 250
+    y = min(n.location.y for n in outputs) - 4200
+    count = [0]
+
+    def m(op, a, b=None, c=None):
+        count[0] += 1
+        return _math(nt, EVIL, op, a, b, c, x=x - 1800 + 200 * (count[0] % 8), y=y - 40 * count[0])
+
+    def smooth(value, low, high):
+        count[0] += 1
+        return _smooth_node(nt, "%s Smooth %d" % (EVIL, count[0]), value, low, high, x - 1800 + 200 * (count[0] % 8),
+                            y - 40 * count[0])
+
+    rest = _new(nt, "ShaderNodeAttribute", EVIL + " Rest", x - 2400, y, attribute_type="GEOMETRY",
+                attribute_name=ATTR_REST).outputs["Vector"]
+    base = _base_color(nt)
+    gray = _new(nt, "ShaderNodeRGBToBW", EVIL + " Gray", x - 2400, y - 200)
+    _feed(nt, gray.inputs[0], base)
+    hsv = _new(nt, "ShaderNodeSeparateColor", EVIL + " HSV", x - 2400, y - 400, mode="HSV")
+    _feed(nt, hsv.inputs[0], base)
+    light = _new(nt, "ShaderNodeValue", EVIL + " Light", x - 2400, y - 600)
+    light.outputs[0].default_value = 1.0
+    bright = m("MULTIPLY", smooth(gray.outputs[0], m("MULTIPLY", light.outputs[0], 0.8), light.outputs[0]),
+               m("SUBTRACT", 1.0, smooth(hsv.outputs[1], evil_mod.GREY, evil_mod.GREY + 0.12)))
+    nears, insides = [], []
+    for k, side in enumerate((" L", " R")):
+        centre = _new(nt, "ShaderNodeCombineXYZ", EVIL + " Centre" + side, x - 2400, y - 800 - 300 * k)
+        half = _new(nt, "ShaderNodeCombineXYZ", EVIL + " Half" + side, x - 2400, y - 950 - 300 * k)
+        for i in range(3):
+            centre.inputs[i].default_value = 0.0
+            half.inputs[i].default_value = 1e-4
+        offset = _new(nt, "ShaderNodeVectorMath", "%s Offset%s" % (EVIL, side), x - 2200, y - 800 - 300 * k,
+                      operation="SUBTRACT")
+        nt.links.new(rest, offset.inputs[0])
+        nt.links.new(centre.outputs[0], offset.inputs[1])
+        scaled = _new(nt, "ShaderNodeVectorMath", "%s Scaled%s" % (EVIL, side), x - 2000, y - 800 - 300 * k,
+                      operation="DIVIDE")
+        nt.links.new(offset.outputs["Vector"], scaled.inputs[0])
+        nt.links.new(half.outputs[0], scaled.inputs[1])
+        length = _new(nt, "ShaderNodeVectorMath", "%s Length%s" % (EVIL, side), x - 1800, y - 800 - 300 * k,
+                      operation="LENGTH")
+        nt.links.new(scaled.outputs["Vector"], length.inputs[0])
+        nears.append(length.outputs["Value"])
+        insides.append(m("SUBTRACT", 1.0, smooth(length.outputs["Value"], 1.0, 1.3)))
+    near = m("MINIMUM", nears[0], nears[1])
+    spread = _new(nt, "ShaderNodeValue", EVIL + " Spread", x - 2400, y - 1500).outputs[0]
+    glow = _new(nt, "ShaderNodeValue", EVIL + " Glow", x - 2400, y - 1600).outputs[0]
+    colour_node = _new(nt, "ShaderNodeRGB", EVIL + " Color", x - 2400, y - 1700)
+    colour_node.outputs[0].default_value = (1.0, 0.03, 0.015, 1.0)
+    turned = m("SUBTRACT", 1.0, smooth(near, m("SUBTRACT", spread, EVIL_EDGE), spread))
+    amount = m("MULTIPLY", m("MULTIPLY", bright, m("MAXIMUM", insides[0], insides[1])), turned)
+    alpha = _alpha_source(nt)
+    if alpha is not None:  # (cut-out texels stay cut out)
+        amount = m("MULTIPLY", amount, alpha)
+    colour, strength = _evil_colour(nt, EVIL, colour_node.outputs[0], near, glow, 1.0, (1.0, 1.0, 1.0, 1.0), 0.0,
+                                    x - 900, y - 1900)
+    emission = _new(nt, "ShaderNodeEmission", EVIL + " Emission", x - 300, y - 1500)
+    nt.links.new(colour, emission.inputs["Color"])
+    nt.links.new(strength, emission.inputs["Strength"])
+    gloss = _new(nt, "ShaderNodeBsdfGlossy", EVIL + " Gloss", x - 300, y - 1700)
+    gloss.inputs["Color"].default_value = (EVIL_GLOSS[0],) * 3 + (1.0,)
+    gloss.inputs["Roughness"].default_value = EVIL_GLOSS[1]
+    wet = _new(nt, "ShaderNodeAddShader", EVIL + " Wet", x - 100, y - 1600)
+    nt.links.new(emission.outputs[0], wet.inputs[0])
+    nt.links.new(gloss.outputs[0], wet.inputs[1])
+    for i, out in enumerate(outputs):
+        mix = _new(nt, "ShaderNodeMixShader", "%s Mix %d" % (EVIL, i), out.location.x - 180, out.location.y + 520)
+        nt.links.new(amount, mix.inputs[0])
+        nt.links.new(wet.outputs[0], mix.inputs[2])
+        _splice(nt, out, mix)
+    mat[P_EVIL] = EVIL_REVISION
+
+
+def update_evil_eyes(mat, eyes, light, evil, mask=None):
+    """(1.37) Where a creature's own eyes are (`eyes`: [(middle, half extent)], object space: one or two), how bright
+    its texture is there at least (`light`, linear) and how they turn (`evil`, evil.look)."""
+    nodes = mat.node_tree.nodes if mat.node_tree else {}
+    pair = list(eyes[:2]) if len(eyes) >= 2 else list(eyes[:1]) * 2
+    for side, (middle, half) in zip((" L", " R"), pair):
+        centre, extent = nodes.get(EVIL + " Centre" + side), nodes.get(EVIL + " Half" + side)
+        if centre is not None and extent is not None:
+            for i in range(3):
+                centre.inputs[i].default_value = float(middle[i])
+                extent.inputs[i].default_value = max(float(half[i]), 1e-4)
+    if nodes.get(EVIL + " Light") is not None:
+        nodes[EVIL + " Light"].outputs[0].default_value = float(light)
+    _evil_clock(nodes, EVIL, evil, mask)
+
+
+def remove_evil_eyes(mat):
+    nt = mat.node_tree
+    if nt is None or not mat.get(P_EVIL):
+        return
+    _unsplice(nt, EVIL + " Mix")
+    for node in [n for n in nt.nodes if n.name.startswith(EVIL)]:
+        if node.bl_idname == "ShaderNodeValue":
+            node.outputs[0].driver_remove("default_value")
+        nt.nodes.remove(node)
+    del mat[P_EVIL]
 
 
 def remove_layer(mat):

@@ -1306,6 +1306,18 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                              description="While the goo coat covers her head two big white eyes open on it, tilted "
                                          "up and out like Venom's (the goo must reach her face: take Face* and Eye* "
                                          "out of the lock patterns; needs eye bones)")
+    # (1.37) Evil Eyes (evil.py)
+    venom_evil_eyes: BoolProperty(name="Evil Eyes", default=False, update=_sync,
+                                  description="At the big moment the symbiote's eyes turn Evil Eye Color, "
+                                              "spreading from their middle out, hotter there, glowing, then throb: "
+                                              "the white eyes drawn on the goo (Symbiote Eyes), or a new model's own "
+                                              "white eyes (found in its texture: a bright, colourless pair high on its "
+                                              "head)")
+    venom_evil_color: FloatVectorProperty(name="Evil Eye Color", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                          default=(1.0, 0.03, 0.015), update=_sync,
+                                          description="The colour the eyes turn (their middle a little hotter)")
+    venom_evil_glow: FloatProperty(name="Evil Eye Glow", default=3.5, min=0.0, soft_max=30.0, update=_sync,
+                                   description="How brightly the eyes glow once they have turned")
     venom_teeth: BoolProperty(name="Grin of Teeth", default=True, update=_sync,
                               description="With the eyes: a wide grin of white teeth opens under them a moment later")
     venom_fangs: BoolProperty(name="3D Fangs", default=True, update=_sync,

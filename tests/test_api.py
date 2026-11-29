@@ -6629,6 +6629,136 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.36 checks")
 
+    # --- 1.37: Evil Eyes: the eyes among a head's bright patches (a made-up head), the drawn eyes turning evil from
+    # the big moment, a new model's own eyes found in its texture and coloured, all of it off again
+    from mmd_disperse import evil as evil37_
+
+    saved37_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    # a head facing -Y: a 41 x 41 grid across (X) and up (Z), dark; two white patches up top, a row of six small white
+    # teeth low down (mirrored pairs too), a light patch with colour in it (skin)
+    n37_ = 41
+    gx37_, gz37_ = np.meshgrid(np.linspace(-10.0, 10.0, n37_), np.linspace(0.0, 20.0, n37_))
+    co37_ = np.stack([gx37_.ravel(), np.zeros(n37_ * n37_), gz37_.ravel()], axis=1)
+    grid37_ = np.arange(n37_ * n37_).reshape(n37_, n37_)
+    edges37_ = np.concatenate([np.stack([grid37_[:, :-1].ravel(), grid37_[:, 1:].ravel()], 1),
+                               np.stack([grid37_[:-1, :].ravel(), grid37_[1:, :].ravel()], 1)])
+    head37_ = np.ones(n37_ * n37_, dtype=bool)
+
+    def head_texture37_(eyes_, teeth_, skin_, visor_=False):
+        lum_, sat_ = np.full(n37_ * n37_, 0.1), np.zeros(n37_ * n37_)
+        for cx_ in ((-4.0, 4.0) if eyes_ else ()):
+            lum_[(co37_[:, 0] - cx_) ** 2 + (co37_[:, 2] - 15.0) ** 2 <= 1.6 ** 2] = 0.9
+        for cx_ in ((-5.0, -3.0, -1.0, 1.0, 3.0, 5.0) if teeth_ else ()):
+            lum_[(np.abs(co37_[:, 0] - cx_) <= 0.5) & (np.abs(co37_[:, 2] - 6.0) <= 0.5)] = 0.95
+        if skin_:
+            skin = (np.abs(co37_[:, 0]) <= 6.0) & (np.abs(co37_[:, 2] - 11.0) <= 1.0)
+            lum_[skin], sat_[skin] = 0.85, 0.45
+        if visor_:
+            lum_[(np.abs(co37_[:, 0]) <= 5.0) & (np.abs(co37_[:, 2] - 15.0) <= 1.0)] = 0.9
+        return lum_, sat_
+
+    pair37_ = evil37_.eye_patches(co37_, *head_texture37_(True, True, True), head37_, edges37_)
+    none37_ = [evil37_.eye_patches(co37_, *head_texture37_(*flags_), head37_, edges37_)
+               for flags_ in ((False, True, True), (False, False, False))]
+    visor37_ = evil37_.eye_patches(co37_, *head_texture37_(False, True, False, True), head37_, edges37_)
+    check(len(pair37_) == 2 and np.allclose(pair37_[0][0], (-4.0, 0.0, 15.0), atol=1e-6)
+          and np.allclose(pair37_[1][0], (4.0, 0.0, 15.0), atol=1e-6)
+          and abs(pair37_[0][1][0] - 1.5 * evil37_.MARGIN) < 1e-6 and none37_ == [[], []]
+          and len(visor37_) == 1 and np.allclose(visor37_[0][0], (0.0, 0.0, 15.0), atol=1e-6),
+          "evil eyes: the white pair high on a head found, not its teeth nor its skin; none without them; a visor as "
+          "one (%s)" % [tuple(round(float(v_), 2) for v_ in m_) for m_, _h in pair37_])
+
+    # the drawn eyes (the symbiote's face on the goo coat) turn evil from the big moment
+    s.base, s.target = base_root, target_root
+    presets.apply(s, "VENOM_CLASSIC")
+    check(s.venom_evil_eyes and all(values_.get("venom_evil_eyes") for key_, _l, _d, values_ in presets.PRESETS
+                                    if key_ in ("VENOM_CLASSIC", "VENOM_SNAP", "VENOM_BECOME")),
+          "the symbiote's three film presets turn Evil Eyes on")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.venom_evil_eyes, s.venom_evil_color, s.venom_evil_glow = True, (0.2, 1.0, 0.1), 5.0
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.37: built the symbiote with Evil Eyes")
+    fps37_ = scene.render.fps / scene.render.fps_base
+    moment37_ = s.mask.get(effect.P_MOMENT, -1)
+    drawn37_ = [mat_ for ob_ in target.meshes for mat_ in (sl_.material for sl_ in ob_.material_slots)
+                if mat_ is not None and mat_.node_tree is not None
+                and mat_.node_tree.nodes.get(materials.LAYER + " Evil Spread") is not None
+                and abs(mat_.node_tree.nodes[materials.LAYER + " Eye Size"].outputs[0].default_value - 1.0) > 1e-9]
+
+    def turned37_(mat_, frame_):
+        scene.frame_set(int(frame_))
+        nodes_ = mat_.node_tree.nodes
+        return (nodes_[materials.LAYER + " Evil Spread"].outputs[0].default_value,
+                nodes_[materials.LAYER + " Evil Glow"].outputs[0].default_value)
+
+    if moment37_ >= 0 and drawn37_:
+        start37_ = moment37_ + evil37_.AFTER * fps37_
+        before37_ = turned37_(drawn37_[0], moment37_ - 3)
+        after37_ = turned37_(drawn37_[0], start37_ + evil37_.SPREAD * fps37_ + 2)
+        tint37_ = tuple(drawn37_[0].node_tree.nodes[materials.LAYER + " Evil Color"].outputs[0].default_value)[:3]
+        check(before37_ == (0.0, 0.0) and abs(after37_[0] - materials.EVIL_REACH) < 1e-3
+              and 5.0 * (1 - evil37_.PULSE[0]) - 1e-3 <= after37_[1] <= 5.0 * (1 + evil37_.PULSE[0]) + 1e-3
+              and np.allclose(tint37_, (0.2, 1.0, 0.1), atol=1e-6),
+              "the drawn eyes turn from the big moment (frame %d): spread %.2f -> %.2f, glow %.2f -> %.2f, %d "
+              "materials" % (moment37_, before37_[0], after37_[0], before37_[1], after37_[1], len(drawn37_)))
+        s.venom_evil_eyes = False
+        check(turned37_(drawn37_[0], start37_ + evil37_.SPREAD * fps37_ + 2) == (0.0, 0.0),
+              "Evil Eyes off: the drawn eyes stay white")
+    else:
+        check(False, "1.37: a big moment (%d) and drawn eyes (%d materials)" % (moment37_, len(drawn37_)))
+
+    # a new model's own eyes (Becomes Another Model): found in its texture, coloured under the goo coat
+    s.venom_evil_eyes, s.follow_base, s.use_lock, s.venom_eyes, s.moment_at = True, False, False, False, "FACE"
+    s.become_fit, s.become_rise, s.become_roar = True, 1.3, True
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.37: built the new outfit on its own skeleton, Evil Eyes on")
+
+    def evil_mats37_():
+        return {mat_.name for ob_ in target.meshes for mat_ in (sl_.material for sl_ in ob_.material_slots)
+                if mat_ is not None and mat_.get(materials.P_EVIL)}
+
+    found37_ = {ob_.name: evil37_.creature_eyes(ob_) for ob_ in target.meshes}
+    wanted37_ = {ob_.data.materials[k_].name for ob_ in target.meshes for k_ in found37_[ob_.name][1]
+                 if found37_[ob_.name][0]}
+    under37_ = True
+    for name_ in wanted37_:
+        mat_ = bpy.data.materials[name_]
+        for out_ in [n_ for n_ in mat_.node_tree.nodes if n_.bl_idname == "ShaderNodeOutputMaterial"
+                     and n_.inputs["Surface"].links]:
+            chain_ = []
+            sock_ = out_.inputs["Surface"]
+            while sock_.links:
+                node_ = sock_.links[0].from_node
+                place_ = materials._place(node_)
+                if place_ is None:
+                    break
+                chain_.append(node_.name)
+                sock_ = node_.inputs[place_[1]]
+            evil_at_ = next((k_ for k_, n_ in enumerate(chain_) if n_.startswith(materials.EVIL)), None)
+            layer_at_ = next((k_ for k_, n_ in enumerate(chain_) if n_.startswith(materials.LAYER)), None)
+            under37_ = under37_ and evil_at_ is not None and (layer_at_ is None or layer_at_ < evil_at_)
+    check(evil_mats37_() == wanted37_ and under37_ and s.mask.get(effect.P_OWN),
+          "a new model's own eyes coloured where found, under the goo coat (%d pair(s) on %s)"
+          % (sum(len(f_[0]) for f_ in found37_.values()), sorted(wanted37_)))
+    s.venom_evil_eyes = False
+    check(not evil_mats37_(), "Evil Eyes off: none of its materials coloured")
+    s.venom_evil_eyes = True
+    check(evil_mats37_() == wanted37_, "Evil Eyes on again")
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not evil_mats37_()
+          and not any(mat_.node_tree.nodes.get(materials.LAYER + " Evil Spread") is not None
+                      for ob_ in target.meshes for mat_ in (sl_.material for sl_ in ob_.material_slots)
+                      if mat_ is not None and mat_.node_tree is not None),
+          "1.37: removed, no evil eyes left")
+    check(not draw_panels(bpy.context), "panels draw with the 1.37 options")
+    for key_, value_ in saved37_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.37 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature
@@ -6859,7 +6989,7 @@ def run():
         check(bpy.ops.mmd_disperse.apply_preset(preset=key) == {"FINISHED"}, "preset " + key)
         if key == "VENOM_BECOME":  # (1.36)
             check(not s.use_lock and s.become_fit and s.become_roar and abs(s.become_rise - 1.3) < 1e-6
-                  and not s.venom_eyes and not s.mask.get(effect.P_OWN),
+                  and not s.venom_eyes and not s.mask.get(effect.P_OWN) and s.venom_evil_eyes,
                   "becoming it preset: nothing of hers kept, fit, rise and roar on (the test models share a skeleton: "
                   "the new one follows)")
             s.use_lock = True

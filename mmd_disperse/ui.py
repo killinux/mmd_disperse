@@ -815,6 +815,13 @@ class MMDDISPERSE_PT_venom(_Panel, bpy.types.Panel):
         sub2.prop(s, "venom_split_after")
         sub2.prop(s, "venom_split_hold")
         sub.prop(s, "venom_roar")
+        # (1.37) the eyes turning evil: the drawn ones, or a new model's own
+        evil_col = layout.column(align=True)
+        evil_col.prop(s, "venom_evil_eyes")
+        evil_sub = evil_col.column(align=True)
+        evil_sub.active = s.venom_evil_eyes
+        evil_sub.prop(s, "venom_evil_color")
+        evil_sub.prop(s, "venom_evil_glow")
         sub3 = sub.column(align=True)
         sub3.active = s.venom_eyes and s.venom_roar
         sub3.prop(s, "venom_roar_time")

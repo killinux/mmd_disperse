@@ -16,6 +16,7 @@ from . import roar  # noqa: E402  (1.29: the symbiote's roar)
 from . import clock, inertia  # noqa: E402  (1.30: the transformation's own time, inertia)
 from . import swallow  # noqa: E402  (1.34: the goo swallows her hair)
 from . import become  # noqa: E402  (1.36: the new outfit is another creature with its own skeleton)
+from . import evil  # noqa: E402  (1.37: the eyes turning evil)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, TARGET_GROUP, ensure_node_groups,
                           input_identifiers)
@@ -534,6 +535,7 @@ def _cleanup_mesh(ob):
                 materials.remove_hologram(slot.material)
                 materials.remove_inner_glow(slot.material)
                 materials.remove_layer(slot.material)
+                materials.remove_evil_eyes(slot.material)  # (1.37)
                 materials.remove_surface(slot.material)
                 materials.remove_shadow(slot.material)
                 materials.remove_paint(slot.material)
@@ -733,12 +735,14 @@ def _update_layer(ob, settings):
         far = float(np.linalg.norm(co.reshape(-1, 3) - np.array(centre, dtype=np.float32), axis=1).max()) if len(
             co) else height
         retract = (tuple(centre), far + RETRACT_RIM * height, RETRACT_RIM * height, when[0], when[1])
+    mask = settings.mask  # (1.37: the drawn eyes turning evil from the big moment)
+    turning = evil.look(settings, mask.get(P_MOMENT) if mask is not None else None) if eyes is not None else None
     for mat in _glow_materials(ob, settings):
         if settings.layer_enable:
             materials.add_layer(mat)
             materials.update_layer(mat, settings.layer_color, settings.glow_color, settings.layer_lines,
                                    LAYER_CELL * height, goo, eyes, settings.layer_stay or when is not None, retract,
-                                   settings.mask)
+                                   settings.mask, turning)
         else:
             materials.remove_layer(mat)
     _update_ridge(ob, retract if settings.layer_enable else None, height)
@@ -1694,6 +1698,8 @@ def sync(settings):
     held = finish.hold(settings, mask, _models(settings), big_frame)  # 1.12: the finishing pose holds everything still
     timewarp.sync(settings, mask, _models(settings), big_frame, held)
     become.sync(settings, mask, _models(settings), big_frame)  # 1.36: the new creature's size, its rise and its roar
+    evil.sync(settings, mask, [ob for ob in objects if ob.type == "MESH" and ob.get(P_ROLE) == "TARGET"],
+              [ob for ob in objects if ob.type == "MESH"], bool(mask.get(P_OWN)), big_frame)  # 1.37: its eyes turn
     replay.sync(settings, mask, big_frame)  # 1.12: the tape look of Rewind and Replay
     update_white_flash(settings)
     update_impact(settings)
@@ -2348,6 +2354,7 @@ def _frame_at(mask, radius):
 def build(context, settings):
     context.view_layer.update()  # matrix_world must reflect recent transform edits
     venom.forget()  # the motion may have changed: look for the strands in its poses again
+    evil.forget()  # (1.37: and a creature's eyes in its texture)
     shots._ROUND.clear()  # (1.33: and the push-in round her face looks again for what stands between)
     target = mdl.resolve(settings.target)
     base = mdl.resolve(settings.base) if settings.base else mdl.Model(None, None, [])

@@ -1337,7 +1337,9 @@ def _outputs(nt):
     return [n for n in nt.nodes if n.bl_idname == "ShaderNodeOutputMaterial" and n.inputs["Surface"].links]
 
 
-HOLO_STYLES = ("SCAN", "STARS", "SHADOW", "ICE", "CAMO")
+HOLO_STYLES = ("SCAN", "STARS", "SHADOW", "ICE", "CAMO", "LIGHT")
+LIGHT_CRACK = (0.35, 0.025)  # 1.45, the shell of light: cracks show over this share of the veil next to the edge,
+# this wide (a share of a cell)
 CAMO_IOR = 1.12  # 1.23, optical camouflage: glass that bends what is behind it a little
 
 
@@ -1487,6 +1489,21 @@ def add_hologram(mat, style="SCAN"):
                                                                           y - 1500), 1.2, 0.25, x=x - 1100,
                                              y=y - 1500), x=x - 900, y=y - 1300)
         cover = opacity.outputs[0]
+    elif style == "LIGHT":
+        # (1.45) a solid shell of white light: cracks run over it (the edges of rest-space cells, "Lines": sized by
+        # update_hologram) next to the edge, where it is about to turn into the outfit
+        rest = _new(nt, "ShaderNodeAttribute", HOLO + " Rest", x - 1700, y - 300, attribute_type="GEOMETRY",
+                    attribute_name=ATTR_REST).outputs["Vector"]
+        cells = _new(nt, "ShaderNodeTexVoronoi", HOLO + " Lines", x - 1500, y - 300, feature="DISTANCE_TO_EDGE")
+        nt.links.new(rest, cells.inputs["Vector"])
+        line = math("SUBTRACT", 1.0, _smooth_node(nt, HOLO + " Crack Line", cells.outputs["Distance"], 0.0,
+                                                  LIGHT_CRACK[1], x - 1300, y - 300), x=x - 1100, y=y - 300)
+        near = math("SUBTRACT", 1.0, _smooth_node(nt, HOLO + " Crack Near", attr.outputs[2], 0.0, LIGHT_CRACK[0],
+                                                  x - 1300, y - 500), x=x - 1100, y=y - 500)
+        crack = math("MULTIPLY", line, near, x=x - 900, y=y - 400)
+        level = math("MULTIPLY", math("SUBTRACT", 1.0, crack, x=x - 700, y=y - 300), 1.6, x=x - 500, y=y - 250)
+        color = _lerp(nt, (1.0, 1.0, 1.0), (1.0, 0.95, 0.85), 0.25, HOLO + " White", x - 400, y - 1100)
+        cover = math("MULTIPLY_ADD", crack, -0.85, 1.0, x=x - 500, y=y - 700)
     else:  # SCAN
         lines = _new(nt, "ShaderNodeTexWave", HOLO + " Lines", x - 1100, y - 300, wave_type="BANDS",
                      bands_direction="Z")
@@ -1556,6 +1573,8 @@ def update_hologram(mat, color, strength, opacity, line_spacing, cell=None):
     lines = nodes.get(HOLO + " Lines")
     if lines is not None:  # scan bands repeat every 2*pi/20 texture units; a star every few line spacings
         scale = {"ShaderNodeTexWave": 0.31416, "ShaderNodeTexVoronoi": 0.2, "ShaderNodeTexNoise": 0.12}
+        if lines.bl_idname == "ShaderNodeTexVoronoi" and getattr(lines, "feature", "") == "DISTANCE_TO_EDGE":
+            scale["ShaderNodeTexVoronoi"] = 0.6  # (1.45: the shell of light's cracks: cells a few line spacings wide)
         lines.inputs["Scale"].default_value = scale.get(lines.bl_idname, 0.31416) / max(line_spacing, 1e-6)
     if cell is not None:
         _size_hexes(nodes, HOLO + " Camo", cell)
@@ -9056,6 +9075,86 @@ def update_growth_material(bone, glow, eye):
     nodes["MMDD_Glow"].outputs[0].default_value = tuple(glow) + (1.0,)
     nodes["MMDD_Eye"].outputs[0].default_value = tuple(eye) + (1.0,)
     mat.diffuse_color = tuple(bone) + (1.0,)
+
+
+# --- 1.45, the clouds parting over her (clouds.py)
+CLOUD_MATERIAL = "MMD Disperse Clouds"
+CLOUD_HOLE = 1.6  # the hole is this many of her heights across when open ...
+CLOUD_SOFT = (0.8, 2.2)  # ... its rim this soft, lit this far out
+CLOUD_NOISE = (0.32, 6.0, 0.62)  # the clouds: noise scale (per height), detail, roughness
+
+
+def ensure_cloud_material():
+    """(1.45) The clouds (clouds.py; object coordinates are her heights): a noise turning with the object's mmdd_cloud_turn
+    makes them dark and thick or thin, a hole as wide as its mmdd_cloud_hole says is cut over her head, its rim lit in
+    the light colour, the far edge fading out (update_cloud_material: colours, light)."""
+    mat, nt, out = _fresh(CLOUD_MATERIAL)
+    if mat is None:
+        return bpy.data.materials[CLOUD_MATERIAL]
+    _blended(mat)
+    if hasattr(mat, "shadow_method"):
+        mat.shadow_method = "NONE"
+    s = _Nodes(nt)
+    m = s.math
+    coord = s.node("ShaderNodeTexCoord", -2200, 0).outputs["Object"]
+    turn = s.attribute("mmdd_cloud_turn", -2200, -300, kind="OBJECT").outputs["Fac"]
+    hole = s.attribute("mmdd_cloud_hole", -2200, -500, kind="OBJECT").outputs["Fac"]
+    turned = s.node("ShaderNodeVectorRotate", -1900, 0, rotation_type="Z_AXIS")
+    nt.links.new(coord, turned.inputs["Vector"])
+    nt.links.new(turn, turned.inputs["Angle"])
+    noise = s.node("ShaderNodeTexNoise", -1600, 0, noise_dimensions="4D")
+    nt.links.new(turned.outputs[0], noise.inputs["Vector"])
+    nt.links.new(m("MULTIPLY", turn, 3.0, x=-1800, y=-200), noise.inputs["W"])
+    noise.inputs["Scale"].default_value = CLOUD_NOISE[0]
+    noise.inputs["Detail"].default_value = CLOUD_NOISE[1]
+    noise.inputs["Roughness"].default_value = CLOUD_NOISE[2]
+    dense = s.smooth(noise.outputs["Fac"], 0.38, 0.68, -1300, 0)
+    cx, cy, _cz = s.split(coord, -1900, -700)
+    r = m("SQRT", m("ADD", m("MULTIPLY", cx, cx, x=-1700, y=-700), m("MULTIPLY", cy, cy, x=-1700, y=-850),
+                    x=-1500, y=-750), x=-1300, y=-750)
+    hole_r = m("MULTIPLY", hole, 0.5 * CLOUD_HOLE, x=-1500, y=-500)
+    opened = s.smooth(r, hole_r, m("ADD", hole_r, CLOUD_SOFT[0], x=-1300, y=-550), -1100, -600)
+    far = m("SUBTRACT", 1.0, s.smooth(r, 6.0, 9.0, -1100, -900), x=-900, y=-900)
+    alpha = m("MULTIPLY", m("MULTIPLY", m("MULTIPLY_ADD", dense, 0.65, 0.35, x=-1000, y=0), opened, x=-800, y=-300),
+              far, x=-600, y=-400)
+    lit = m("MULTIPLY", m("SUBTRACT", 1.0, s.smooth(r, hole_r, m("ADD", hole_r, CLOUD_SOFT[1], x=-1300, y=-1100),
+                                                    -1100, -1100), x=-900, y=-1100), hole, x=-700, y=-1100)
+    dark = s.node("ShaderNodeRGB", -1000, 400)
+    dark.name = dark.label = "MMDD_Cloud"
+    light = s.node("ShaderNodeRGB", -1000, 200)
+    light.name = light.label = "MMDD_Cloud_Light"
+    power = s.node("ShaderNodeValue", -1000, -1300)
+    power.name = power.label = "MMDD_Cloud_Power"
+    colour = s.lerp(dark.outputs[0], light.outputs[0], m("MULTIPLY", lit, 0.8, x=-700, y=200), -500, 300)
+    bsdf = s.node("ShaderNodeBsdfPrincipled", -200, 200)
+    _set_input(bsdf, ("Roughness",), 1.0)
+    _set_input(bsdf, ("Specular IOR Level", "Specular"), 0.0)
+    nt.links.new(colour, bsdf.inputs["Base Color"])
+    glow = s.node("ShaderNodeEmission", -200, -200)
+    nt.links.new(light.outputs[0], glow.inputs["Color"])
+    nt.links.new(m("MULTIPLY", m("MULTIPLY", lit, lit, x=-500, y=-1200), power.outputs[0], x=-300, y=-1200),
+                 glow.inputs["Strength"])
+    both = s.node("ShaderNodeAddShader", 100, 0)
+    nt.links.new(bsdf.outputs[0], both.inputs[0])
+    nt.links.new(glow.outputs[0], both.inputs[1])
+    clear = s.node("ShaderNodeBsdfTransparent", 100, -300)
+    mix = s.node("ShaderNodeMixShader", 400, 0)
+    nt.links.new(alpha, mix.inputs["Fac"])
+    nt.links.new(clear.outputs[0], mix.inputs[1])
+    nt.links.new(both.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+def update_cloud_material(cloud, light, power):
+    mat = bpy.data.materials.get(CLOUD_MATERIAL)
+    if mat is None or mat.node_tree is None:
+        return
+    nodes = mat.node_tree.nodes
+    nodes["MMDD_Cloud"].outputs[0].default_value = tuple(cloud)[:3] + (1.0,)
+    nodes["MMDD_Cloud_Light"].outputs[0].default_value = tuple(light)[:3] + (1.0,)
+    nodes["MMDD_Cloud_Power"].outputs[0].default_value = 6.0 * float(power)
+    mat.diffuse_color = tuple(cloud)[:3] + (1.0,)
 
 
 # --- 1.42, the bones forming before the flesh (bones.py)

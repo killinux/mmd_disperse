@@ -27,7 +27,7 @@ _OFF = dict(
     grow_horns=False, grow_blades="NONE", grow_plates=False, grow_eyes=0, grow_tail=False, grow_on="OLD",
     old_bulges=0.0, first_limb="NONE", splat_motion="TORNADO", glass_enable=False,
     venom_look="GOO", become_back=False, grow_palm_eye=False, bones_first=False,
-    steam_enable=False, become_from="HER", land_moves=False, lock_sparks=0, lock_shake=0.0,
+    steam_enable=False, become_from="HER", land_moves=False, lock_sparks=0, lock_shake=0.0, cloud_enable=False,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -1125,6 +1125,24 @@ PRESETS = (
      dict(_OFF, path="SURFACE", seeds="ORIGIN", entrance="ASSEMBLE", fly_from="HINGE", piece_size=Height(0.1),
           fly_range=Height(0.12), lock_flash=2.0, lock_sparks=3, lock_shake=3.0, easing="LINEAR",
           edge_glow_strength=2.0, glow_color=(1.0, 0.6, 0.25))),
+    # 1.45: the empty clothes falling, the clouds parting
+    ("VANISH", "Gone, Clothes Fall", "In a beat her body is gone and her empty clothes hang there for a moment, then "
+                                     "drop to the floor and pile up in folds while she stands there in the new outfit "
+                                     "(Higgsfield's Vanish)",
+     dict(_OFF, path="UP", entrance="GROW", exit_style="HUSK", husk_motion="STILL", husk_away="COLLAPSE",
+          husk_hold=0.12, husk_time=0.3, edge_glow=False, impact_enable=True, impact_frames=2, use_lock=False)),
+    ("CLOUD_BREAK", "Clouds Part", "Dark clouds over her turn and open right over her head, light pours down onto her, "
+                                   "a deep red aura blazes up and the change rises from her feet; a shockwave and a "
+                                   "flash at the moment (Dragon Ball Super's god form)",
+     dict(_OFF, path="UP", cloud_enable=True, cloud_light=1.0, flame_enable=True, flame_mode="AURA",
+          flame_color=(0.95, 0.12, 0.1), flame_strength=4.0, shockwave=True, impact_enable=True, finale=True,
+          finale_white=0.5, glow_color=(1.0, 0.85, 0.6), particle_color=(1.0, 0.5, 0.4))),
+    ("LIGHT_SHELL", "Shell of Light", "Light gathers into a solid white shell in the shape of the new outfit over "
+                                      "her, cracks run over it as the change comes and it shatters, glowing shards "
+                                      "flying off, the outfit in its colours under it (Dragon Ball Super)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", holo_enable=True, holo_style="LIGHT", holo_width=Height(0.35),
+          holo_opacity=1.0, holo_strength=3.0, exit_style="FRAGMENTS", frag_glow=True, edge_glow=True,
+          edge_glow_strength=3.0, finale=True, finale_white=0.6, glow_color=(1.0, 0.95, 0.8))),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)
@@ -1142,7 +1160,7 @@ WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPAR
                "CHEST_BEAT", "FUMBLE", "SANDEVISTAN", "TERASTAL", "MINI_ARMOR", "FRUIT_ARMOR", "SAINT_CLOTH", "GARO",
                "BABYLON", "SYMPHOGEAR", "AWAKENING", "FLASH_STEP", "FINGER_GUN", "BELT_PULL", "CHAINSAW",
                "ATOMIC", "TITAN", "TITAN_STEAM", "MECH_DROP",
-               "ARMOR_CLICK"}
+               "ARMOR_CLICK", "CLOUD_BREAK", "LIGHT_SHELL"}
 REFRACTION = {"ICE", "OPTICAL_CAMO", "LIQUID_GLASS"}  # presets with clear ice or optical camouflage: EEVEE's raytracing (screen
 # space refraction before 4.2) goes on
 

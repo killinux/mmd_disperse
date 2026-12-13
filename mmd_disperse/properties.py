@@ -1529,6 +1529,16 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                               description="Lumps move under the old outfit ahead of the edge, more and bigger the "
                                           "nearer it comes, before she swells (The Substance, The Howling; 0: none)")
     bulge_size: _distance("Bulge Size", "How big the lumps under the skin are", 1.6)
+    # 1.45: the clouds part over her
+    cloud_enable: BoolProperty(name="Clouds Part", default=False, update=_sync,
+                               description="A ceiling of dark cloud over her turns slowly and opens a hole right over "
+                                           "her head as the big moment comes, light pouring down through it onto her "
+                                           "(Dragon Ball Super's god form)")
+    cloud_color: FloatVectorProperty(name="Cloud Color", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                     default=(0.1, 0.11, 0.14), update=_sync)
+    cloud_light: FloatProperty(name="Light From Above", default=1.0, min=0.0, soft_max=5.0, update=_sync,
+                               description="How bright the light pouring through the hole is (the glow colour; 0: "
+                                           "none)")
     # 1.43: steam off the new model
     steam_enable: BoolProperty(name="Body Steam", default=False, update=_sync,
                                description="Steam rises off the new model after the big moment for Steam Time "
@@ -1730,7 +1740,10 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                ("ICE", "Ice", "Pale clear ice with frost, which then turns into the outfit"),
                ("CAMO", "Optical Camouflage", "Invisible: clear glass bending what is behind it, a web of hexagons "
                                               "glinting on it, which decloaks into the outfit as the edge comes "
-                                              "(光学迷彩)")),
+                                              "(光学迷彩)"),
+               ("LIGHT", "Shell of Light", "A solid shell of white light in the new outfit's shape, cracking all over "
+                                           "as the edge comes and turning into the outfit there (光凝成壳: Dragon "
+                                           "Ball Super's dragon forming out of light)")),
         default="SCAN", update=_sync)
     holo_width: _distance("Hologram Width", "How far ahead of the edge the hologram reaches", 2.5)
     holo_opacity: FloatProperty(name="Hologram Opacity", default=0.35, min=0.0, max=1.0, subtype="FACTOR",
@@ -1802,7 +1815,10 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
         items=(("CRUMBLE", "Crumble", "It crumbles away from the top, the pieces blowing off with the wind"),
                ("FLOAT", "Float Away", "It floats up and fades out (the soul leaving the body)"),
                ("FIGURINE", "Becomes a Figurine", "It shrinks to a figurine a seventh as tall on a clear stand beside "
-                                                  "the dancer and stays there (the AI figurine craze of 2025)")),
+                                                  "the dancer and stays there (the AI figurine craze of 2025)"),
+               ("COLLAPSE", "Falls Empty", "Her skin and hair are gone the moment she leaves it, and the empty clothes "
+                                           "drop to the floor and pile up there in folds (Higgsfield's Vanish; her "
+                                           "skin: materials named skin, hair, face, eye, 肌, 髪, 顔 ...)")),
         default="CRUMBLE", update=_sync)
     husk_motion: EnumProperty(
         name="Husk Pose",

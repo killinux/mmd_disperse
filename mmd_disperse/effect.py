@@ -24,6 +24,8 @@ from . import glass  # noqa: E402  (1.41: the liquid glass lens)
 from . import pack  # noqa: E402  (1.39: mini armour's pack)
 from . import bones  # noqa: E402  (1.42: bones first, then the flesh)
 from . import landing  # noqa: E402  (1.44: how the pieces land, the picture shaking)
+from . import vanish  # noqa: E402  (1.45: the empty clothes falling)
+from . import clouds  # noqa: E402  (1.45: the clouds part over her)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, SPLAT_MOTIONS, TARGET_GROUP,
                           ensure_node_groups, input_identifiers)
@@ -588,6 +590,7 @@ def _cleanup_mesh(ob):
         rgb.remove(ob)  # (1.41)
         bones.clear(ob)  # (1.42)
         landing.clear(ob)  # (1.44)
+        vanish.clear(ob)  # (1.45)
         venom.remove(ob)
         spirit.remove_limbs(ob)
     for key in (P_MASK, P_ROLE, P_REST, P_ARM):
@@ -665,6 +668,7 @@ def remove_effect(mask):
     gust.remove(mask)
     afterimage.remove(mask)
     crown.remove(mask)
+    clouds.remove(mask)  # 1.45
     grow.remove(mask)
     roar.remove(mask)  # 1.29
     swallow.remove(mask)  # 1.34
@@ -2000,6 +2004,8 @@ def sync(settings):
     gust.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None)  # 1.25: the wind
     afterimage.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None)  # 1.26
     crown.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None)  # 1.26
+    clouds.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None,
+                max(settings.size_reference, 1e-3))  # 1.45: the clouds part over her
     # 1.11: cartoon physics at the big moment (the first frame of it: the swap, or the new outfit complete), about an
     # anchor under the old model's hips; the float lands then
     landing = _frame_at(mask, big) if wave_at > 0.0 else None
@@ -2248,6 +2254,8 @@ def sync(settings):
             "Split Slide": SPLIT_SLIDE * wave_at,
             "Split Mirror": settings.split_mirror,
             "Husk Figurine": settings.husk_away == "FIGURINE",
+            "Husk Collapse": settings.husk_away == "COLLAPSE",  # (1.45)
+            "Husk Skinless": settings.husk_away == "COLLAPSE",
             "Stand Material": materials.ensure_stand_material() if settings.husk_away == "FIGURINE" else None,
             # the husk is the old outfit at one moment: all of it goes then, none of it a little before or after
             "Clamp Jitter": 0.0 if settings.exit_style == "HUSK" else 0.04,
@@ -2272,6 +2280,12 @@ def sync(settings):
     growth.sync(settings, mask, _models(settings), height)  # 1.40: what grows out from under the skin
     bone_object = bones.sync(settings, mask, _models(settings), height)  # 1.42: bones first, then the flesh
     _update_landing(settings, mask, objects)  # 1.44: how the pieces land, the picture shaking
+    for ob in objects:  # 1.45: her skin marked on the old outfit for the empty clothes falling
+        if ob.type == "MESH" and ob.get(P_ROLE) == "BASE":
+            if settings.exit_style == "HUSK" and settings.husk_away == "COLLAPSE":
+                vanish.mark(ob)
+            else:
+                vanish.clear(ob)
     glass.sync(settings, mask, height, wave)  # 1.41: the liquid glass lens on a sweeping edge
     materials.update_plain_glow(materials.SEAM_MATERIAL, settings.seam_color, settings.seam_glow)
     moment_frame = mask.get(P_MOMENT, -1)

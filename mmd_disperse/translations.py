@@ -1207,6 +1207,28 @@ _ZH = {
     ("*", 'Lock Shake'): '落位震动',
     ("*", 'Armour Clicks On'): '装甲咔咔上身',
     ("*", 'Panels Flip On'): '铰链翻开',
+    # 1.45: the empty clothes falling, the clouds parting
+    ("*", "Her skin and hair are gone the moment she leaves it, and the empty clothes drop to the floor and pile up there in folds (Higgsfield's Vanish; her skin: materials named skin, hair, face, eye, 肌, 髪, 顔 ...)"):
+        '她离开的那一刻皮肤和头发就没了，空衣服停一下，然后掉到地上，堆成一摊褶子（Higgsfield 的 Vanish；皮肤按材质名认：skin、hair、face、eye、肌、髪、顔……）',
+    ("*", "A ceiling of dark cloud over her turns slowly and opens a hole right over her head as the big moment comes, light pouring down through it onto her (Dragon Ball Super's god form)"):
+        '她头顶一层暗云慢慢转，大时刻来时正对她头顶开出一个洞，光从洞里倾泻到她身上（龙珠超的神之形态）',
+    ("*", 'How bright the light pouring through the hole is (the glow colour; 0: none)'):
+        '从洞里照下来的光有多亮（发光颜色；0 为不照）',
+    ("*", "In a beat her body is gone and her empty clothes hang there for a moment, then drop to the floor and pile up in folds while she stands there in the new outfit (Higgsfield's Vanish)"):
+        '一拍之内她的身体没了，空衣服在原处停一下，然后掉到地上堆成一摊褶子，她已经穿着新衣服站在那里（Higgsfield 的 Vanish）',
+    ("*", "Dark clouds over her turn and open right over her head, light pours down onto her, a deep red aura blazes up and the change rises from her feet; a shockwave and a flash at the moment (Dragon Ball Super's god form)"):
+        '她头顶的暗云转动、正对头顶开出一个洞，光倾泻下来，深红的气焰升起，变化从脚下往上爬；大时刻冲击波、闪白（龙珠超的神之形态）',
+    ("*", 'Falls Empty'): '空衣服塌落',
+    ("*", 'Clouds Part'): '云层开洞',
+    ("*", 'Cloud Color'): '云的颜色',
+    ("*", 'Light From Above'): '天光',
+    ("*", 'Gone, Clothes Fall'): '人去衣落',
+    # 1.45b: the shell of light
+    ("*", "A solid shell of white light in the new outfit's shape, cracking all over as the edge comes and turning into the outfit there (光凝成壳: Dragon Ball Super's dragon forming out of light)"):
+        '新衣服的形状先凝成一层不透明的白光外壳，前沿来时满是裂纹，到前沿处变成衣服（光凝成壳：龙珠超里神龙由光凝成）',
+    ("*", 'Light gathers into a solid white shell in the shape of the new outfit over her, cracks run over it as the change comes and it shatters, glowing shards flying off, the outfit in its colours under it (Dragon Ball Super)'):
+        '光聚到她身上，凝成新衣服形状的一层白亮外壳，变身来时壳上爬满裂纹、碎开，发光的碎片飞走，下面是有颜色的新衣服（龙珠超）',
+    ("*", 'Shell of Light'): '光凝成壳',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

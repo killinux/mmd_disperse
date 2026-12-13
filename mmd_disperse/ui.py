@@ -476,6 +476,11 @@ class MMDDISPERSE_PT_lights(_Panel, bpy.types.Panel):
         col.prop(s, "flash_power")
         col.prop(s, "flash_steps")
         layout.prop(s, "streaks")
+        layout.prop(s, "cloud_enable")  # (1.45)
+        col = layout.column(align=True)
+        col.active = s.cloud_enable
+        col.prop(s, "cloud_color")
+        col.prop(s, "cloud_light")
 
 
 class MMDDISPERSE_PT_finish(_Panel, bpy.types.Panel):

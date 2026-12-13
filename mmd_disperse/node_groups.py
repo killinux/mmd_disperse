@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 34  # (1.44: the pieces' landing moves, the hinge flip, sparks as they lock)
+VERSION = 35  # (1.45: the empty clothes falling, ...)
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -401,6 +401,11 @@ GOLDEN_ANGLE = 2.39996323  # (the rings' sunflower)
 # (1.41) The splat storm and the blocks: where the edge passes, the outfit's faces turn into soft round dots of their
 # own colours swept up in a storm (the new outfit's come down out of it), or into blocks that tumble down and bounce
 # (the new outfit's fall into place)
+ATTR_SKIN = "mmdd_skin"  # 1.45, on the old outfit's faces: 1 where it is her skin, hair, face (vanish.py)
+COLLAPSE_PILE = 0.06  # a falling husk's points end this share of their height above the floor ...
+COLLAPSE_SPREAD = 0.35  # ... spread out from her middle by up to this share of it ...
+COLLAPSE_FOLD = (0.012, 7.0, 9.0)  # ... in folds this high (a share of her height), this many round, this many up
+COLLAPSE_STAY = 2.5  # ... and the pile stays for this many Husk Spans after the hold
 ATTR_RGB = "mmdd_rgb"  # on an outfit's faces: its colour (colors.py)
 ATTR_DOT = "mmdd_dot"  # on the dots and blocks: x how much it shows, y its random number, z how far on its way
 ATTR_DOT_UV = "mmdd_dot_uv"  # on a dot's square: where on it (-1 .. 1)
@@ -549,6 +554,10 @@ BASE_INPUTS = FIELD_INPUTS + (
     ("Figurine Offset", "NodeSocketVector", (4.0, -2.0, 0.0), None, None, "TRANSLATION"),
     ("Stand Material", "NodeSocketMaterial", None, None, None, None),
     ("Clamp Jitter", "NodeSocketFloat", 0.04, 0.0, 1.0, None),
+    # 1.45: the husk falling empty (Husk Collapse: dropping to the floor over Husk Span and piling up there), her skin
+    # and hair left out of it (Husk Skinless: the faces marked ATTR_SKIN)
+    ("Husk Collapse", "NodeSocketBool", False, None, None, None),
+    ("Husk Skinless", "NodeSocketBool", False, None, None, None),
     # 1.40: lumps crawling under the old outfit ahead of the edge
     ("Bulges", "NodeSocketFloat", 0.0, 0.0, 100.0, None),
     ("Bulge Size", "NodeSocketFloat", 1.6, 0.0, 1e9, "DISTANCE"),
@@ -4103,6 +4112,52 @@ def _husk(b, gi, geometry, launch, has_launch, radius, anchor, wind, me, x, y):
     frozen = b.switch("GEOMETRY", gi.outputs["Husk Dance"], frozen, beside, x=x + 500, y=y)
     frozen = b.store(frozen, ATTR_EDGE, 0.0, x=x + 600, y=y)
     frozen = b.store(frozen, ATTR_AHEAD, 1.0, x=x + 800, y=y)
+    # (1.45) her skin and hair gone the moment she leaves it (the faces marked ATTR_SKIN)
+    skin = b.named_attribute(ATTR_SKIN, "FLOAT", x=x + 600, y=y + 2300)[0]
+    frozen = b.switch("GEOMETRY", gi.outputs["Husk Skinless"], frozen, b.delete(
+        frozen, b.compare("GREATER_THAN", skin, 0.5, x=x + 800, y=y + 2300), "FACE", x=x + 1000, y=y + 2300),
+        x=x + 1100, y=y + 2200)
+    # (1.45) falling empty: after Husk Hold it drops straight down over Husk Span, faster and faster, every point
+    # stopping where it lands on the pile (its height there a share of how high it was) and spreading out from her
+    # middle as the rest comes down on it, in folds
+    c_stat = b.node("GeometryNodeAttributeStatistic", x + 1200, y + 2600, data_type="FLOAT_VECTOR", domain="POINT")
+    b.feed(c_stat.inputs["Geometry"], frozen)
+    b.feed(_enabled(c_stat.inputs, "Attribute")[0], b.node("GeometryNodeInputPosition", x + 1000, y + 2700)
+           .outputs[0])
+    c_lo_x, c_lo_y, c_floor = b.split_xyz(_enabled(c_stat.outputs, "Min")[0], x=x + 1400, y=y + 2600)
+    c_hi_x, c_hi_y, c_top = b.split_xyz(_enabled(c_stat.outputs, "Max")[0], x=x + 1400, y=y + 2400)
+    c_tall = b.math("MAXIMUM", b.math("SUBTRACT", c_top, c_floor, x=x + 1600, y=y + 2500), 1e-4, x=x + 1800,
+                    y=y + 2500)
+    c_mid_x = b.math("MULTIPLY", b.math("ADD", c_lo_x, c_hi_x, x=x + 1600, y=y + 2700), 0.5, x=x + 1800, y=y + 2700)
+    c_mid_y = b.math("MULTIPLY", b.math("ADD", c_lo_y, c_hi_y, x=x + 1600, y=y + 2850), 0.5, x=x + 1800, y=y + 2850)
+    c_t = b.math("DIVIDE", b.math("SUBTRACT", age, hold, x=x + 1400, y=y + 3000),
+                 b.math("MAXIMUM", span, 1e-4, x=x + 1400, y=y + 3150), x=x + 1600, y=y + 3050, clamp=True)
+    c_fall = b.math("MULTIPLY", b.math("MULTIPLY", c_t, c_t, x=x + 1800, y=y + 3050), c_tall, x=x + 2000, y=y + 3050)
+    c_pos = b.node("GeometryNodeInputPosition", x + 1800, y + 3300).outputs[0]
+    c_x, c_y, c_z = b.split_xyz(c_pos, x=x + 2000, y=y + 3300)
+    c_z0 = b.math("SUBTRACT", c_z, c_floor, x=x + 2200, y=y + 3300)
+    c_dx = b.math("SUBTRACT", c_x, c_mid_x, x=x + 2200, y=y + 3450)
+    c_dy = b.math("SUBTRACT", c_y, c_mid_y, x=x + 2200, y=y + 3600)
+    c_round = b.math("ARCTAN2", c_dy, c_dx, x=x + 2400, y=y + 3500)
+    c_folds = b.math("MULTIPLY", b.math("MULTIPLY_ADD", b.math("SINE", b.math("ADD", b.math(
+        "MULTIPLY", c_round, COLLAPSE_FOLD[1], x=x + 2600, y=y + 3600), b.math(
+        "MULTIPLY", b.math("DIVIDE", c_z0, c_tall, x=x + 2400, y=y + 3750), COLLAPSE_FOLD[2], x=x + 2600, y=y + 3750),
+        x=x + 2800, y=y + 3650), x=x + 3000, y=y + 3650), 0.5, 0.5, x=x + 3200, y=y + 3650),
+        b.math("MULTIPLY", c_tall, COLLAPSE_FOLD[0], x=x + 3000, y=y + 3800), x=x + 3400, y=y + 3700)
+    c_final = b.math("ADD", b.math("MULTIPLY", c_z0, COLLAPSE_PILE, x=x + 2400, y=y + 3900), c_folds, x=x + 3600,
+                     y=y + 3800)
+    c_now = b.math("MAXIMUM", b.math("SUBTRACT", c_z0, c_fall, x=x + 2400, y=y + 3200), c_final, x=x + 3800,
+                   y=y + 3300)
+    c_past = b.math("MAXIMUM", b.math("SUBTRACT", c_fall, b.math("SUBTRACT", c_z0, c_final, x=x + 3800, y=y + 4000),
+                                      x=x + 4000, y=y + 4000), 0.0, x=x + 4200, y=y + 4000)
+    c_spread = b.math("MINIMUM", c_past, b.math("MULTIPLY", c_z0, COLLAPSE_SPREAD, x=x + 4000, y=y + 4150),
+                      x=x + 4400, y=y + 4050)
+    c_away = b.vmath("NORMALIZE", b.combine(c_dx, c_dy, 0.0, x=x + 2400, y=y + 4200), x=x + 2600, y=y + 4200)
+    c_place = b.vmath("ADD", b.combine(c_x, c_y, b.math("ADD", c_floor, c_now, x=x + 4000, y=y + 3300), x=x + 4200,
+                                       y=y + 3300),
+                      b.vmath("SCALE", c_away, scale=c_spread, x=x + 4600, y=y + 4100), x=x + 4800, y=y + 3500)
+    fallen = b.store(b.set_position(frozen, position=c_place, x=x + 5000, y=y + 3300), ATTR_HUSK, 1.0, x=x + 5100,
+                     y=y + 3300)
     # floating up and fading
     gone = b.map_range(age, hold, b.math("ADD", hold, span, x=x + 600, y=y - 300), x=x + 800, y=y - 300, smooth=True)
     up = _unrotate(b, me, (0.0, 0.0, 1.0), x + 800, y - 500)
@@ -4202,8 +4257,11 @@ def _husk(b, gi, geometry, launch, has_launch, radius, anchor, wind, me, x, y):
     figure = b.join([figure, b.switch("GEOMETRY", b.compare("GREATER_THAN", grown, 0.0, x=x + 2800, y=y - 4400), None,
                                       stand_mat.outputs["Geometry"], x=x + 3000, y=y - 4300)], x=x + 3200, y=y - 2700)
     husk = b.switch("GEOMETRY", gi.outputs["Husk Figurine"], husk, figure, x=x + 5300, y=y - 500)
-    lasting = b.boolean("OR", b.compare("LESS_THAN", age, b.math("ADD", hold, span, x=x + 4800, y=y + 50), x=x + 5000,
-                                        y=y + 50), gi.outputs["Husk Figurine"], x=x + 5100, y=y + 50)
+    husk = b.switch("GEOMETRY", gi.outputs["Husk Collapse"], husk, fallen, x=x + 5350, y=y - 400)  # (1.45)
+    stays = b.math("MULTIPLY_ADD", span, b.switch("FLOAT", gi.outputs["Husk Collapse"], 1.0, COLLAPSE_STAY,
+                                                  x=x + 4600, y=y + 100), hold, x=x + 4800, y=y + 50)
+    lasting = b.boolean("OR", b.compare("LESS_THAN", age, stays, x=x + 5000, y=y + 50), gi.outputs["Husk Figurine"],
+                        x=x + 5100, y=y + 50)
     there = b.boolean("AND", gi.outputs["Husk"], b.boolean("AND", b.compare("GREATER_EQUAL", age, 0.0, x=x + 5000,
                                                                             y=y + 200), lasting, x=x + 5200,
                                                            y=y + 150), x=x + 5400, y=y + 200)

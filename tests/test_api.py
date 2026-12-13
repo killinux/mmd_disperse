@@ -8190,6 +8190,134 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.44 checks")
 
+    # --- 1.45: the empty clothes falling (人去衣落: the husk without her skin, hair and face drops to the floor and
+    # piles up there) and the clouds parting over her (云层开洞: a disc of cloud whose hole opens round the big moment,
+    # a spot light shining down through it)
+    from mmd_disperse import clouds as clouds45_, vanish as vanish45_
+    from mmd_disperse.node_groups import ATTR_SKIN as SKIN45_
+
+    saved45_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+
+    def world45_(obs_, frame_):
+        """the husk's points (world) drawn by `obs_` at frame `frame_` (those with disperse_husk), and all the faces"""
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        out_, faces_ = [], 0
+        for ob_ in obs_:
+            ev_ = ob_.evaluated_get(dg_)
+            m_ = ev_.to_mesh()
+            co_ = np.empty(len(m_.vertices) * 3)
+            m_.vertices.foreach_get("co", co_)
+            w_ = np.array(ob_.matrix_world)
+            pts_ = co_.reshape(-1, 3) @ w_[:3, :3].T + w_[:3, 3]
+            h_ = m_.attributes.get("disperse_husk")
+            if h_ is not None and h_.domain == "POINT" and len(h_.data) == len(pts_):
+                hv_ = np.zeros(len(pts_), dtype=np.float32)
+                h_.data.foreach_get("value", hv_)
+                out_.append(pts_[hv_ > 0.0])
+            faces_ += len(m_.polygons)
+            ev_.to_mesh_clear()
+        return (np.concatenate(out_) if out_ else np.zeros((0, 3))), faces_
+
+    s.base, s.target = base_root, target_was33_
+    presets.apply(s, "VANISH")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.follow_base = True  # (the preset: no locked parts, the person goes, her face and hair too)
+    check(s.exit_style == "HUSK" and s.husk_away == "COLLAPSE" and not s.use_lock
+          and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+          "1.45: built the empty clothes falling")
+    names45_ = sorted({sl_.material.name for ob_ in base.meshes for sl_ in ob_.material_slots if sl_.material})
+    skins45_ = [n_ for n_ in names45_ if vanish45_.is_skin(n_)]
+    marked45_ = 0
+    for ob_ in base.meshes:
+        attr_ = ob_.data.attributes.get(SKIN45_)
+        if attr_ is not None and len(attr_.data):
+            v_ = np.zeros(len(attr_.data), dtype=np.float32)
+            attr_.data.foreach_get("value", v_)
+            marked45_ += int((v_ > 0.5).sum())
+    print("1.45 old outfit materials:", names45_, "skin:", skins45_)
+    wave45_ = float(s.mask.get(effect.P_WAVE, 0.0))
+    at45_ = effect._frame_at(s.mask, effect._moment(s, wave45_, s.mask))
+    full45_ = sum(len(ob_.data.polygons) for ob_ in base.meshes)
+    floor45_ = float(min(mdl_pts_[:, 2].min() for mdl_pts_ in (rest_points_world(ob_) for ob_ in base.meshes)))
+    if at45_ is not None:
+        hold45_ = s.husk_hold * wave45_
+        span45_ = s.husk_time * wave45_
+        hang_f_ = effect._frame_at(s.mask, effect._moment(s, wave45_, s.mask) + 0.5 * hold45_) or at45_ + 1
+        down_f_ = effect._frame_at(s.mask, effect._moment(s, wave45_, s.mask) + hold45_ + 1.05 * span45_)
+        hang45_, hang_faces45_ = world45_(base.meshes, hang_f_)
+        down45_, _down_faces = world45_(base.meshes, down_f_ if down_f_ is not None else s.frame_end + 5)
+        top_hang45_ = float(hang45_[:, 2].max() - floor45_) / height if len(hang45_) else -1.0
+        top_down45_ = float(down45_[:, 2].max() - floor45_) / height if len(down45_) else -1.0
+        _hang_all, after_faces45_ = world45_(base.meshes, hang_f_ + 8)
+        check(bool(skins45_) and "Body" in skins45_ and marked45_ > 0 and 0 < after_faces45_ < full45_
+              and top_hang45_ > 0.6 and 0.0 <= top_down45_ < 0.2,
+              "her skin marked (%d faces of %d skin materials: %s); the husk hanging at the moment (frame %.1f), up to "
+              "%.2f h, %d faces drawn a little later of her %d (no skin); fallen, up to %.2f h"
+              % (marked45_, len(skins45_), skins45_, at45_, top_hang45_, after_faces45_, full45_, top_down45_))
+    else:
+        check(False, "1.45: no moment for the husk")
+    s.husk_away = "CRUMBLE"
+    check(all(ob_.data.attributes.get(SKIN45_) is None for ob_ in base.meshes), "crumbling instead: no skin marks")
+
+    # the clouds parting
+    presets.apply(s, "CLOUD_BREAK")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.use_lock, s.follow_base = True, True
+    check(s.cloud_enable and bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.45: built the clouds parting")
+    obs45_ = clouds45_.objects(s.mask)
+    disc45_ = next((ob_ for ob_ in obs45_ if ob_.type == "MESH"), None)
+    lamp45_ = next((ob_ for ob_ in obs45_ if ob_.type == "LIGHT"), None)
+
+    def cloud_at45_(frame_):
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        d_ = next((ob_ for ob_ in clouds45_.objects(s.mask) if ob_.type == "MESH"), None)
+        l_ = next((ob_ for ob_ in clouds45_.objects(s.mask) if ob_.type == "LIGHT"), None)
+        return (float(d_[clouds45_.HOLE]) if d_ is not None else -1.0), (l_.data.energy if l_ is not None else -1.0)
+
+    hole0_, light0_ = cloud_at45_(s.frame_start - 10)
+    hole1_, light1_ = cloud_at45_(s.frame_end + 30)
+    high45_ = (disc45_.location.z - floor45_) / height if disc45_ is not None else -1.0
+    check(disc45_ is not None and lamp45_ is not None and disc45_.data.materials[0].name == materials.CLOUD_MATERIAL
+          and abs(high45_ - clouds45_.CLOUD_HEIGHT) < 0.02 and hole0_ == 0.0 and light0_ == 0.0
+          and abs(hole1_ - 1.0) < 1e-6 and light1_ > 0.0 and lamp45_.data.type == "SPOT",
+          "a disc of cloud %.2f of her height over the floor in its material and a spot light; the hole %.2f, the "
+          "light %.1f W before, %.2f and %.1f W after" % (high45_, hole0_, light0_, hole1_, light1_))
+    s.cloud_enable = False
+    check(not clouds45_.objects(s.mask), "clouds off: none")
+    check(not draw_panels(bpy.context), "panels draw with the 1.45 options")
+    s.cloud_enable = True
+    # the shell of light: the veil's light style on the new outfit's materials, cracking next to the edge
+    presets.apply(s, "LIGHT_SHELL")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.use_lock, s.follow_base = True, True
+    check(s.holo_enable and s.holo_style == "LIGHT" and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+          "1.45: built the shell of light")
+    mats45_ = {sl_.material for ob_ in target.meshes for sl_ in ob_.material_slots if sl_.material is not None}
+    lit45_ = [m_ for m_ in mats45_ if m_.get(materials.P_HOLO) == "LIGHT"]
+    cracked45_ = all(m_.node_tree.nodes.get(materials.HOLO + " Crack Line") is not None
+                     and m_.node_tree.nodes.get(materials.HOLO + " Lines").feature == "DISTANCE_TO_EDGE"
+                     for m_ in lit45_)
+    check(len(lit45_) > 0 and cracked45_, "the shell of light on %d of the new outfit's %d materials, cracks in it (%s)"
+          % (len(lit45_), len(mats45_), cracked45_))
+    mask45_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not clouds45_.objects(mask45_)
+          and all(ob_.data.attributes.get(SKIN45_) is None for ob_ in base.meshes),
+          "1.45: removed, no clouds or skin marks left")
+    check(not any(m_.get(materials.P_HOLO) for m_ in mats45_), "and no shell of light left on the materials")
+    for key_, value_ in saved45_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.45 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

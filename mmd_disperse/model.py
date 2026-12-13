@@ -89,7 +89,8 @@ HELPERS = ("mmd_disperse_picture_front", "mmd_disperse_glint", "mmd_disperse_fin
            "mmd_disperse_plumage", "mmd_disperse_after", "mmd_disperse_crown",  # (twins of ours that render)
            "mmd_disperse_swell", "mmd_disperse_evil_light",  # (1.38: the copies a creature swells from; eye lamps)
            "mmd_disperse_pack", "mmd_disperse_growth", "mmd_disperse_glass",  # (1.39: mini armour's pack; 1.40; 1.41)
-           "mmd_disperse_bones")  # (1.42: the bones that form before the flesh)
+           "mmd_disperse_bones",  # (1.42: the bones that form before the flesh)
+           "mmd_disperse_cloud")  # (1.45: the clouds parting over her and their light)
 
 
 def resolve(ob):

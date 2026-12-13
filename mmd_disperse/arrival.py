@@ -20,6 +20,10 @@ computed once at build time on the rest pose and stored in the 'disperse_arrival
   parts have moved far enough (sampling.py), likewise.
 * SLICES - the body cut into bands at the neck, the waist and the knees, band by band in turn: a quick wipe across it
   takes the old outfit away and the new one comes half a turn later, so the background shows between (切片拼装).
+* PARTS (1.39) - body part by body part: the feet, the shins, the thighs, the hips, the belly, the chest, the upper arms,
+  the forearms, the hands, the neck, the head, each vertex going with the part of the bone that moves it most, one part
+  after the other with a pause between (from the feet up, from the head down, or the hands and feet first), so pieces
+  of armour flying in click on in turns (迷你装甲展开: Iron Man's suitcase suit, a Kamen Rider's armour).
 """
 
 import itertools
@@ -38,7 +42,7 @@ SWEEPS = {"UP": (0.0, 0.0, 1.0), "DOWN": (0.0, 0.0, -1.0), "LEFT_RIGHT": (1.0, 0
           "RIGHT_LEFT": (-1.0, 0.0, 0.0), "FRONT_BACK": (0.0, 1.0, 0.0), "BACK_FRONT": (0.0, -1.0, 0.0),
           "PRINT": (0.0, 0.0, 1.0)}  # (1.14: up in whole layers, printer.py)
 PATHS = ("SPHERE", "SURFACE", "SPIRAL", "MIDDLE", "GARMENTS", "HAND", "PICTURE", "SPOTLIGHT", "SPRAY",
-         "MOTION", "SLICES") + tuple(SWEEPS)
+         "MOTION", "SLICES", "PARTS") + tuple(SWEEPS)
 # paths whose front has a decoration (rings.py) and a layout: the sweeps, the spiral and the two fronts from the waist
 LAID_OUT = tuple(SWEEPS) + ("SPIRAL", "MIDDLE")
 CELLS_PER_HEIGHT = 96
@@ -54,6 +58,29 @@ SLICE_GAP = 0.5  # ... and the new outfit comes this share of a turn after the o
 SLICE_ORDER = (2, 0, 3, 1)  # the random order: the turn of the band under the knees, to the thighs, the body, the head
 MAX_GARMENTS = 6  # small materials (buttons, trims) go with the garment nearest to them
 MIN_GARMENT = 0.04  # ... below this share of the outfit's area
+# 1.39, body part by body part (PARTS): the parts in the order of the hands and feet first (LIMBS), each with the
+# fragments of bone names (MMD, mmd_tools, other rigs; the side and a twist's "D" taken off, lower case) that make a bone
+# one of it, tested in this order (足首 is a foot before it is a 首, 上半身2 the chest before it is the belly)
+PART_RULES = (
+    ("FEET", ("つま先", "足首", "足先", "toe", "ankle", "foot")),
+    ("HANDS", ("手首", "親指", "人指", "人差指", "中指", "薬指", "小指", "thumb", "index", "middle", "ring", "pinky",
+               "little", "finger", "hand", "wrist")),
+    ("SHINS", ("ひざ", "膝", "knee", "calf", "shin", "lowerleg")),
+    ("FOREARMS", ("ひじ", "肘", "手捩", "elbow", "forearm", "lowerarm")),
+    ("THIGHS", ("足", "leg", "thigh", "upperleg")),
+    ("UPPER_ARMS", ("腕", "肩", "shoulder", "upperarm", "arm", "clavicle")),
+    ("HIPS", ("下半身", "腰", "スカート", "hip", "pelvis", "skirt", "waist")),
+    ("CHEST", ("上半身2", "上半身3", "胸", "おっぱい", "chest", "bust", "breast", "upper body2", "upperbody2")),
+    ("BELLY", ("上半身", "spine", "upper body", "upperbody", "abdomen")),
+    ("NECK", ("首", "neck")),
+    ("HEAD", ("頭", "髪", "目", "舌", "あご", "head", "hair", "eye", "jaw", "tongue", "face")),
+)
+# the hands and feet first, then the forearms and shins, the upper arms and thighs, the hips, the belly, the chest, the
+# neck and the head last (a Symphogear's armour forming on her limbs)
+PART_LIMBS = {"FEET": 0, "HANDS": 0, "SHINS": 1, "FOREARMS": 1, "THIGHS": 2, "UPPER_ARMS": 2, "HIPS": 3, "BELLY": 4,
+              "CHEST": 5, "NECK": 6, "HEAD": 7}
+PART_SLOT = 0.16  # the front's way per part (a share of the model height) ...
+PART_SPREAD = 0.35  # ... of which the part's own pieces take this share (from its bottom up, or top down), then a pause
 
 # Extra start points for "hands and feet" (mmd_tools names first, then the original PMX / other rigs).
 LIMB_BONES = (
@@ -434,6 +461,120 @@ def garment_distances(meshes, roles, keys, axis, height, order="DOWN"):
     return out
 
 
+def _bare(name):
+    """A bone's name without its side (.L, _R, 左, 右 ...) and a twist bone's "D" (足D, ひざD), lower case."""
+    n = name.strip()
+    for mark in (".L", ".R", "_L", "_R", ".l", ".r", "_l", "_r"):
+        if n.endswith(mark):
+            n = n[:-len(mark)]
+    for mark in ("左", "右", "Left", "Right", "left", "right", "L_", "R_"):
+        if n.startswith(mark):
+            n = n[len(mark):]
+    if len(n) > 1 and n[-1] in "DＤ" and ord(n[-2]) > 127:  # (足D, ひざD, 足首D: the leg's deforming twins)
+        n = n[:-1]
+    return n.lower()
+
+
+def bone_part(name):
+    """The body part (PART_RULES) a bone of this name is in, None when the name says nothing."""
+    n = _bare(name)
+    for part, fragments in PART_RULES:
+        if any(f in n for f in fragments):
+            return part
+    return None
+
+
+def _bone_parts(armature):
+    """{bone name: body part} for the bones of `armature`, a bone whose name says nothing taking its nearest parent's."""
+    out = {}
+    if armature is None:
+        return out
+    for bone in armature.data.bones:
+        b, part = bone, None
+        while b is not None and part is None:
+            part = bone_part(b.name)
+            b = b.parent
+        out[bone.name] = part
+    return out
+
+
+def vertex_parts(ob):
+    """The body part of each vertex of mesh `ob`: the part of the bone that weighs on it most (its own armature's), None
+    for a vertex no bone moves."""
+    arm = ob.find_armature()
+    parts = _bone_parts(arm)
+    names = [g.name for g in ob.vertex_groups]
+    deform = {b.name for b in arm.data.bones if b.use_deform} if arm is not None else set()
+    group_part = [parts.get(n) if n in deform else None for n in names]
+    out = [None] * len(ob.data.vertices)
+    for v in ob.data.vertices:
+        best, part = 0.0, None
+        for g in v.groups:
+            if g.weight > best and g.group < len(group_part) and group_part[g.group] is not None:
+                best, part = g.weight, group_part[g.group]
+        out[v.index] = part
+    return out
+
+
+def part_distances(meshes, height, order="UP"):
+    """Body part by body part (PARTS, 1.39): every vertex in the turn of its part (vertex_parts), the parts in turn from
+    the feet up (by how high each is in the rest pose), from the head down, or the hands and feet first (LIMBS), each
+    part's turn PART_SLOT of the model height of the front's way: its own vertices across PART_SPREAD of it (from its
+    bottom up, from its top down going down), a pause after. A vertex no bone moves goes with the nearest one that
+    has a part; with none at all, a sweep up."""
+    from mathutils.kdtree import KDTree
+
+    points = [rest_points_world(ob) for ob in meshes]
+    if not points or sum(len(p) for p in points) == 0:
+        return points
+    parts = [vertex_parts(ob) for ob in meshes]
+    heights = {}
+    for p, labels in zip(points, parts):
+        for z, label in zip(p[:, 2], labels):
+            if label is not None:
+                heights.setdefault(label, []).append(float(z))
+    if not heights:
+        return sweep_distances(points, (0.0, 0.0, 1.0))
+    span = {label: (min(zs), max(zs), sum(zs) / len(zs)) for label, zs in heights.items()}
+    if order == "LIMBS":
+        rank = {label: PART_LIMBS.get(label, 0) for label in span}
+    else:
+        ranked = sorted(span, key=lambda label: span[label][2], reverse=order == "DOWN")
+        rank = {label: k for k, label in enumerate(ranked)}
+    used = sorted(set(rank.values()))
+    turn = {label: used.index(rank[label]) for label in span}
+    slot = PART_SLOT * max(height, 1e-6)
+    out = []
+    for p, labels in zip(points, parts):
+        d = np.full(len(p), np.inf)
+        for j, label in enumerate(labels):
+            if label is None:
+                continue
+            lo, hi, _mean = span[label]
+            local = (p[j, 2] - lo) / max(hi - lo, 1e-6)
+            if order == "DOWN":
+                local = 1.0 - local
+            d[j] = turn[label] * slot + PART_SPREAD * slot * min(max(local, 0.0), 1.0)
+        out.append(d)
+    known = [(i, np.nonzero(np.isfinite(d))[0]) for i, d in enumerate(out)]
+    count = sum(len(idx) for _i, idx in known)
+    missing = any(not np.isfinite(d).all() for d in out)
+    if missing and count:
+        tree = KDTree(count)
+        values = np.empty(count)
+        n = 0
+        for i, idx in known:
+            for j in idx:
+                tree.insert(points[i][j], n)
+                values[n] = out[i][j]
+                n += 1
+        tree.balance()
+        for i, p in enumerate(points):
+            for j in np.nonzero(~np.isfinite(out[i]))[0]:
+                out[i][j] = values[tree.find(p[j])[1]]
+    return out
+
+
 def compute(meshes, path, seeds, height, frame=None, pitch=1.0, armature=None, roles=None, keys=None,
             order="DOWN"):
     """Arrival distance of every vertex (rest pose, world units): one array per mesh. `frame` is the model's rotation
@@ -452,6 +593,8 @@ def compute(meshes, path, seeds, height, frame=None, pitch=1.0, armature=None, r
         return garment_distances(meshes, roles, keys, np.asarray(axes(frame, "UP")[0]), height, order)
     if path == "SLICES":
         return slice_distances(points, roles, frame, armature, height, order)
+    if path == "PARTS":  # (1.39: its own order, passed in `order` too)
+        return part_distances(meshes, height, order)
     return surface_distances(points, [_triangles(ob) for ob in meshes], seeds, height)
 
 

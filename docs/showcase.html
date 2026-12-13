@@ -231,12 +231,12 @@
 <header class="hero">
   <div class="wrap">
     <h1>MMD 变身效果展示</h1>
-    <p>mmd_disperse 1.38：用 Blender 几何节点给 MMD 模型做换装变身。下面一百七十八段视频都是插件生成的
+    <p>mmd_disperse 1.39：用 Blender 几何节点给 MMD 模型做换装变身。下面一百八十六段视频都是插件生成的
       （Tifa Gantz 18：镂空款 V2 变成全包款 V1）。每段都附了在插件面板里手动做出同样效果的步骤；同一种效果的静止、跳舞、转圈几个版本并排放在一起。</p>
     <div class="stats">
-      <span><b>178</b> 段演示</span>
+      <span><b>186</b> 段演示</span>
       <span><b>46</b> 组效果</span>
-      <span><b>166</b> 个一键预设</span>
+      <span><b>176</b> 个一键预设</span>
       <span><b>24700</b> 种基本组合</span>
       <span>Blender <b>3.6 / 4.5 / 5.1</b></span>
     </div>
@@ -802,7 +802,7 @@
     <section class="family card" id="fam-armor">
       <div class="family-head">
         <h3>装甲换装</h3>
-        <p>同一个装甲换装：静止、跳舞、转圈，以及转圈时零件在空中保持朝向的改进版。</p>
+        <p>同一个装甲换装：静止、跳舞、转圈，以及转圈时零件在空中保持朝向的改进版；1.39 的迷你装甲展开一组（零件从手提箱、果实、光圈里出来，按部位一块块扣上）。</p>
         <button type="button" class="together">▶ 一起播放</button>
       </div>
       <div class="variants">
@@ -895,6 +895,171 @@
               <li>1.6 起自动生效，不需要额外设置。</li>
             </ol>
             <p class="cmd">演示参数：<code>--preset ARMOR --set leave_behind=1 --spin 360 --spin-frames 10:150</code></p>
+          </div>
+        </article>
+        <article class="effect variant" id="mini-armor">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/mini_armor.jpg">
+              <source src="../test_output/demo_v30/tifa_mini_armor_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.39</span><span class="tag">按部位依次</span><span class="tag">零件飞入</span><span class="tag">一个包裹</span><span class="tag">手提箱</span><span class="tag">落位闪光</span><span class="tag">VMD 变身动作</span></div>
+            <h3>迷你装甲展开（脚边的手提箱）</h3>
+            <p class="lead">她脚边的地上立着一只金属手提箱，变身前越来越亮。变身一开始，箱子的侧板向外倒下摊在地上、盖子翻到后面，里面站着折小的整套新衣服，像个小人偶。零件一边飞一边展开、变大，从脚往上一个部位接一个部位扣到她身上，每扣上一块闪一下；全部扣好后白光一闪，箱子缩没。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">迷你装甲展开</span>，它会设好下面这些。</li>
+              <li><span class="ui">前沿路线</span> <span class="v">按部位依次</span>，<span class="ui">部位顺序</span> <span class="v">从脚往上</span>：脚、小腿、大腿、腰……一个部位接一个部位，中间停一下。</li>
+              <li><span class="ui">新服装登场</span> › <span class="v">零件飞入</span>，<span class="ui">零件从哪来</span> <span class="v">一个包裹</span>，<span class="ui">包裹外壳</span> <span class="v">手提箱</span>，<span class="ui">包裹位置</span> <span class="v">脚边</span>（放在她开始时站的地方旁边，不跟着动）。</li>
+              <li><span class="ui">折叠缩小到</span> <span class="v">0.18</span>，<span class="ui">包裹大小</span> 身高的 0.26，<span class="ui">落位闪光</span> <span class="v">1.5</span>，结尾白光。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset MINI_ARMOR --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.3</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="babylon">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/babylon.jpg">
+              <source src="../test_output/demo_v30/tifa_babylon_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.39</span><span class="tag">按部位依次</span><span class="tag">零件飞入</span><span class="tag">发光的光圈</span><span class="tag">王之财宝</span><span class="tag">落位闪光</span><span class="tag">VMD 变身动作</span></div>
+            <h3>王之财宝（身后的金色涟漪）</h3>
+            <p class="lead">她身后的空中一圈圈打开九个金色的涟漪，新衣服的零件原大从涟漪里钻出来（没穿过涟漪平面的部分看不见，像从另一个世界伸出来），飞向她、从脚往上一块块扣上，每块闪一下金光；涟漪跟着她走、一直竖着，最后金光一闪。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">王之财宝</span>。</li>
+              <li><span class="ui">前沿路线</span> <span class="v">按部位依次</span>，<span class="ui">部位顺序</span> <span class="v">从脚往上</span>。</li>
+              <li><span class="ui">零件从哪来</span> <span class="v">发光的光圈</span>，<span class="ui">光圈数量</span> <span class="v">9</span>（多个时按向日葵的方式排开，像一面墙上的涟漪），<span class="ui">包裹位置</span> <span class="v">背后</span>。</li>
+              <li><span class="ui">包裹大小</span> 身高的 0.11（每个光圈的大小），<span class="ui">折叠角度</span> 小一些，<span class="ui">发光颜色</span> 金色。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset BABYLON --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.6 --aim 0.55</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="fruit-armor">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/fruit_armor.jpg">
+              <source src="../test_output/demo_v30/tifa_fruit_armor_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.39</span><span class="tag">按部位依次</span><span class="tag">零件飞入</span><span class="tag">一个包裹</span><span class="tag">果实</span><span class="tag">落位闪光</span><span class="tag">VMD 变身动作</span></div>
+            <h3>果实铠甲（头顶的果实）</h3>
+            <p class="lead">她头顶长出一个发光的橙色果实，越来越亮；变身一开始，果实分成六瓣像花一样张开，折小的新衣服从里面掉出来，一块块边飞边展开，从头往下扣到她身上，每块闪一下；张开的果实瓣一直跟着她的头，最后白光一闪、缩没（假面骑士铠武的锁种）。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">果实铠甲（铠武）</span>。</li>
+              <li><span class="ui">前沿路线</span> <span class="v">按部位依次</span>，<span class="ui">部位顺序</span> <span class="v">从头往下</span>。</li>
+              <li><span class="ui">零件从哪来</span> <span class="v">一个包裹</span>，<span class="ui">包裹外壳</span> <span class="v">果实</span>，<span class="ui">包裹位置</span> <span class="v">头顶</span>（跟着头骨走）。</li>
+              <li><span class="ui">折叠缩小到</span> <span class="v">0.2</span>，<span class="ui">包裹大小</span> 身高的 0.16，<span class="ui">发光颜色</span> 橙色。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset FRUIT_ARMOR --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.35 --aim 0.55</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="symphogear">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/symphogear.jpg">
+              <source src="../test_output/demo_v30/tifa_symphogear_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.39</span><span class="tag">按部位依次</span><span class="tag">先手脚</span><span class="tag">一个包裹</span><span class="tag">胸前</span><span class="tag">剪影发光</span><span class="tag">碎片</span><span class="tag">星星</span><span class="tag">落位闪光</span><span class="tag">VMD 变身动作</span></div>
+            <h3>战姬（胸前的吊坠，先手脚）</h3>
+            <p class="lead">她胸前亮起一个小小的发光人偶（折小的整套新衣服），身体变成发光的剪影、旧衣服碎成金色的碎片和星星飘走；装甲先在手和脚上成形，再顺着手臂和腿往上，最后是身体和头，每块扣上时闪一下（战姬绝唱）。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">战姬</span>。</li>
+              <li><span class="ui">前沿路线</span> <span class="v">按部位依次</span>，<span class="ui">部位顺序</span> <span class="v">先手脚</span>：手和脚 → 前臂和小腿 → 上臂和大腿 → 腰 → 腹 → 胸 → 脖子 → 头。</li>
+              <li><span class="ui">零件从哪来</span> <span class="v">一个包裹</span>，<span class="ui">包裹外壳</span> <span class="v">无</span>，<span class="ui">包裹位置</span> <span class="v">胸前</span>，<span class="ui">折叠缩小到</span> <span class="v">0.12</span>。</li>
+              <li><span class="ui">剪影</span> 勾选；<span class="ui">退场方式</span> <span class="v">碎片</span>，<span class="ui">粒子</span> <span class="v">星星</span>，<span class="ui">发光颜色</span> 橙金色。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset SYMPHOGEAR --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.3</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="garo">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/garo.jpg">
+              <source src="../test_output/demo_v30/tifa_garo_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.39</span><span class="tag">按部位依次</span><span class="tag">零件飞入</span><span class="tag">发光的光圈</span><span class="tag">头顶</span><span class="tag">落位闪光</span><span class="tag">VMD 变身动作</span></div>
+            <h3>光环召唤铠甲（牙狼）</h3>
+            <p class="lead">她头顶打开一个金色的光环，新衣服的零件从光环里一块块落下来（光环平面以上的部分看不见，像从另一个世界掉进来），从头往下扣到她身上；光环跟着她走、一直水平，最后白光一闪（牙狼的铠甲召唤）。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">光环召唤铠甲（牙狼）</span>。</li>
+              <li><span class="ui">前沿路线</span> <span class="v">按部位依次</span>，<span class="ui">部位顺序</span> <span class="v">从头往下</span>。</li>
+              <li><span class="ui">零件从哪来</span> <span class="v">发光的光圈</span>，<span class="ui">光圈数量</span> <span class="v">1</span>，<span class="ui">包裹位置</span> <span class="v">头顶</span>，<span class="ui">包裹大小</span> 身高的 0.3。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset GARO --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.5 --aim 0.6</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="saint-cloth">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/saint_cloth.jpg">
+              <source src="../test_output/demo_v30/tifa_saint_cloth_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.39</span><span class="tag">按部位依次</span><span class="tag">零件飞入</span><span class="tag">一个包裹</span><span class="tag">背后</span><span class="tag">落位闪光</span><span class="tag">VMD 变身动作</span></div>
+            <h3>圣衣（她身后的金色人偶）</h3>
+            <p class="lead">她身后的空中站着一个小小的金色人偶，是折小的整套新衣服；零件从人偶身上一块块飞出、变大，从脚往上扣到她身上，每块闪一下金光，人偶越来越少，最后白光一闪（圣斗士的圣衣）。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">圣衣</span>。</li>
+              <li><span class="ui">前沿路线</span> <span class="v">按部位依次</span>，<span class="ui">部位顺序</span> <span class="v">从脚往上</span>。</li>
+              <li><span class="ui">零件从哪来</span> <span class="v">一个包裹</span>，<span class="ui">包裹外壳</span> <span class="v">无</span>（就是折小的新衣服），<span class="ui">包裹位置</span> <span class="v">背后</span>，<span class="ui">折叠缩小到</span> <span class="v">0.3</span>，<span class="ui">折叠角度</span> <span class="v">0</span>（零件不折）。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset SAINT_CLOTH --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.5</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="awakening">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/awakening.jpg">
+              <source src="../test_output/demo_v30/tifa_awakening_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.39</span><span class="tag">沿体表流动</span><span class="tag">反应堆</span><span class="tag">装甲板鼓起</span><span class="tag">觉醒展开</span><span class="tag">缝隙透光</span><span class="tag">线框</span><span class="tag">深色内衬</span><span class="tag">冲击帧</span><span class="tag">VMD 变身动作</span></div>
+            <h3>觉醒展开（缝里透出红光）</h3>
+            <p class="lead">白色六边形线框的深色内衬从胸口和手脚流出来，装甲板跟在后面一片片升起又落下；关键时刻冲击帧一闪，所有装甲板往外推开停住，板与板之间的缝里透出红光，直到最后（独角兽高达的毁灭模式）。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">觉醒展开</span>。</li>
+              <li><span class="ui">装甲板鼓起</span> 勾选，<span class="ui">觉醒展开</span> 勾选：关键时刻起每块板抬起升起高度的一半并停住。</li>
+              <li><span class="ui">缝隙透光</span> <span class="v">3</span>，<span class="ui">缝隙光颜色</span> 红色：新衣服往里缩一层发光，从抬起的板之间透出来。</li>
+              <li><span class="ui">反应堆</span>、<span class="ui">线框</span>、<span class="ui">深色内衬</span>、<span class="ui">冲击帧</span> 都开。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset AWAKENING --vmd "1号変身.vmd" --wave 120:250 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.5 --aim 0.6</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="finger-gun">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/finger_gun.jpg">
+              <source src="../test_output/demo_v30/tifa_finger_gun_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">舞蹈《一点点》（有声）</span><span class="ver">1.39</span><span class="tag">球形扩散</span><span class="tag">开始于：手指比枪</span><span class="tag">从指尖开始</span><span class="tag">碎片</span><span class="tag">火星</span><span class="tag">冲击推镜</span><span class="tag">冲击帧</span><span class="tag">速度线</span></div>
+            <h3>手指比枪</h3>
+            <p class="lead">她跳着《一点点》，第 154 帧右手比出手指枪（食指伸直、中指弯着、手臂伸出去），变身就从那根食指的指尖开始：冲击帧一闪，镜头一推，指尖爆出火花、脚下一圈冲击波，旧衣服碎成火星往上飘（IVE《Looks Can Kill》的比枪）。动作：【动作】天狼星（视频开头和结尾也标了；条款：不可 R18、不可商用、不可二次配布）。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">手指比枪</span>。</li>
+              <li><span class="ui">开始于</span> <span class="v">手指比枪</span>：生成时在舞蹈里找食指伸直、中指弯曲、手腕伸出离胸口 0.2 个身高以上、保持 0.15 秒的那一帧，开始帧移到那里，球心放在那只手的食指尖。舞蹈要有手指动画，没有的话会提示找不到。</li>
+              <li><span class="ui">退场方式</span> <span class="v">碎片</span>，<span class="ui">粒子</span> <span class="v">火星</span>，<span class="ui">运镜</span> <span class="v">冲击推镜</span>，冲击帧、速度线、结尾白光。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset FINGER_GUN --vmd "一点点_VMD-TDA.vmd" --wave 120:200 --anim 110:290 --view 1.3 --music "一点点.wav" --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2"</code>（打开 Tifa Gantz 18 V1.blend；舞蹈和音乐是「一点点 动作配布_by_天狼星」，不随插件分发）</p>
           </div>
         </article>
       </div>
@@ -4868,6 +5033,16 @@
           <tr><td>毒液·经典变身</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>收缩消失</td><td>毒液共生体、黑色血管（前奏 1.5 秒）、黏液内衬（留在身上）、共生体之眼、咧嘴獠牙、咆哮吐舌、后背 4 根大触手、变壮、面罩中分露脸再合上；关键时刻在脸、推近看脸 4.2 秒、慢放 1.2 秒（变身也一起慢）、冲击帧 3 帧；舌头和后背触手有惯性；邪眼（1.37）</td></tr>
           <tr><td>毒液·一下缩回</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>收缩消失</td><td>同经典变身，最后黏液一下缩回胸口（关键时刻后 4.5 秒）；邪眼（1.37）</td></tr>
           <tr><td>毒液·彻底变成它</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>收缩消失</td><td>新服装是另一副骨架的模型：毒液共生体、黑色血管（前奏 1.5 秒）、黏液内衬（宽 0.2 身高）、缩放到旧模型、长高到 1.3、新模型咆哮、后背 4 根大触手、推近看脸、慢放、冲击帧；不保留共用部分</td></tr>
+          <tr><td>迷你装甲展开</td><td>按部位依次（从脚往上）</td><td>零件飞入（脚边的手提箱）</td><td>收缩消失</td><td>折小的新衣服站在箱里，零件边飞边展开，落位闪光，青色发光，结尾白光</td></tr>
+          <tr><td>果实铠甲（铠武）</td><td>按部位依次（从头往下）</td><td>零件飞入（头顶的果实）</td><td>收缩消失</td><td>果实分六瓣张开，落位闪光，橙色发光</td></tr>
+          <tr><td>圣衣</td><td>按部位依次（从脚往上）</td><td>零件飞入（她身后折小的人偶）</td><td>收缩消失</td><td>零件不折，落位闪光，金色发光，结尾白光</td></tr>
+          <tr><td>光环召唤铠甲（牙狼）</td><td>按部位依次（从头往下）</td><td>零件飞入（头顶的一个光环）</td><td>收缩消失</td><td>零件原大从光环里钻出，金色发光</td></tr>
+          <tr><td>王之财宝</td><td>按部位依次（从脚往上）</td><td>零件飞入（身后九个涟漪）</td><td>收缩消失</td><td>零件原大从涟漪里钻出，金色发光</td></tr>
+          <tr><td>战姬</td><td>按部位依次（先手脚）</td><td>零件飞入（胸前）</td><td>碎片飞散</td><td>剪影发光、星星粒子，橙金色</td></tr>
+          <tr><td>觉醒展开</td><td>沿体表流动（起点 + 手脚）</td><td>边缘生长</td><td>收缩消失</td><td>反应堆、装甲板（关键时刻推开停住、缝里透红光）、线框、深色内衬、冲击帧</td></tr>
+          <tr><td>闪身步变装</td><td>（闪身步触发）</td><td>瞬间换装</td><td>收缩消失</td><td>冲击帧、速度线、冲击波、白光</td></tr>
+          <tr><td>手指比枪</td><td>球形扩散（比枪触发，从指尖）</td><td>边缘生长</td><td>碎片飞散</td><td>火花粒子、冲击推镜、冲击帧、速度线</td></tr>
+          <tr><td>拉皮带变装</td><td>（拉皮带触发）</td><td>瞬间换装</td><td>碎片飞散</td><td>星星粒子、白光</td></tr>
         </tbody>
       </table>
     </div>

@@ -18,6 +18,7 @@ from . import swallow  # noqa: E402  (1.34: the goo swallows her hair)
 from . import become  # noqa: E402  (1.36: the new outfit is another creature with its own skeleton)
 from . import evil  # noqa: E402  (1.37: the eyes turning evil)
 from . import swell  # noqa: E402  (1.38: the new creature swells out of her)
+from . import pack  # noqa: E402  (1.39: mini armour's pack)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, TARGET_GROUP, ensure_node_groups,
                           input_identifiers)
@@ -124,7 +125,11 @@ SIZE_RATIOS = {
     "split_distance": 0.4,
     "trail_width": 0.035,
     "spray_reach": 0.35,
+    "pack_size": 0.15,  # (1.39)
+    "seam_depth": 0.002,
 }
+LOCK_TIME = 0.03  # (1.39) a piece's flash fades as the front moves this share of the model height on
+AWAKE_SPAN = 0.06  # ... the plates push out (the awakening) over this share of the wave
 PAINT_STYLES = ("NONE", "LINEART", "INK", "CODE")
 PAINT_CELL = 0.012  # size of the hatching / washes of the drawings, fraction of the model height
 CODE_CELL = 0.015  # width of a column of the digital rain, fraction of the model height
@@ -646,6 +651,7 @@ def remove_effect(mask):
     swallow.remove(mask)  # 1.34
     become.remove(mask)  # 1.36
     swell.remove(mask)  # 1.38
+    pack.remove(mask)  # 1.39
     evil.remove_lamps(mask)  # 1.38
     clock.remove(mask)  # 1.30
     inertia.forget()
@@ -2014,6 +2020,20 @@ def sync(settings):
             "Outline Width": settings.outline_width,
             "Outline Material": materials.ensure_outline_material() if settings.paint_style != "NONE" else None,
             "Poof": settings.entrance == "POOF",
+            # 1.39: mini armour (the pack object itself: below, per object), the awakening
+            "Pack": pack.wanted(settings),
+            "Pack Ring": settings.fly_from == "RING",
+            "Pack Scale": settings.pack_scale,
+            "Pack Fold": settings.pack_fold,
+            "Ring Count": settings.ring_count if settings.fly_from == "RING" else 1,
+            "Ring Radius": 0.5 * settings.pack_size,
+            "Ring Spread": pack.ring_spread(settings),
+            "Lock Flash": settings.lock_flash,
+            "Lock Time": LOCK_TIME * height,
+            "Seam Glow": settings.plates and settings.plate_awaken and settings.seam_glow > 0.0,
+            "Seam Depth": settings.seam_depth,
+            "Seam Material": materials.ensure_seam_material() if settings.plate_awaken and settings.seam_glow > 0.0
+            else None,
             "Smoke Size": settings.smoke_size,
             "Smoke Material": _smoke_material(settings),
         }),
@@ -2079,6 +2099,9 @@ def sync(settings):
     moment = _moment(settings, wave, mask)  # (on the beat with beat sync)
     finale_start = _finale_start(settings, wave, mask)
     swell_done = reach  # (1.38) the mask's radius at the big moment, by which the creature has swollen out of her
+    # 1.39: mini armour's pack, carried by the old model (or the new one alone)
+    packed = pack.sync(settings, mask, next(iter(_models(settings)), None), wave, reach, height)
+    materials.update_plain_glow(materials.SEAM_MATERIAL, settings.seam_color, settings.seam_glow)
     moment_frame = mask.get(P_MOMENT, -1)
     curves = _scale_curves(mask) if swollen and moment_frame is not None and moment_frame >= 0 else []
     if curves:
@@ -2130,6 +2153,9 @@ def sync(settings):
                 "Swell Object": swollen.get(ob.name),  # (1.38; None: the input stays as it was, Swell Width 0)
                 "Swell Width": settings.become_swell_width if ob.name in swollen else 0.0,
                 "Swell Done": swell_done,  # (all of it out by the big moment)
+                "Pack Object": packed,  # (1.39; None: the input stays as it was, Pack off)
+                "Awake At": moment if settings.plates and settings.plate_awaken else 1e9,
+                "Awake Span": AWAKE_SPAN * wave,
                 "Hold Until": moment if _held(settings) else 0.0,
                 "Finale Start": finale_start,
                 "Clamp Offset": settings.clamp_distance,
@@ -2535,7 +2561,8 @@ def build(context, settings):
                 values = [v * pace for v in new_values] + old_values
             else:
                 values = arrival.compute(meshes, path, seeds, height, frame, settings.spiral_pitch, owner.armature,
-                                         roles, keys, settings.garment_order)
+                                         roles, keys,
+                                         settings.part_order if path == "PARTS" else settings.garment_order)
             if path == "PRINT":  # 1.14: the sweep up in whole layers, each coming at once (printer.py)
                 values = printer.layered(values, printer.layer_height(settings, height))
         values = [v + lead for v in values]

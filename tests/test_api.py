@@ -7001,6 +7001,210 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.38 checks")
 
+    # --- 1.39: part by part (each vertex in the turn of its bone's body part), mini armour (the fly-in pieces out of a
+    # pack, the new outfit waiting folded small in it; through glowing rings), a flash as each lands, the awakening
+    # (the plates stay up, light in the seams), three moves of the dance
+    from mmd_disperse import pack as pack39_
+
+    saved39_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    named39_ = {"左足首": "FEET", "足首D.L": "FEET", "足D.L": "THIGHS", "右ひざ": "SHINS", "上半身2": "CHEST",
+                "上半身": "BELLY", "右手首": "HANDS", "左人指２": "HANDS", "首": "NECK", "頭": "HEAD", "左腕捩": "UPPER_ARMS",
+                "右手捩": "FOREARMS", "肩.L": "UPPER_ARMS", "スカート_0_1": "HIPS", "下半身": "HIPS", "前髪1": "HEAD",
+                "hogehoge": None}
+    wrong39_ = {k_: arrival.bone_part(k_) for k_, v_ in named39_.items() if arrival.bone_part(k_) != v_}
+    check(not wrong39_, "body parts by bone name (a side, a leg's D twin, fingers, a twist bone, a skirt, hair): %s"
+          % (wrong39_ or "all right"))
+
+    def part_means39_(meshes_):
+        """{body part: (lowest, mean, highest) arrival} over the free vertices of `meshes_` (world units)."""
+        out_ = {}
+        for ob_ in meshes_:
+            values_ = arrival_values(ob_) * ob_.matrix_world.to_scale().x
+            for part_, v_ in zip(arrival.vertex_parts(ob_), values_):
+                if part_ is not None:
+                    out_.setdefault(part_, []).append(float(v_))
+        return {k_: (min(v_), sum(v_) / len(v_), max(v_)) for k_, v_ in out_.items()}
+
+    s.path, s.part_order, s.entrance, s.fly_from = "PARTS", "UP", "ASSEMBLE", "AROUND"
+    s.wire_enable, s.lock_flash, s.easing = False, 0.0, "LINEAR"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.39: built part by part (from the feet up)")
+    up39_ = part_means39_(target.meshes)
+    order39_ = sorted(up39_, key=lambda k_: up39_[k_][1])
+    gaps39_ = all(up39_[a_][2] < up39_[b_][0] for a_, b_ in zip(order39_, order39_[1:]))
+    check(order39_[0] == "FEET" and order39_[-1] == "HEAD" and gaps39_ and len(order39_) >= 8,
+          "from the feet up: %s, each part's turn after the one before (a pause between)" % " < ".join(order39_))
+    s.part_order = "DOWN"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.39: built part by part (from the head down)")
+    down39_ = part_means39_(target.meshes)
+    check(min(down39_, key=lambda k_: down39_[k_][1]) == "HEAD"
+          and max(down39_, key=lambda k_: down39_[k_][1]) == "FEET", "from the head down: the head first, the feet last")
+    s.part_order = "LIMBS"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.39: built part by part (hands and feet first)")
+    limbs39_ = part_means39_(target.meshes)
+    check(max(limbs39_["HANDS"][1], limbs39_["FEET"][1]) < min(limbs39_[k_][1] for k_ in ("THIGHS", "BELLY", "HEAD"))
+          and abs(limbs39_["HANDS"][0] - limbs39_["FEET"][0]) < 1e-3 * height
+          and limbs39_["HEAD"][1] == max(v_[1] for v_ in limbs39_.values()),
+          "hands and feet first (together), the head last")
+
+    # mini armour out of a case on her back: the new outfit waits in it folded small from the start, then flies out
+    # piece by piece onto her; the case draws, lies open, and is gone by the end
+    s.part_order, s.fly_from, s.pack_place, s.pack_shell = "UP", "PACK", "BACK", "CASE"
+    s.pack_scale, s.pack_fold = 0.15, math.radians(90.0)
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.39: built mini armour out of a case on her back")
+    packs39_ = pack39_.objects(s.mask)
+    po39_ = packs39_[0] if packs39_ else None
+    mod39_ = po39_.modifiers[0] if po39_ is not None and po39_.modifiers else None
+    check(len(packs39_) == 1 and po39_.parent == base.armature and po39_.parent_type == "BONE"
+          and po39_.parent_bone in motion.CHEST and mod39_ is not None
+          and mod39_[input_identifiers(mod39_.node_group)["Style"]] == 1,
+          "one pack, carried by her chest bone, drawing a case")
+    early39_ = next(f_ for f_ in range(s.frame_start, s.frame_end) if f_ > s.frame_start + 1)
+    scene.frame_set(early39_)
+    at39_ = np.array(po39_.matrix_world.translation)
+    pts39_ = np.concatenate([world_vertices(ob_)[0] for ob_ in target.meshes])
+    near39_ = float((np.linalg.norm(pts39_ - at39_, axis=1) < 0.2 * height).mean()) if len(pts39_) else 0
+    drawn39_ = evaluated_counts(po39_)
+    check(near39_ > 0.6 and drawn39_ > 0,
+          "frame %d: %.0f %% of the new outfit waits folded small at the pack; the case is drawn (%d points)"
+          % (early39_, 100 * near39_, drawn39_))
+    scene.frame_set(s.frame_end)
+    end39_ = np.concatenate([world_vertices(ob_)[0] for ob_ in target.meshes])
+    rest39_ = np.concatenate([rest_points_world(ob_) for ob_ in target.meshes])
+    left39_ = int((np.linalg.norm(end39_ - np.array(po39_.matrix_world.translation), axis=1) < 0.05 * height).sum())
+    case39_ = evaluated_counts(po39_)
+    s.fly_from = "AROUND"  # (the same frame with the pieces flying in from all round: all of them on her)
+    scene.frame_set(s.frame_end)
+    plain_end39_ = np.concatenate([world_vertices(ob_)[0] for ob_ in target.meshes])
+    s.fly_from = "PACK"
+    scene.frame_set(s.frame_end)
+    tall39_ = (float(end39_[:, 2].max() - end39_[:, 2].min()), float(plain_end39_[:, 2].max() - plain_end39_[:, 2].min()))
+    check(abs(tall39_[0] - tall39_[1]) < 0.01 * tall39_[1] and len(end39_) == len(plain_end39_),
+          "at the end the new outfit is on her at full size (%.2f tall, %.2f flying in from all round)" % tall39_)
+    check(left39_ == 0 and case39_ == 0, "at the end nothing is left at the pack (%d points), the case is gone (%d)"
+          % (left39_, case39_))
+    # a flash as each piece lands (over the frames of the wave: just after a part lands)
+    mid39_ = (s.frame_start + s.frame_end) // 2
+    frames39_ = list(range(s.frame_start + 3, s.frame_end - 5, 3))
+
+    def top_rim39_():
+        top_ = 0.0
+        for f_ in frames39_:
+            scene.frame_set(f_)
+            top_ = max([top_] + [evaluated_faces_and_edge(ob_)[1] for ob_ in target.meshes])
+        return top_
+
+    plain39_ = top_rim39_()
+    s.lock_flash = 3.0
+    lit39_ = top_rim39_()
+    check(lit39_ > 1.05 and lit39_ > plain39_ + 0.05, "Lock Flash: the pieces just landed flash (rim %.2f, %.2f "
+          "without)" % (lit39_, plain39_))
+    # the other places: over the head, the case by her feet (standing on the floor, not carried)
+    s.pack_place, s.pack_shell = "ABOVE", "FRUIT"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.39: built mini armour out of a fruit over her head")
+    po39_ = pack39_.objects(s.mask)[0]
+    head39_ = motion.rest_head(base.armature, motion.HEAD)
+    check(po39_.parent_bone in motion.HEAD and po39_.matrix_world.translation.z > head39_.z,
+          "the fruit rides her head bone, over her head")
+    s.pack_place, s.pack_shell = "CASE", "EGG"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.39: built mini armour out of an egg by her feet")
+    po39_ = pack39_.objects(s.mask)[0]
+    lo39_ = min(float(p_[:, 2].min()) for p_ in [rest_points_world(ob_) for ob_ in base.meshes])
+    check(po39_.parent is None and po39_.matrix_world.translation.z < lo39_ + 0.3 * height,
+          "the case by her feet stands on the floor where she starts")
+
+    # through glowing rings behind her: what has not come through the rings' plane yet does not show
+    s.fly_from, s.pack_place, s.ring_count = "RING", "BACK", 5
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.39: built mini armour through five rings behind her")
+    po39_ = pack39_.objects(s.mask)[0]
+    scene.frame_set(mid39_)
+    normal39_ = np.array(po39_.matrix_world.to_3x3() @ Vector((0.0, 0.0, 1.0)))
+    at39_ = np.array(po39_.matrix_world.translation)
+    body39_ = rest39_.mean(axis=0)
+    side39_ = np.sign(float((body39_ - at39_) @ normal39_))
+    pts39_, rims39_ = (np.concatenate(v_) for v_ in zip(*[world_vertices(ob_) for ob_ in target.meshes]))
+    flying39_ = rims39_ > 0.85  # (pieces in the air glow)
+    beyond39_ = int(((((pts39_ - at39_) @ normal39_) * side39_ < -0.02 * height) & flying39_).sum())
+    check(evaluated_counts(po39_) > 0 and beyond39_ == 0 and side39_ != 0.0,
+          "the rings are drawn; none of the new outfit shows beyond their plane (%d points)" % beyond39_)
+    # the pieces' sizes in flight: out of a pack small, through a ring full size
+    check(abs(pack39_.ring_spread(s) - pack39_.RING_SPREAD * s.pack_size * math.sqrt(5)) < 1e-6,
+          "five rings spread on a sunflower")
+
+    # the awakening: from the big moment every plate pushes out and stays up, light in the seams (a copy inside)
+    s.fly_from, s.entrance, s.path = "AROUND", "GROW", "SURFACE"
+    s.plates, s.plate_awaken, s.seam_glow = True, False, 0.0
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.39: built with the plates")
+    scene.frame_set(s.frame_end)
+    settled39_ = sum(evaluated_counts(ob_) for ob_ in target.meshes)
+    s.plate_awaken, s.seam_glow = True, 6.0
+    scene.frame_set(s.frame_end)
+    awake39_ = sum(evaluated_counts(ob_) for ob_ in target.meshes)
+    seam39_ = [m_ for ob_ in target.meshes for m_ in ob_.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.materials
+               if m_ is not None and m_.name == materials.SEAM_MATERIAL]
+    check(awake39_ > settled39_ and seam39_,
+          "awake at the end: the plates are split off and up (%d points, %d settled), the seam light inside"
+          % (awake39_, settled39_))
+    s.seam_glow = 0.0
+    scene.frame_set(s.frame_end)
+    seam39_ = [m_ for ob_ in target.meshes for m_ in ob_.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.materials
+               if m_ is not None and m_.name == materials.SEAM_MATERIAL]
+    check(not seam39_, "Seam Glow 0: no light in the seams")
+    s.plates, s.plate_awaken = False, False
+
+    # three moves of the dance (made-up motions): the flash step (a slide braked hard, the waist twisting), a finger
+    # gun (the forefinger straight, the others curled, the arm out), a belt pulled (both hands out from the hips)
+    def stand39_(count_):
+        t_ = made_up(count_)
+        t_.hips[:] = (0.0, 0.0, 0.5 * H)
+        t_.lower_facing[:] = (0.0, -1.0, 0.0)
+        for side_ in ("L", "R"):
+            t_.stretch["index"][side_][:] = 0.5
+            t_.stretch["middle"][side_][:] = 0.5
+        return t_
+
+    for twist_, expect_ in ((25.0, (41, ("HIPS",))), (0.0, None)):
+        dash_ = stand39_(70)
+        for i_ in range(70):
+            x_ = 0.04 * H * min(i_, 40)  # (1.2 heights a second, stopping dead at frame 40)
+            dash_.hips[i_] = (x_, 0.0, 0.5 * H)
+            a_ = math.radians(twist_) * (1.0 if i_ >= 40 else 0.0)
+            dash_.facing[i_] = (math.sin(a_), -math.cos(a_), 0.0)
+        check(motion.find(dash_, "DASH", H, FPS) == expect_,
+              "flash step with a %d degree twist: %s" % (twist_, motion.find(dash_, "DASH", H, FPS)))
+    gun_ = stand39_(60)
+    for i_ in range(30, 45):
+        gun_.wrist["R"][i_] = (-0.35 * H, -0.2 * H, 0.75 * H)
+        gun_.stretch["index"]["R"][i_] = 0.97
+        gun_.stretch["middle"]["R"][i_] = 0.3
+    check(motion.find(gun_, "GUN", H, FPS) == (30, ("TIP_R",)), "finger gun: %s" % (motion.find(gun_, "GUN", H, FPS),))
+    gun_.stretch["middle"]["R"][30:45] = 0.95  # (a hand held out flat is no gun)
+    check(motion.find(gun_, "GUN", H, FPS) is None, "a flat hand held out is no finger gun")
+    belt_ = stand39_(60)
+    for i_ in range(60):
+        out_ = 0.0 if i_ < 30 else min(1.0, (i_ - 30) / 5.0)
+        for side_, x_ in (("L", 1.0), ("R", -1.0)):
+            belt_.palm[side_][i_] = (x_ * (0.08 + 0.15 * out_) * H, -0.02 * H, (0.5 - 0.05 * out_) * H)
+    found39_ = motion.find(belt_, "BELT", H, FPS)
+    check(found39_ is not None and 30 < found39_[0] <= 36 and found39_[1] == ("HIPS",),
+          "belt pulled: both hands out from the hips at frame %s" % (found39_,))
+    check(set(("DASH", "GUN", "BELT")) <= set(motion.TRIGGERS) and "GUN" in motion.GESTURES
+          and "DASH" in motion.MOMENTS and "BELT" in motion.MOMENTS, "the three moves are triggers")
+
+    mask_was39_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not pack39_.objects(mask_was39_)
+          and not any(ob_.get(pack39_.P_PACK) is not None for ob_ in bpy.data.objects),
+          "1.39: removed, no pack left")
+    for key_, value_ in saved39_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.39 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature
@@ -7236,6 +7440,12 @@ def run():
                   "becoming it preset: nothing of hers kept, fit, rise, roar and swell on (the test models share a "
                   "skeleton: the new one follows)")
             s.use_lock = True
+        if key in ("MINI_ARMOR", "FRUIT_ARMOR", "SAINT_CLOTH", "GARO", "BABYLON", "SYMPHOGEAR"):  # (1.39)
+            from mmd_disperse import pack as pack_presets_
+            check(s.path == "PARTS" and s.entrance == "ASSEMBLE" and s.fly_from in ("PACK", "RING")
+                  and len(pack_presets_.objects(s.mask)) == 1, "%s preset: part by part out of a pack" % key)
+        if key == "AWAKENING":
+            check(s.plates and s.plate_awaken and s.seam_glow > 0.0, "awakening preset: plates, awake, seam light")
         if key == "VENOM":
             check(s.venom_enable and s.layer_style == "GOO" and s.old_surface == "VEINS"
                   and venom.skeleton(base.meshes[0]) is not None, "symbiote preset: tendrils traced, veins, goo")

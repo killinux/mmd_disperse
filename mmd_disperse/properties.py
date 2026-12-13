@@ -1,3 +1,5 @@
+import math
+
 import bpy
 from bpy.props import (
     BoolProperty,
@@ -117,7 +119,11 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                 "The new outfit is printed from the feet up one layer after another, the newest layers glowing hot "
                 "with the lines between them; laser heads round her shoot beams at the layer being printed, and thin "
                 "supports hold up what hangs over, snapping off and crumbling once the print is done (激光打印, "
-                "Tron: Ares)")),
+                "Tron: Ares)"),
+               ("PARTS", "Part by Part",
+                "Body part by body part, in turns with a pause between: the feet, the shins, the thighs, the hips, the "
+                "belly, the chest, the arms, the hands, the neck and the head (Part Order), each vertex with the part "
+                "of the bone that moves it most; with Fly In the pieces of armour click on in turns (迷你装甲展开)")),
         default="SPHERE")
     picture_front: EnumProperty(
         name="Picture Front",
@@ -226,6 +232,14 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                ("UP", "From the Feet", "From the shoes up to the garments at the top"),
                ("RANDOM", "Random", "In a random order (the same every build)")),
         default="DOWN")
+    part_order: EnumProperty(
+        name="Part Order",
+        items=(("UP", "From the Feet Up", "The feet first, then up the body to the head (Iron Man's suitcase suit)"),
+               ("DOWN", "From the Head Down", "The head first, then down the body to the feet (Kamen Rider Gaim's "
+                                              "fruit armour)"),
+               ("LIMBS", "Hands and Feet First", "The hands and feet, then the forearms and shins, the upper arms and "
+                                                 "thighs, the hips, the body, the head last (a Symphogear's armour)")),
+        default="UP")
     hand_side: EnumProperty(
         name="Hands",
         items=(("BOTH", "Both Hands", "Wherever either hand sweeps"),
@@ -265,7 +279,14 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                                  "up one's glasses: VRChat's outfit gimmicks), from that side of the "
                                                  "head"),
                ("BEAT", "Chest Beat", "Start once the fists have drummed on the chest three times within a second or "
-                                      "so (Donkey Kong Bananza's ritual), from the chest")),
+                                      "so (Donkey Kong Bananza's ritual), from the chest"),
+               ("DASH", "Flash Step", "Swap as the dancer slides and brakes hard with a twist of the waist (闪身步, "
+                                      "the autumn 2026 dance meme): the hips stop dead from a quick slide, the upper "
+                                      "body twisting against the legs at once"),
+               ("GUN", "Finger Gun", "Start when a hand makes a finger gun, the forefinger straight and the other "
+                                     "fingers curled, the arm held out (IVE's Looks Can Kill), from the fingertip"),
+               ("BELT", "Pull the Belt", "Swap as both hands at the hips pull out and away at once (a belt pulled: "
+                                         "the 芮豆变装摇 change)")),
         default="NONE",
         description="Start the transformation on a move of the dance: building looks for it in the old model's motion "
                     "from the start frame on and moves the transformation there (the start and end frames follow; with "
@@ -1226,6 +1247,18 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
     plate_size: _distance("Plate Size", "How big the plates are", 0.7)
     plate_lift: _distance("Plate Lift", "How far a plate rises", 0.25, min_value=-10.0)
     plate_width: _distance("Plate Width", "How far the edge moves on while a plate rises and settles", 1.6)
+    # 1.39: awakening (the Unicorn Gundam's Destroy Mode): the plates stay up, light in the seams between them
+    plate_awaken: BoolProperty(name="Awakening", default=False, update=_sync,
+                               description="At the big moment every armor plate pushes out a little and stays up, the "
+                                           "armour opening up (the Unicorn Gundam's Destroy Mode); with Seam Glow "
+                                           "light shines from the seams between")
+    seam_glow: FloatProperty(name="Seam Glow", default=0.0, min=0.0, soft_max=50.0, update=_sync,
+                             description="Light shining through the seams of the new outfit from the big moment on, "
+                                         "seen between raised plates (the Unicorn Gundam's red light; 0: none)")
+    seam_color: FloatVectorProperty(name="Seam Color", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                    default=(1.0, 0.06, 0.04), update=_sync,
+                                    description="Colour of the light in the seams")
+    seam_depth: _distance("Seam Depth", "How far under the new outfit the light in its seams is", 0.04, soft_max=1.0)
     scale_size: _distance("Scale Size", "How big the scales are", 0.5)
     flip_width: _distance("Flip Width", "How far the edge moves while one scale turns over: wider means slower, "
                                         "with more scales turning at once", 1.5)
@@ -1238,6 +1271,47 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
     fly_distance: _distance("Fly Distance", "How far away the pieces start", 5.0, soft_max=50.0)
     fly_range: _distance("Fly Range",
                          "How far ahead of the edge a piece takes off: larger means a longer flight", 1.6)
+    # 1.39: mini armour (迷你装甲展开): the pieces come out of a pack (a case, a fruit, an egg) or through glowing rings
+    fly_from: EnumProperty(
+        name="Fly From",
+        items=(("AROUND", "All Around", "Each piece from out beyond the body along its own way (the pieces gather "
+                                        "like iron filings to a magnet)"),
+               ("PACK", "A Pack", "All the pieces come out of a small pack (Pack Place): the new outfit folded up "
+                                  "small in it, each piece flying out folded and small and unfolding to its full size "
+                                  "just before it clicks on (Iron Man's suitcase suit, mini armour)"),
+               ("RING", "Glowing Rings", "The pieces come out through glowing rings (Pack Place: a halo above the "
+                                         "head, ripples in the air behind her, a circle on the floor), full size, as "
+                                         "if out of another world (Garo's armour, the Gate of Babylon)")),
+        default="AROUND", update=_sync)
+    pack_place: EnumProperty(
+        name="Pack Place",
+        items=(("BACK", "Behind Her", "Behind her back, going with her (a backpack; ripples in the air behind her)"),
+               ("ABOVE", "Above the Head", "Over her head, going with her (Gaim's fruit; Garo's halo)"),
+               ("CASE", "By the Feet", "On the floor beside her feet where she stands at the start, staying there (a "
+                                       "suitcase)"),
+               ("HAND", "In the Hand", "In her right palm, going with the hand (a summoned weapon or bracelet)"),
+               ("CHEST", "On the Chest", "On her chest, going with her (a pendant, a brooch: Symphogear)"),
+               ("FLOOR", "Under the Feet", "On the floor under her, going with her (a magic circle)")),
+        default="BACK", update=_sync)
+    pack_shell: EnumProperty(
+        name="Pack Shell",
+        items=(("NONE", "None", "No shell: the folded pieces show where they are"),
+               ("CASE", "Metal Case", "A metal case that glows and bursts open as the first pieces fly out"),
+               ("FRUIT", "Fruit", "A glowing fruit that splits open in segments (Gaim's Lockseeds)"),
+               ("EGG", "Egg", "A shell that cracks and falls apart (Kamen Rider MY-TH's egg)")),
+        default="CASE", update=_sync)
+    pack_scale: FloatProperty(name="Pack Scale", default=0.15, min=0.02, max=1.0, subtype="FACTOR", update=_sync,
+                              description="How small the new outfit is folded up in the pack (a share of its size)")
+    pack_fold: FloatProperty(name="Fold Angle", default=math.radians(90.0), min=0.0, max=math.radians(180.0),
+                             subtype="ANGLE", update=_sync,
+                             description="How far the pieces are folded while they fly; they unfold just before they "
+                                         "click on")
+    pack_size: _distance("Pack Size", "How big the pack's shell is (or the rings)", 3.0, soft_max=20.0)
+    ring_count: IntProperty(name="Portal Rings", default=1, min=1, max=12, update=_sync,
+                            description="How many rings the pieces come through (more: ripples spread over a wall of "
+                                        "air)")
+    lock_flash: FloatProperty(name="Lock Flash", default=0.0, min=0.0, soft_max=10.0, update=_sync,
+                              description="Each piece flashes as it clicks into place, fading fast (0: none)")
     chunk_force: _distance("Chunk Force", "How hard the old outfit's chunks are thrown off", 3.0, soft_max=50.0)
 
     # --- dark undersuit under the new outfit's final look

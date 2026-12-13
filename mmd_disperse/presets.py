@@ -23,7 +23,7 @@ _OFF = dict(
     plume_enable=False, morph_enable=False, dim_reverse=False, dim_cel=False, dim_outline=1.0, wind_style="NONE",
     after_enable=False, crown_enable=False, venom_eyes=False, venom_split=False, layer_stay=False,
     become_fit=False, become_rise=1.0, become_roar=False, venom_evil_eyes=False, become_swell=False,
-    venom_evil_light=1.0,
+    venom_evil_light=1.0, fly_from="AROUND", lock_flash=0.0, plate_awaken=False, seam_glow=0.0,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -911,11 +911,77 @@ PRESETS = (
           exit_timing="AT_ONCE", frag_glow=True, frag_glow_strength=1.5, particles="GEM", particle_count=700,
           particle_color=(0.6, 0.85, 1.0), particle_glow=1.5, crown_enable=True, crown_time=2.0, finale=True,
           finale_white=0.5, glow_color=(0.55, 0.85, 1.0), frag_wind_dir=(0.0, 0.2, 0.5))),
+    # --- 1.39: mini armour (迷你装甲展开): out of a pack, through rings, part by part; the awakening; three moves
+    ("MINI_ARMOR", "Mini Armour", "A metal case on the floor by her feet glows and bursts open, and the new outfit "
+                                  "comes out of it folded up small, piece after piece unfolding as it flies and "
+                                  "clicking onto her with a flash, from the feet up (Iron Man's suitcase suit, "
+                                  "迷你装甲展开)",
+     dict(_OFF, path="PARTS", part_order="UP", entrance="ASSEMBLE", fly_from="PACK", pack_place="CASE",
+          pack_shell="CASE", pack_scale=0.18, pack_size=Height(0.26), lock_flash=1.5, easing="LINEAR",
+          fly_range=Height(0.3), edge_glow_strength=2.5, edge_width=Height(0.02), finale=True, finale_white=0.4,
+          glow_color=(0.35, 0.8, 1.0))),
+    ("FRUIT_ARMOR", "Fruit Armour", "A glowing fruit over her head splits open in segments and the new outfit drops "
+                                    "out of it folded small, unfolding onto her from the head down, each piece "
+                                    "clicking on with a flash (Kamen Rider Gaim's Lockseed armour)",
+     dict(_OFF, path="PARTS", part_order="DOWN", entrance="ASSEMBLE", fly_from="PACK", pack_place="ABOVE",
+          pack_shell="FRUIT", pack_scale=0.2, pack_size=Height(0.16), lock_flash=1.5, easing="LINEAR",
+          fly_range=Height(0.3), edge_glow_strength=2.5, edge_width=Height(0.02), finale=True, finale_white=0.35,
+          glow_color=(1.0, 0.55, 0.1))),
+    ("SAINT_CLOTH", "Golden Cloth", "Behind her the new outfit stands folded up small in golden light, then flies "
+                                    "apart onto her, piece after piece from the feet up, each with a golden flash "
+                                    "(Saint Seiya's cloth)",
+     dict(_OFF, path="PARTS", part_order="UP", entrance="ASSEMBLE", fly_from="PACK", pack_place="BACK",
+          pack_shell="NONE", pack_scale=0.3, pack_fold=0.0, lock_flash=2.0, easing="LINEAR",
+          fly_range=Height(0.3), edge_glow_strength=3.0, edge_width=Height(0.02), finale=True, finale_white=0.5,
+          glow_color=(1.0, 0.78, 0.3))),
+    ("GARO", "Summoned Armour", "A golden halo opens over her head and the pieces of the new outfit come down "
+                                "through it out of another world, clicking onto her from the head down (牙狼's "
+                                "armour summon)",
+     dict(_OFF, path="PARTS", part_order="DOWN", entrance="ASSEMBLE", fly_from="RING", pack_place="ABOVE",
+          ring_count=1, pack_size=Height(0.3), pack_fold=0.6, lock_flash=1.5, easing="LINEAR",
+          fly_range=Height(0.3), edge_glow_strength=3.0, edge_width=Height(0.02), finale=True, finale_white=0.4,
+          glow_color=(1.0, 0.78, 0.3))),
+    ("BABYLON", "Gate of Babylon", "Golden ripples open in the air behind her and the pieces of the new outfit shoot "
+                                   "out of them onto her, from the feet up (Fate's Gate of Babylon, 王之财宝)",
+     dict(_OFF, path="PARTS", part_order="UP", entrance="ASSEMBLE", fly_from="RING", pack_place="BACK",
+          ring_count=9, pack_size=Height(0.11), pack_fold=0.3, lock_flash=1.5, easing="LINEAR",
+          fly_range=Height(0.32), edge_glow_strength=3.0, edge_width=Height(0.02), finale=True, finale_white=0.4,
+          glow_color=(1.0, 0.8, 0.35))),
+    ("SYMPHOGEAR", "Symphogear", "The pendant on her chest lights up, her body glows and the armour forms on her "
+                                 "limbs first, hands and feet, then up the arms and legs to the body and the head, "
+                                 "each piece clicking on with a flash (戦姫絶唱シンフォギア, 战姬)",
+     dict(_OFF, path="PARTS", part_order="LIMBS", entrance="ASSEMBLE", fly_from="PACK", pack_place="CHEST",
+          pack_shell="NONE", pack_scale=0.12, lock_flash=1.5, easing="LINEAR", silhouette=True,
+          exit_style="FRAGMENTS", frag_glow=True, particles="STAR", particle_count=300,
+          fly_range=Height(0.28), edge_glow_strength=2.5, edge_width=Height(0.02), finale=True, finale_white=0.5,
+          particle_color=(1.0, 0.8, 0.5), particle_glow=3.0, glow_color=(1.0, 0.6, 0.2))),
+    ("AWAKENING", "Awakening", "The dark undersuit flows out under hexagon wires and the armour plates rise and "
+                               "settle behind it; at the big moment every plate pushes out and stays up, red light "
+                               "shining from the seams between (the Unicorn Gundam's Destroy Mode, 觉醒展开)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN_LIMBS", reactor=True, plates=True, plate_awaken=True,
+          seam_glow=3.0, seam_color=(1.0, 0.06, 0.04), plate_size=Height(0.08), plate_lift=Height(0.014),
+          layer_enable=True, wire_enable=True, inner_glow=True, impact_enable=True, glow_color=(0.55, 0.8, 1.0))),
+    ("FLASH_STEP", "Flash Step Change", "She slides and brakes hard with a twist of the waist, and as she stops she "
+                                        "stands there in the new outfit: impact frames, speed lines and a shockwave "
+                                        "at her feet (闪身步变装; needs a dance with the step)",
+     dict(_OFF, entrance="SWAP", trigger="DASH", easing="LINEAR", edge_glow=False, impact_enable=True,
+          speed_lines=True, shockwave=True, finale=True, finale_white=0.6, glow_color=(0.6, 0.85, 1.0))),
+    ("FINGER_GUN", "Finger Gun", "She makes a finger gun and the change bursts out from her fingertip in sparks, a "
+                                 "zoom punch at the moment (IVE's Looks Can Kill; needs a dance with a finger gun)",
+     dict(_OFF, path="SPHERE", trigger="GUN", exit_style="FRAGMENTS", frag_glow=True, particles="EMBER",
+          particle_count=450, shot_enable=True, shot_style="PUNCH", impact_enable=True, speed_lines=True,
+          finale=True, finale_white=0.5, particle_color=(1.0, 0.75, 0.35), particle_glow=4.0,
+          glow_color=(1.0, 0.45, 0.5), frag_wind_dir=(0.0, 0.2, 1.0))),
+    ("BELT_PULL", "Belt Pull", "Both hands at her hips pull out at once and the outfits swap behind a white flash "
+                               "(拉皮带变装; needs a dance with the move)",
+     dict(_OFF, entrance="SWAP", trigger="BELT", easing="LINEAR", exit_style="FRAGMENTS", frag_glow=True,
+          particles="STAR", particle_count=350, finale=True, finale_white=0.9, particle_color=(1.0, 0.9, 0.7),
+          particle_glow=4.0, glow_color=(1.0, 0.85, 0.6))),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)
 BUILD_TIME = {"path", "seeds", "entrance", "exit_style", "particles", "spiral_pitch", "trigger", "garment_order",
-              "use_lock",
+              "use_lock", "part_order",
               "picture_front", "picture_angle", "picture_follow", "picture_brush", "spot_side", "spray_reach",
               "motion_amount", "cover_style", "origins_style", "origins_count", "print_layers", "print_supports"}
 WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPARKLE_SPIRAL", "BROOCH", "MARK50",
@@ -925,7 +991,8 @@ WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPAR
                "SIX_ARMS", "THOUSAND_HANDS", "FOLLOW_SPOT", "PHOTO_POSE", "COLOR_TUG", "ERAS",
                "POWER_UP", "DIMENSION_BEATS", "SLOT_MACHINE", "TOTEM", "MARIONETTE", "SHADOW_PLAY", "PAINTING", "MIRROR_FIRST", "POLAROID",
                "WORLD_FOLD", "MULTI_EXPOSURE", "DREAM_WORLD", "BIG_TITLE", "AB_SIDE", "TOUCH_CHANGE",
-               "CHEST_BEAT", "FUMBLE", "SANDEVISTAN", "TERASTAL"}
+               "CHEST_BEAT", "FUMBLE", "SANDEVISTAN", "TERASTAL", "MINI_ARMOR", "FRUIT_ARMOR", "SAINT_CLOTH", "GARO",
+               "BABYLON", "SYMPHOGEAR", "AWAKENING", "FLASH_STEP", "FINGER_GUN", "BELT_PULL"}
 REFRACTION = {"ICE", "OPTICAL_CAMO"}  # presets with clear ice or optical camouflage: EEVEE's raytracing (screen
 # space refraction before 4.2) goes on
 

@@ -873,6 +873,107 @@ _ZH = {
     ("*", "Inertia"): "惯性甩动",
     ("*", "Eyes need the goo on her face: unlock Face* and Eye*"):
         "要长出眼睛，黏液得盖到脸上：把 face、eye（顔、目）从「旧服装处理 › 材质」里去掉",
+    # 1.39: mini armour, part by part, the awakening, three moves
+    ("*", 'Body part by body part, in turns with a pause between: the feet, the shins, the thighs, the hips, the belly, the chest, the arms, the hands, the neck and the head (Part Order), each vertex with the part of the bone that moves it most; with Fly In the pieces of armour click on in turns (迷你装甲展开)'):
+        '按身体部位依次变：脚、小腿、大腿、腰、腹、胸、手臂、手、脖子、头，一组接一组，中间停一下（部位顺序）；每个点跟着最带动它的那根骨骼走。配「零件飞入」时，装甲零件一组组咔地扣上身（迷你装甲展开）',
+    ("*", "The feet first, then up the body to the head (Iron Man's suitcase suit)"):
+        '先脚，再往上一直到头（钢铁侠的手提箱战衣）',
+    ("*", "The head first, then down the body to the feet (Kamen Rider Gaim's fruit armour)"):
+        '先头，再往下一直到脚（假面骑士铠武的果实铠甲）',
+    ("*", "The hands and feet, then the forearms and shins, the upper arms and thighs, the hips, the body, the head last (a Symphogear's armour)"):
+        '先手和脚，再前臂和小腿、上臂和大腿、腰、躯干，最后是头（战姬绝唱的装甲）',
+    ("*", 'Swap as the dancer slides and brakes hard with a twist of the waist (闪身步, the autumn 2026 dance meme): the hips stop dead from a quick slide, the upper body twisting against the legs at once'):
+        '她一滑、猛地刹住、腰一拧的那一下换装（闪身步，2026 年秋天的舞蹈梗）：臀部从快速滑行一下停住，同时上半身相对双腿扭过去',
+    ("*", "Start when a hand makes a finger gun, the forefinger straight and the other fingers curled, the arm held out (IVE's Looks Can Kill), from the fingertip"):
+        '一只手比出手指枪时开始：食指伸直、其余手指弯着、手臂伸出去（IVE《Looks Can Kill》），从指尖开始',
+    ("*", 'Swap as both hands at the hips pull out and away at once (a belt pulled: the 芮豆变装摇 change)'):
+        '两手放在胯上、同时往外一拉的那一下换装（像拉皮带：芮豆变装摇）',
+    ("*", 'Each piece from out beyond the body along its own way (the pieces gather like iron filings to a magnet)'):
+        '每块零件从身体外面各自的方向飞来（像铁屑被磁铁吸上来）',
+    ("*", "All the pieces come out of a small pack (Pack Place): the new outfit folded up small in it, each piece flying out folded and small and unfolding to its full size just before it clicks on (Iron Man's suitcase suit, mini armour)"):
+        '所有零件从一个小包裹里出来（包裹位置）：新衣服在里面折成小小一团，每块零件折着、缩着飞出来，快贴上身时才展开到原大，咔地扣上（钢铁侠的手提箱战衣，迷你装甲展开）',
+    ("*", "The pieces come out through glowing rings (Pack Place: a halo above the head, ripples in the air behind her, a circle on the floor), full size, as if out of another world (Garo's armour, the Gate of Babylon)"):
+        '零件穿过发光的光圈出来（包裹位置：头顶的光环、她身后空中的一片涟漪、脚下的圆），原大，像从另一个世界钻出来（牙狼的铠甲召唤、王之财宝）',
+    ("*", 'Behind her back, going with her (a backpack; ripples in the air behind her)'):
+        '在她背后，跟着她走（背包；她身后空中的涟漪）',
+    ("*", "Over her head, going with her (Gaim's fruit; Garo's halo)"):
+        '在她头顶，跟着她走（铠武的果实；牙狼的光环）',
+    ("*", 'On the floor beside her feet where she stands at the start, staying there (a suitcase)'):
+        '放在她开始时脚边的地上，不跟着动（手提箱）',
+    ("*", 'In her right palm, going with the hand (a summoned weapon or bracelet)'):
+        '在她右手心，跟着手走（召唤出的武器或手镯）',
+    ("*", 'On her chest, going with her (a pendant, a brooch: Symphogear)'):
+        '在她胸前，跟着她走（吊坠、胸针：战姬绝唱）',
+    ("*", 'On the floor under her, going with her (a magic circle)'):
+        '在她脚下的地上，跟着她走（魔法阵）',
+    ("*", 'No shell: the folded pieces show where they are'):
+        '没有外壳：折好的零件就在那里',
+    ("*", 'A metal case that glows and bursts open as the first pieces fly out'):
+        '一只金属手提箱，越来越亮，第一批零件飞出时炸开',
+    ("*", "A glowing fruit that splits open in segments (Gaim's Lockseeds)"):
+        '一个发光的果实，像花瓣一样分瓣裂开（铠武的锁种）',
+    ("*", "A shell that cracks and falls apart (Kamen Rider MY-TH's egg)"):
+        '一个蛋，蛋壳裂开、一片片掉下（假面骑士 MY-TH 的蛋）',
+    ("*", 'How small the new outfit is folded up in the pack (a share of its size)'):
+        '新衣服在包裹里折成多小（占原来大小的比例）',
+    ("*", 'How far the pieces are folded while they fly; they unfold just before they click on'):
+        '零件飞的时候折起多少；快扣上身时才展开',
+    ("*", "How big the pack's shell is (or the rings)"):
+        '包裹外壳（或光圈）多大',
+    ("*", 'How many rings the pieces come through (more: ripples spread over a wall of air)'):
+        '零件从几个光圈里出来（多个时像一面墙上的涟漪）',
+    ("*", 'Each piece flashes as it clicks into place, fading fast (0: none)'):
+        '每块零件扣上身时闪一下，很快暗下去（0 不闪）',
+    ("*", "At the big moment every armor plate pushes out a little and stays up, the armour opening up (the Unicorn Gundam's Destroy Mode); with Seam Glow light shines from the seams between"):
+        '关键时刻每块装甲板往外推开一点并停住，装甲张开（独角兽高达的毁灭模式）；配「缝隙透光」时，板与板之间的缝里透出光',
+    ("*", "Light shining through the seams of the new outfit from the big moment on, seen between raised plates (the Unicorn Gundam's red light; 0: none)"):
+        '从关键时刻起新衣服的缝里透出光，在抬起的装甲板之间看得到（独角兽高达的红光；0 没有）',
+    ("*", 'Colour of the light in the seams'):
+        '缝里光的颜色',
+    ("*", 'How far under the new outfit the light in its seams is'):
+        '缝里的光在新衣服下面多深',
+    ("*", 'Part by Part'): '按部位依次',
+    ("*", 'Part Order'): '部位顺序',
+    ("*", 'From the Feet Up'): '从脚往上',
+    ("*", 'From the Head Down'): '从头往下',
+    ("*", 'Hands and Feet First'): '先手脚',
+    ("*", 'Fly From'): '零件从哪来',
+    ("*", 'All Around'): '四面八方',
+    ("*", 'A Pack'): '一个包裹',
+    ("*", 'Glowing Rings'): '发光的光圈',
+    ("*", 'Pack Place'): '包裹位置',
+    ("*", 'Behind Her'): '背后',
+    ("*", 'Above the Head'): '头顶',
+    ("*", 'By the Feet'): '脚边',
+    ("*", 'In the Hand'): '手心',
+    ("*", 'On the Chest'): '胸前',
+    ("*", 'Under the Feet'): '脚下',
+    ("*", 'Pack Shell'): '包裹外壳',
+    ("*", 'Metal Case'): '手提箱',
+    ("*", 'Fruit'): '果实',
+    ("*", 'Egg'): '蛋',
+    ("*", 'Pack Scale'): '折叠缩小到',
+    ("*", 'Fold Angle'): '折叠角度',
+    ("*", 'Pack Size'): '包裹大小',
+    ("*", 'Portal Rings'): '光圈数量',
+    ("*", 'Lock Flash'): '落位闪光',
+    ("*", 'Awakening'): '觉醒展开',
+    ("*", 'Seam Glow'): '缝隙透光',
+    ("*", 'Seam Color'): '缝隙光颜色',
+    ("*", 'Seam Depth'): '缝隙光深度',
+    ("*", 'Flash Step'): '闪身步',
+    ("*", 'Finger Gun'): '手指比枪',
+    ("*", 'Pull the Belt'): '拉皮带',
+    ("*", 'Path Part by Part puts the pieces on in turns'): '前沿路线选「按部位依次」，零件会一组组上身',
+    # 1.39 presets
+    ("*", "Mini Armour"): "迷你装甲展开",
+    ("*", "Fruit Armour"): "果实铠甲（铠武）",
+    ("*", "Golden Cloth"): "圣衣",
+    ("*", "Summoned Armour"): "光环召唤铠甲（牙狼）",
+    ("*", "Gate of Babylon"): "王之财宝",
+    ("*", "Symphogear"): "战姬",
+    ("*", "Flash Step Change"): "闪身步变装",
+    ("*", "Belt Pull"): "拉皮带变装",
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

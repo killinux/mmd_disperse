@@ -52,6 +52,8 @@ class MMDDISPERSE_PT_main(_Panel, bpy.types.Panel):
             col.prop(s, "spiral_pitch")
         elif s.path in ("GARMENTS", "SLICES"):
             col.prop(s, "garment_order")
+        elif s.path == "PARTS":  # 1.39
+            col.prop(s, "part_order")
         elif s.path == "HAND":
             col.prop(s, "hand_side")
             col.prop(s, "hand_reach")
@@ -650,12 +652,34 @@ class MMDDISPERSE_PT_entrance(_Panel, bpy.types.Panel):
         sub.prop(s, "plate_size")
         sub.prop(s, "plate_lift")
         sub.prop(s, "plate_width")
+        sub.prop(s, "plate_awaken")  # 1.39: the awakening
+        if s.plates and s.plate_awaken:
+            sub.prop(s, "seam_glow")
+            row = sub.row(align=True)
+            row.active = s.seam_glow > 0.0
+            row.prop(s, "seam_color", text="")
+            row.prop(s, "seam_depth")
         if s.entrance == "ASSEMBLE":
             col = layout.column(align=True)
             col.prop(s, "piece_size")
-            col.prop(s, "fly_distance")
+            col.prop(s, "fly_from")  # 1.39: mini armour
+            if s.fly_from == "AROUND":
+                col.prop(s, "fly_distance")
             col.prop(s, "fly_range")
-            col.prop(s, "frag_spin")
+            if s.fly_from == "AROUND":
+                col.prop(s, "frag_spin")
+            else:
+                col.prop(s, "pack_place")
+                if s.fly_from == "PACK":
+                    col.prop(s, "pack_shell")
+                    col.prop(s, "pack_scale")
+                else:
+                    col.prop(s, "ring_count")
+                col.prop(s, "pack_size")
+                col.prop(s, "pack_fold")
+            col.prop(s, "lock_flash")
+            if s.fly_from != "AROUND" and s.path != "PARTS":
+                layout.label(text="Path Part by Part puts the pieces on in turns", icon="INFO")
             if s.leave_behind and s.subdivide > 0:
                 layout.label(text="Pieces fly in from fixed points only without Subdivide", icon="INFO")
         elif s.entrance == "CLAMP":

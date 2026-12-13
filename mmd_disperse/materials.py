@@ -8733,3 +8733,97 @@ def remove_lining(mat):
     for node in [n for n in nt.nodes if n.name.startswith(LINING)]:
         nt.nodes.remove(node)
     del mat[P_LINING]
+
+
+# --- 1.39, mini armour (pack.py): the pack's shell, its rings, the awakening's light in the seams
+PACK_MATERIAL = "MMD Disperse Pack"  # + " " + the shell's style (Case, Fruit, Egg)
+PACK_RING_MATERIAL = "MMD Disperse Pack Ring"
+SEAM_MATERIAL = "MMD Disperse Seam"
+
+
+def ensure_pack_material(style):
+    """Mini armour's pack shell (pack.py) in `style`, glowing in the glow colour towards its outline as it is about to
+    open (ATTR_PACK x how brightly; the material's MMDD_Color / MMDD_Strength the colour and strength):
+    * CASE: dark gunmetal, glossy, glowing towards its outline;
+    * FRUIT: a glossy orange fruit with ridges down it, glowing from inside;
+    * EGG: a white shell, glowing through where it is thin."""
+    from .node_groups import ATTR_PACK
+
+    name = "%s %s" % (PACK_MATERIAL, style.title())
+    mat, nt, out = _fresh(name)
+    if mat is None:
+        return bpy.data.materials[name]
+    s = _Nodes(nt)
+    m = s.math
+    glow, _opened, _frame = s.split(s.attribute(ATTR_PACK, -1800, 0).outputs["Vector"], -1600, 0)
+    tint = s.node("ShaderNodeRGB", -800, 800)
+    tint.name = tint.label = "MMDD_Color"
+    strength = s.node("ShaderNodeValue", -800, 1000)
+    strength.name = strength.label = "MMDD_Strength"
+    facing = s.node("ShaderNodeLayerWeight", -1600, 400)
+    facing.inputs["Blend"].default_value = 0.3
+    rim = m("POWER", facing.outputs["Facing"], 2.0, x=-1400, y=400)
+    coord = s.node("ShaderNodeTexCoord", -1800, -400).outputs["Object"]
+    if style == "CASE":
+        base, roughness, metallic = (0.045, 0.05, 0.06), 0.28, 0.9
+        light = m("MULTIPLY", glow, m("MULTIPLY_ADD", rim, 1.4, 0.15, x=-1000, y=200), x=-400, y=0)
+    elif style == "FRUIT":
+        cx, cy, _cz = s.split(coord, -1600, -400)
+        ridges = m("POWER", m("ABSOLUTE", m("SINE", m("MULTIPLY", m("ARCTAN2", cy, cx, x=-1400, y=-400), 6.0,
+                                                    x=-1200, y=-400), x=-1000, y=-400), x=-800, y=-400), 8.0,
+                   x=-600, y=-400)
+        base, roughness, metallic = (1.0, 0.42, 0.04), 0.22, 0.0
+        light = m("MULTIPLY", glow, m("ADD", m("MULTIPLY_ADD", rim, 1.2, 0.35, x=-1000, y=200),
+                                      m("MULTIPLY", ridges, 0.8, x=-400, y=-500), x=-200, y=0), x=0, y=-100)
+    else:
+        base, roughness, metallic = (0.93, 0.91, 0.86), 0.45, 0.0
+        light = m("MULTIPLY", glow, m("MULTIPLY_ADD", rim, 1.3, 0.12, x=-1000, y=200), x=-400, y=0)
+    shader = s.principled(400, 0, color=base, roughness=roughness, metallic=metallic, emission=tint.outputs[0],
+                          strength=m("MULTIPLY", light, strength.outputs[0], x=200, y=-200))
+    nt.links.new(shader, out.inputs["Surface"])
+    mat.diffuse_color = tuple(base) + (1.0,)
+    return mat
+
+
+def update_pack_material(style, color, strength):
+    mat = bpy.data.materials.get("%s %s" % (PACK_MATERIAL, style.title()))
+    if mat is None or mat.node_tree is None:
+        return
+    nodes = mat.node_tree.nodes
+    nodes["MMDD_Color"].outputs[0].default_value = tuple(color) + (1.0,)
+    nodes["MMDD_Strength"].outputs[0].default_value = strength
+
+
+def _plain_glow(name):
+    """Pure light in MMDD_Color at MMDD_Strength, casting no shadow."""
+    mat, nt, out = _fresh(name)
+    if mat is None:
+        return bpy.data.materials[name]
+    s = _Nodes(nt)
+    tint = s.node("ShaderNodeRGB", -400, 200)
+    tint.name = tint.label = "MMDD_Color"
+    strength = s.node("ShaderNodeValue", -400, 0)
+    strength.name = strength.label = "MMDD_Strength"
+    nt.links.new(s.emission(tint.outputs[0], strength.outputs[0], 0, 0), out.inputs["Surface"])
+    _no_shadow(mat)
+    return mat
+
+
+def ensure_pack_ring_material():
+    """The pack's glowing rings (the glow colour)."""
+    return _plain_glow(PACK_RING_MATERIAL)
+
+
+def ensure_seam_material():
+    """The awakening's light in the seams (Seam Color)."""
+    return _plain_glow(SEAM_MATERIAL)
+
+
+def update_plain_glow(name, color, strength):
+    mat = bpy.data.materials.get(name)
+    if mat is None or mat.node_tree is None:
+        return
+    nodes = mat.node_tree.nodes
+    nodes["MMDD_Color"].outputs[0].default_value = tuple(color) + (1.0,)
+    nodes["MMDD_Strength"].outputs[0].default_value = strength
+    mat.diffuse_color = tuple(color) + (1.0,)

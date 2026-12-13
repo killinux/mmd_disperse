@@ -1,7 +1,8 @@
 """The dance itself: when and from where the transformation starts (a clap, a blown kiss, a salute, a toss of the head,
 the back turned to the camera; 1.11: a squat, a jump, landing, a footfall, a hand thrown up to the sky, a finger heart,
 a wink, a cord pulled on the chest; 1.18: a fingertip at an ear, the corner of an eye or the bridge of the nose, fists
-drummed on the chest), and where the hands sweep over the body (the hand path).
+drummed on the chest; 1.39: the flash step's slide and brake with a twist of the waist, a finger gun, a belt pulled),
+and where the hands sweep over the body (the hand path).
 
 Short-video outfit changes are set off by a move of the dance (#拍手变装 "clap change", #飞吻变装 "kiss change" ...), and
 Lynda Carter's Wonder Woman changed in the middle of a spin. The build looks for the move in the old model's motion,
@@ -21,11 +22,12 @@ from . import arrival
 from .model import ORIGIN_BONES
 
 TRIGGERS = ("NONE", "CLAP", "KISS", "SALUTE", "FLIP", "TURN", "SQUAT", "JUMP", "LAND", "STEP", "RAISE", "HEART",
-            "WINK", "PULL", "GAZE", "OPEN", "TOUCH", "BEAT")
+            "WINK", "PULL", "GAZE", "OPEN", "TOUCH", "BEAT", "DASH", "GUN", "BELT")
 # moves the front starts from (where they are made) ...
-GESTURES = ("CLAP", "KISS", "SALUTE", "FLIP", "STEP", "RAISE", "HEART", "WINK", "PULL", "GAZE", "TOUCH", "BEAT")
+GESTURES = ("CLAP", "KISS", "SALUTE", "FLIP", "STEP", "RAISE", "HEART", "WINK", "PULL", "GAZE", "TOUCH", "BEAT",
+            "GUN")
 # ... and moves the big moment (the swap, or the middle of the wave) is put on
-MOMENTS = ("TURN", "SQUAT", "JUMP", "LAND", "OPEN")
+MOMENTS = ("TURN", "SQUAT", "JUMP", "LAND", "OPEN", "DASH", "BELT")
 OPEN_WIDE = 0.32  # 1.13: both wrists this far out from the body's middle (a share of the height), at about the chest
 OPEN_LOW = 0.06  # ... or higher (no more than this share below it), for OPEN_FRAMES frames: the arms flung open
 OPEN_FRAMES = 3
@@ -101,6 +103,29 @@ BEAT_LEVEL = 0.09
 BEAT_AWAY = 0.035
 BEAT_HITS = 3
 BEAT_SPAN = 1.2
+# 1.39, the flash step (闪身步, the autumn 2026 dance meme: "the body slides back, the feet brake all at once, the
+# waist flashes round"): the hips sliding at DASH_SPEED model heights a second at least over DASH_SLIDE seconds, then
+# down to DASH_STOP within DASH_BRAKE, the upper body twisting against the legs by DASH_TWIST degrees about then
+DASH_SPEED = 0.8
+DASH_SLIDE = 0.15
+DASH_STOP = 0.2
+DASH_BRAKE = 0.1
+DASH_TWIST = 15.0
+DASH_NEAR = 0.15  # (seconds either side of the brake the twist is looked for in)
+LOWER = ("下半身", "lower body", "LowerBody", "Hips", "hips", "pelvis", "J_Bip_C_Hips")
+# a finger gun (IVE's Looks Can Kill): the forefinger straight, the middle finger curled, the wrist held out GUN_REACH
+# from the chest at about its height or higher, for GUN_TIME
+GUN_INDEX = 0.85
+GUN_CURL = 0.6
+GUN_REACH = 0.2
+GUN_LOW = 0.08
+GUN_TIME = 0.15
+# a belt pulled (芮豆变装摇): both palms at the hips (within BELT_NEAR, BELT_LEVEL of their height), then both this much
+# further from them within BELT_TIME
+BELT_NEAR = 0.16
+BELT_LEVEL = 0.1
+BELT_AWAY = 0.1
+BELT_TIME = 0.35
 GAZE_ON = 15.0  # degrees: the face turned this close to the way to the camera ...
 GAZE_OFF = 30.0  # ... after it was turned further away than this: eye contact (1.12)
 
@@ -148,6 +173,8 @@ class Track:
         self.wink = {side: np.zeros(count) for side in SIDES}
         # how straight the forefinger and the middle finger are: knuckle to tip as a share of the rest length
         self.stretch = {finger: {side: np.full(count, np.nan) for side in SIDES} for finger in ("index", "middle")}
+        # 1.39: which way the lower body faces (the waist's twist against the upper body)
+        self.lower_facing = np.full((count, 3), np.nan)
 
     def mouth(self, height):
         return self.eyes - self.up * (MOUTH_DOWN * height) + self.front * (FACE_FRONT * height)
@@ -222,6 +249,10 @@ def _record(track, i, armature, camera, eyes):
         delta = body.matrix.to_3x3() @ body.bone.matrix_local.to_3x3().inverted()
         track.facing[i] = turn @ (delta @ Vector((0.0, -1.0, 0.0)))
         track.body_up[i] = (turn @ (delta @ Vector((0.0, 0.0, 1.0)))).normalized()
+    lower = find_bone(armature, LOWER)
+    if lower is not None:
+        delta = lower.matrix.to_3x3() @ lower.bone.matrix_local.to_3x3().inverted()
+        track.lower_facing[i] = turn @ (delta @ Vector((0.0, -1.0, 0.0)))
     if camera is not None:
         track.camera[i] = camera.matrix_world.translation
 
@@ -739,6 +770,89 @@ def _beat(track, height, fps):
     return None
 
 
+def _heading(vectors):
+    """Per frame: the direction (radians) of `vectors` in the floor's plane."""
+    return np.arctan2(vectors[:, 1], vectors[:, 0])
+
+
+def _wrap(angle):
+    return (angle + np.pi) % (2.0 * np.pi) - np.pi
+
+
+def waist_twist(track):
+    """Per frame: how far (degrees) the upper body is turned against the lower body about the vertical (nan when either
+    is unknown)."""
+    return np.degrees(_wrap(_heading(track.facing) - _heading(track.lower_facing)))
+
+
+def _dash(track, height, fps):
+    """The flash step: the hips slide at DASH_SPEED at least over DASH_SLIDE, then are down to DASH_STOP within
+    DASH_BRAKE, the waist's twist changing by DASH_TWIST within DASH_NEAR of then; the first frame they are stopped."""
+    hips = track.hips[:, :2]
+    if len(hips) < 4 or not np.isfinite(hips).any():
+        return None
+    speed = np.full(len(hips), np.nan)
+    speed[1:-1] = np.linalg.norm(hips[2:] - hips[:-2], axis=1) * fps / 2.0 / max(height, 1e-9)
+    twist = waist_twist(track)
+    slide = max(2, int(round(DASH_SLIDE * fps)))
+    brake = max(1, int(round(DASH_BRAKE * fps)))
+    near = max(1, int(round(DASH_NEAR * fps)))
+    settled = _settled(track, height, fps)
+    for i in range(slide + 1, len(hips) - 1):
+        before = speed[i - slide:i]
+        if not settled[i] or not np.isfinite(before).all() or before.min() < DASH_SPEED:
+            continue
+        after = speed[i:i + brake + 1]
+        stops = np.nonzero(np.nan_to_num(after, nan=np.inf) <= DASH_STOP)[0]
+        if not len(stops):
+            continue
+        stop = i + int(stops[0])
+        window = twist[max(0, stop - near):stop + near + 1]
+        window = window[np.isfinite(window)]
+        if window.size and window.max() - window.min() >= DASH_TWIST:
+            return stop, ("HIPS",)
+    return None
+
+
+def _gun(track, height, fps):
+    """A finger gun: the forefinger straight, the middle finger curled, the wrist held out GUN_REACH from the chest and no
+    more than GUN_LOW below it, for GUN_TIME; (the first frame of it, the fingertip of that hand)."""
+    hold = max(2, int(round(GUN_TIME * fps)))
+    settled = _settled(track, height, fps)
+    best = None
+    for side in SIDES:
+        out = _distance(track.wrist[side], track.chest)
+        aim = ((track.stretch["index"][side] > GUN_INDEX) & (track.stretch["middle"][side] < GUN_CURL)
+               & (out > GUN_REACH * height) & (track.wrist[side][:, 2] > track.chest[:, 2] - GUN_LOW * height)
+               & settled)
+        for start, end in _runs(aim):
+            if end - start + 1 >= hold:
+                if best is None or start < best[0]:
+                    best = (start, ("TIP_" + side,))
+                break
+    return best
+
+
+def _belt(track, height, fps):
+    """A belt pulled: both palms at the hips (within BELT_NEAR of them, BELT_LEVEL of their height), then both
+    BELT_AWAY further from them within BELT_TIME; the frame they are both that far."""
+    reach = max(1, int(round(BELT_TIME * fps)))
+    settled = _settled(track, height, fps)
+    hips = track.hips
+    gaps = {side: _distance(track.palm[side], hips) for side in SIDES}
+    level = {side: np.abs(track.palm[side][:, 2] - hips[:, 2]) for side in SIDES}
+    at = (np.nan_to_num(gaps["L"], nan=np.inf) < BELT_NEAR * height) & \
+         (np.nan_to_num(gaps["R"], nan=np.inf) < BELT_NEAR * height) & \
+         (np.nan_to_num(level["L"], nan=np.inf) < BELT_LEVEL * height) & \
+         (np.nan_to_num(level["R"], nan=np.inf) < BELT_LEVEL * height) & settled
+    for i in np.nonzero(at)[0]:
+        for k in range(i + 1, min(len(hips), i + 1 + reach)):
+            if (gaps["L"][k] - gaps["L"][i] > BELT_AWAY * height
+                    and gaps["R"][k] - gaps["R"][i] > BELT_AWAY * height):
+                return k, ("HIPS",)
+    return None
+
+
 def find(track, kind, height, fps):
     """(index into the track's frames, what it starts from: hand sides "L" / "R", "HEAD", "HIPS", "FEET", "FOOT_L" /
     "FOOT_R" or "EYE_L" / "EYE_R") of the first `kind` of move in the track, None when there is none."""
@@ -776,6 +890,12 @@ def find(track, kind, height, fps):
         return _touch(track, height, fps)
     if kind == "BEAT":
         return _beat(track, height, fps)
+    if kind == "DASH":
+        return _dash(track, height, fps)
+    if kind == "GUN":
+        return _gun(track, height, fps)
+    if kind == "BELT":
+        return _belt(track, height, fps)
     return None
 
 
@@ -794,6 +914,9 @@ def start_points(armature, parts):
         elif part.startswith("EYE_"):
             choices = [EYES[SIDES.index(part[-1])], HEAD]
             choices = [next((c for c in choices if rest_head(armature, c) is not None), HEAD)]
+        elif part.startswith("TIP_"):  # (1.39: the forefinger's tip, else the wrist)
+            choices = [INDEXES[SIDES.index(part[-1])], WRISTS[SIDES.index(part[-1])]]
+            choices = [next((c for c in choices if rest_head(armature, c) is not None), choices[-1])]
         elif part == "CHEST":  # (the upper body's second bone, else its root)
             choices = [next((c for c in (CHEST, ORIGIN_BONES) if rest_head(armature, c) is not None), ORIGIN_BONES)]
         else:

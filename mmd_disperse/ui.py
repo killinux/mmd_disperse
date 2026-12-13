@@ -1242,6 +1242,15 @@ class MMDDISPERSE_PT_monster(_Panel, bpy.types.Panel):
         sub.active = s.old_bulges > 0.0
         sub.prop(s, "bulge_size")
         layout.prop(s, "first_limb")
+        col = layout.column(align=True)  # (1.46)
+        col.prop(s, "wings_enable")
+        sub = col.column(align=True)
+        sub.active = s.wings_enable
+        sub.prop(s, "wings_style")
+        sub.prop(s, "wings_span")
+        sub.prop(s, "wings_color")
+        sub.prop(s, "wings_glow")
+        sub.prop(s, "wings_fall")
         col = layout.column(align=True)  # (1.43)
         col.prop(s, "steam_enable")
         sub = col.column(align=True)

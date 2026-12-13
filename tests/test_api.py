@@ -8318,6 +8318,92 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.45 checks")
 
+    # --- 1.46: wings unfolding from her back as the change reaches her shoulder blades (翅膀展开), their feathers growing
+    # out from root to tip, and the fallen angel's folding up on the big moment to open again as black bat wings (堕天)
+    from mmd_disperse import wings as wings46_
+    from mmd_disperse.node_groups import ATTR_WING as WING46_
+
+    saved46_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+
+    def wings_at46_(frame_):
+        """(faces, how far out to either side of her middle the wings reach (world, her height's units), styles drawn)"""
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        ob_ = next(iter(wings46_.objects(s.mask)), None)
+        if ob_ is None:
+            return -1, -1.0, set()
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        ev_ = ob_.evaluated_get(dg_)
+        m_ = ev_.to_mesh()
+        co_ = np.empty(len(m_.vertices) * 3)
+        m_.vertices.foreach_get("co", co_)
+        pts_ = co_.reshape(-1, 3) @ np.array(ob_.matrix_world)[:3, :3].T + np.array(ob_.matrix_world)[:3, 3]
+        styles_ = set()
+        a_ = m_.attributes.get(WING46_)
+        if a_ is not None and len(a_.data):
+            v_ = np.zeros(len(a_.data) * 3, dtype=np.float32)
+            a_.data.foreach_get("vector", v_)
+            styles_ = set(int(round(x_)) for x_ in v_.reshape(-1, 3)[:, 0])
+        out_ = (len(m_.polygons), float(np.abs(pts_[:, 0] - middle46_).max()) / height if len(pts_) else 0.0, styles_)
+        ev_.to_mesh_clear()
+        return out_
+
+    s.base, s.target = base_root, target_was33_
+    presets.apply(s, "ANGEL_WINGS")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.use_lock, s.follow_base, s.finale, s.moment_at = True, True, False, "FACE"
+    check(s.wings_enable and bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.46: built the wings of light")
+    pts46_ = np.concatenate([rest_points_world(ob_) for ob_ in target.meshes])
+    middle46_ = float((pts46_[:, 0].min() + pts46_[:, 0].max()) / 2.0)
+    obs46_ = wings46_.objects(s.mask)
+    wo46_ = obs46_[0] if obs46_ else None
+    mods46_ = [m_.type for m_ in wo46_.modifiers] if wo46_ else []
+    check(len(obs46_) == 1 and len(wo46_.data.vertices) == 6 and mods46_ == ["ARMATURE", "NODES"]
+          and wo46_.modifiers[0].object == target.armature,
+          "one wings object: two wings of three points (%d), carried by the new outfit's armature (%s)"
+          % (len(wo46_.data.vertices) if wo46_ else -1, mods46_))
+    before46_ = wings_at46_(s.frame_start - 10)
+    end46_ = wings_at46_(s.frame_end + 25)
+    span46_ = s.wings_span / height
+    check(before46_[0] == 0 and end46_[0] > 0 and end46_[2] == {0} and end46_[1] > 0.6 * span46_,
+          "no wings before the change; at the end open, %d faces, reaching %.2f h out to the side (span %.2f h), "
+          "feathers (%s)" % (end46_[0], end46_[1], span46_, sorted(end46_[2])))
+    # the fallen angel: folded just before the big moment, bat wings after it
+    s.wings_fall = True
+    big46_ = s.mask.get(effect.P_MOMENT, -1)
+    if big46_ is None or big46_ < 0:
+        big46_ = effect._big_frame(s, s.mask, float(s.mask.get(effect.P_WAVE, 0.0)))
+    fps46_ = scene.render.fps / scene.render.fps_base
+    if big46_ is not None and big46_ >= 0:
+        shut46_ = wings_at46_(big46_ - 1)
+        open46_ = wings_at46_(big46_ + wings46_.FALL * fps46_ * 1.5 + 20)
+        check(open46_[2] == {4} and shut46_[1] < 0.75 * open46_[1] and 4 not in shut46_[2],
+              "fallen angel: folded to %.2f h just before the big moment (frame %d, %s), open again as bat wings to "
+              "%.2f h (%s)" % (shut46_[1], big46_, sorted(shut46_[2]), open46_[1], sorted(open46_[2])))
+    else:
+        check(False, "1.46: no big moment for the fallen angel")
+    s.wings_enable = False
+    check(not wings46_.objects(s.mask), "wings off: none")
+    check(not draw_panels(bpy.context), "panels draw with the 1.46 options")
+    s.wings_enable = True
+    presets.apply(s, "FALLEN_ANGEL")
+    fallen46_ = s.wings_fall and s.grow_horns and s.grow_tail and s.grow_on == "NEW"
+    presets.apply(s, "GOLD_WINGS")
+    gold46_ = s.wings_style == "GOLD" and s.wings_span > 0.6 * height
+    check(fallen46_ and gold46_, "the fallen angel (%s) and the gilded wings (%s)" % (fallen46_, gold46_))
+    mask46_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not wings46_.objects(mask46_), "1.46: removed, no wings")
+    for key_, value_ in saved46_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.46 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

@@ -1229,6 +1229,44 @@ _ZH = {
     ("*", 'Light gathers into a solid white shell in the shape of the new outfit over her, cracks run over it as the change comes and it shatters, glowing shards flying off, the outfit in its colours under it (Dragon Ball Super)'):
         '光聚到她身上，凝成新衣服形状的一层白亮外壳，变身来时壳上爬满裂纹、碎开，发光的碎片飞走，下面是有颜色的新衣服（龙珠超）',
     ("*", 'Shell of Light'): '光凝成壳',
+    # 1.46: wings
+    ("*", 'As the change reaches her shoulder blades two wings unfold from her back, their feathers growing out one after another from root to tip; once open they beat once (on the new outfit)'):
+        '变化走到她肩胛时，背后展开两只翅膀，羽毛从根到梢一片片长出来；展开后扇一下（长在新衣服上）',
+    ("*", 'White feathers (Wing Color), pale at their tips'):
+        '白色羽毛（翅膀颜色），羽梢偏白',
+    ("*", 'Pink petals going white at their tips'):
+        '粉色花瓣，瓣尖发白',
+    ("*", 'Glittering silver sequins'):
+        '闪亮的银色亮片',
+    ("*", "Gilded wings (Victoria's Secret 2026)"):
+        '鎏金的翅膀（2026 年维密大秀）',
+    ("*", "A bat's black webs"):
+        '蝙蝠的黑色翼膜',
+    ("*", 'How far each wing reaches out from her back'):
+        '每只翅膀从背上伸出多远',
+    ("*", 'How brightly their rims glow (the glow colour)'):
+        '翅膀边缘发光有多亮（发光颜色）',
+    ("*", 'Just before the big moment the wings fold up and open again after it as black bat wings (an angel turning into a little devil: give her horns and a tail in Monster Signs too)'):
+        '大时刻前翅膀收起，过后重新张开变成黑色蝙蝠翼（天使变小恶魔：配合怪物先兆里的长角和尾巴）',
+    ("*", 'The change flows out from her chest and as it reaches her shoulder blades two white wings unfold from her back, feather after feather, beat once and glow (光之翼)'):
+        '变化从她胸口流开，走到肩胛时背后展开两只白色翅膀，羽毛一片片长出来，扇一下，发着光（光之翼）',
+    ("*", "A huge pair of gilded wings unfolds from her back as the change rises from her feet (the 2026 Victoria's Secret show)"):
+        '变化从脚下往上爬，背后展开一对巨大的鎏金翅膀（2026 年维密大秀）',
+    ("*", 'White wings unfold from her back; on the big moment they fold up and open again as black bat wings, horns grow from her head and a tail swings behind her (an angel turning into a little devil)'):
+        '背后展开白色翅膀；大时刻翅膀收起，再张开时变成黑色蝙蝠翼，头上长角、身后甩出尾巴（天使变小恶魔）',
+    ("*", 'Wings'): '翅膀',
+    ("*", 'Wing Style'): '翅膀样式',
+    ("*", 'Feathers'): '羽毛',
+    ("*", 'Petals'): '花瓣',
+    ("*", 'Sequins'): '亮片',
+    ("*", 'Gold Leaf'): '鎏金',
+    ("*", 'Bat Wings'): '蝙蝠翼',
+    ("*", 'Wing Span'): '翼展',
+    ("*", 'Wing Color'): '翅膀颜色',
+    ("*", 'Wing Glow'): '翅膀发光',
+    ("*", 'Fallen Angel'): '堕天',
+    ("*", 'Wings of Light'): '光之翼',
+    ("*", 'Gilded Wings'): '鎏金翅膀',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

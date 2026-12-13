@@ -28,6 +28,7 @@ _OFF = dict(
     old_bulges=0.0, first_limb="NONE", splat_motion="TORNADO", glass_enable=False,
     venom_look="GOO", become_back=False, grow_palm_eye=False, bones_first=False,
     steam_enable=False, become_from="HER", land_moves=False, lock_sparks=0, lock_shake=0.0, cloud_enable=False,
+    wings_enable=False, wings_fall=False,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -1143,6 +1144,23 @@ PRESETS = (
      dict(_OFF, path="SURFACE", seeds="ORIGIN", holo_enable=True, holo_style="LIGHT", holo_width=Height(0.35),
           holo_opacity=1.0, holo_strength=3.0, exit_style="FRAGMENTS", frag_glow=True, edge_glow=True,
           edge_glow_strength=3.0, finale=True, finale_white=0.6, glow_color=(1.0, 0.95, 0.8))),
+    # 1.46: wings
+    ("ANGEL_WINGS", "Wings of Light", "The change flows out from her chest and as it reaches her shoulder blades two "
+                                      "white wings unfold from her back, feather after feather, beat once and glow "
+                                      "(光之翼)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", wings_enable=True, wings_style="FEATHER", wings_glow=1.0,
+          finale=True, finale_white=0.5, glow_color=(1.0, 0.92, 0.75))),
+    ("GOLD_WINGS", "Gilded Wings", "A huge pair of gilded wings unfolds from her back as the change rises from her "
+                                   "feet (the 2026 Victoria's Secret show)",
+     dict(_OFF, path="UP", wings_enable=True, wings_style="GOLD", wings_span=Height(0.7), wings_glow=1.5,
+          glow_color=(1.0, 0.8, 0.4))),
+    ("FALLEN_ANGEL", "Fallen Angel", "White wings unfold from her back; on the big moment they fold up and open again "
+                                     "as black bat wings, horns grow from her head and a tail swings behind her (an "
+                                     "angel turning into a little devil)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", moment_at="FACE", wings_enable=True, wings_style="FEATHER",
+          wings_fall=True,
+          wings_glow=0.8, grow_horns=True, grow_tail=True, grow_on="NEW", grow_color=(0.08, 0.02, 0.03),
+          impact_enable=True, impact_frames=2, glow_color=(1.0, 0.2, 0.25))),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)
@@ -1160,7 +1178,7 @@ WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPAR
                "CHEST_BEAT", "FUMBLE", "SANDEVISTAN", "TERASTAL", "MINI_ARMOR", "FRUIT_ARMOR", "SAINT_CLOTH", "GARO",
                "BABYLON", "SYMPHOGEAR", "AWAKENING", "FLASH_STEP", "FINGER_GUN", "BELT_PULL", "CHAINSAW",
                "ATOMIC", "TITAN", "TITAN_STEAM", "MECH_DROP",
-               "ARMOR_CLICK", "CLOUD_BREAK", "LIGHT_SHELL"}
+               "ARMOR_CLICK", "CLOUD_BREAK", "LIGHT_SHELL", "ANGEL_WINGS"}
 REFRACTION = {"ICE", "OPTICAL_CAMO", "LIQUID_GLASS"}  # presets with clear ice or optical camouflage: EEVEE's raytracing (screen
 # space refraction before 4.2) goes on
 

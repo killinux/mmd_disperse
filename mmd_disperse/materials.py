@@ -9077,6 +9077,100 @@ def update_growth_material(bone, glow, eye):
     mat.diffuse_color = tuple(bone) + (1.0,)
 
 
+# --- 1.46, wings (wings.py)
+WINGS_MATERIAL = "MMD Disperse Wings"
+WING_LOOKS = (  # by style (node_groups.WING_STYLES): colour (None: Wing Color), metallic, roughness
+    (None, 0.0, 0.6),  # feathers
+    ((1.0, 0.55, 0.7), 0.0, 0.45),  # petals
+    ((0.85, 0.87, 0.92), 1.0, 0.12),  # sequins
+    ((1.0, 0.74, 0.28), 1.0, 0.22),  # gold leaf
+    ((0.035, 0.02, 0.028), 0.0, 0.5),  # a bat's webs
+)
+
+
+def ensure_wings_material():
+    """(1.46) The wings (wings.py), by their style (ATTR_WING x) and where on a feather (ATTR_WING_LOCAL: x across,
+    z along, z -1 the bone along the leading edge): feathers in the wing colour with a darker quill down their middle
+    and paler tips, petals pink going white at their tips, sequins glittering silver, gold leaf, a bat's dark webs
+    with darker veins; a soft glow in the glow colour (ATTR_WING z) at their rims (update_wings_material)."""
+    from .node_groups import ATTR_WING, ATTR_WING_LOCAL
+
+    mat, nt, out = _fresh(WINGS_MATERIAL)
+    if mat is None:
+        return bpy.data.materials[WINGS_MATERIAL]
+    s = _Nodes(nt)
+    m = s.math
+    style, _along, glow = s.split(s.attribute(ATTR_WING, -2400, 0).outputs["Vector"], -2200, 0)
+    lx, _ly, lz = s.split(s.attribute(ATTR_WING_LOCAL, -2400, -400).outputs["Vector"], -2200, -400)
+    tint = s.node("ShaderNodeRGB", -1600, 600)
+    tint.name = tint.label = "MMDD_Wing"
+    light = s.node("ShaderNodeRGB", -1600, 400)
+    light.name = light.label = "MMDD_Wing_Glow"
+    quill = s.smooth(m("ABSOLUTE", lx, x=-2000, y=-600), 0.0, 0.035, -1800, -600)  # (0 on the quill .. 1 off it)
+    tip = s.smooth(lz, 0.55, 1.0, -1800, -800)
+    is_bone = m("LESS_THAN", lz, -0.5, x=-1800, y=-1000)
+    # each style's colour, then picked by the style
+    feather = s.lerp(s.scaled(tint.outputs[0], 0.72, -1400, 600), tint.outputs[0], quill, -1200, 600)
+    feather = s.lerp(feather, (1.0, 1.0, 1.0), m("MULTIPLY", tip, 0.35, x=-1400, y=300), -1000, 600)
+    colour = feather
+    metal = 0.0
+    rough = WING_LOOKS[0][2]
+    for k, (c, mt, rg) in enumerate(WING_LOOKS[1:], start=1):
+        pick = m("COMPARE", style, float(k), 0.1, x=-1400, y=-1200 - 200 * k)
+        base = tuple(c)
+        if k == 1:  # petals: white towards their tips
+            look = s.lerp(base, (1.0, 0.95, 0.97), tip, -1200, -1200)
+        elif k == 4:  # webs: darker veins along them
+            veins = m("POWER", m("SUBTRACT", 1.0, s.smooth(m("ABSOLUTE", m("SUBTRACT", m("FRACT", m(
+                "MULTIPLY", lx, 4.0, x=-1800, y=-2200), x=-1600, y=-2200), 0.5, x=-1400, y=-2200), x=-1200, y=-2200),
+                0.0, 0.08, -1000, -2200), x=-800, y=-2200), 2.0, x=-600, y=-2200)
+            look = s.lerp(base, (0.0, 0.0, 0.0), m("MULTIPLY", veins, 0.7, x=-400, y=-2200), -200, -2200)
+        else:
+            look = s.node("ShaderNodeRGB", -1200, -1200 - 200 * k)
+            look.outputs[0].default_value = base + (1.0,)
+            look = look.outputs[0]
+        colour = s.lerp(colour, look, pick, -600, -1200 - 200 * k)
+        metal = m("ADD", m("MULTIPLY", pick, mt, x=-800, y=-2600 - 150 * k), metal, x=-600, y=-2600 - 150 * k)
+        rough = m("ADD", m("MULTIPLY", pick, rg - WING_LOOKS[0][2], x=-800, y=-3300 - 150 * k), rough, x=-600,
+                  y=-3300 - 150 * k)
+    # (the bone along the leading edge: pale ivory, or black for a bat)
+    bat = m("COMPARE", style, 4.0, 0.1, x=-600, y=-1000)
+    bone = s.lerp((0.92, 0.88, 0.8), (0.02, 0.01, 0.015), bat, -400, -1000)
+    colour = s.lerp(colour, bone, is_bone, -200, -800)
+    # sequins glitter: bright cells
+    cells = s.node("ShaderNodeTexVoronoi", -1400, -3900)
+    nt.links.new(s.node("ShaderNodeTexCoord", -1600, -3900).outputs["Object"], cells.inputs["Vector"])
+    cells.inputs["Scale"].default_value = 400.0
+    sparkle = m("MULTIPLY", m("COMPARE", style, 2.0, 0.1, x=-1200, y=-4100),
+                m("GREATER_THAN", cells.outputs["Color"], 0.85, x=-1200, y=-3900), x=-1000, y=-4000)
+    bsdf = s.node("ShaderNodeBsdfPrincipled", 0, 200)
+    nt.links.new(colour, bsdf.inputs["Base Color"])
+    _feed(nt, bsdf.inputs["Metallic"], metal)
+    _feed(nt, bsdf.inputs["Roughness"], rough)
+    rim = s.node("ShaderNodeLayerWeight", -400, -1600)
+    rim.inputs["Blend"].default_value = 0.35
+    shine = m("MULTIPLY", glow, m("ADD", m("MULTIPLY", rim.outputs["Facing"], 1.5, x=-200, y=-1600),
+                                  m("MULTIPLY", sparkle, 6.0, x=-200, y=-1750), x=0, y=-1650), x=200, y=-1600)
+    light_ = s.node("ShaderNodeEmission", 200, -200)
+    nt.links.new(light.outputs[0], light_.inputs["Color"])
+    nt.links.new(shine, light_.inputs["Strength"])
+    both = s.node("ShaderNodeAddShader", 500, 0)
+    nt.links.new(bsdf.outputs[0], both.inputs[0])
+    nt.links.new(light_.outputs[0], both.inputs[1])
+    nt.links.new(both.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+def update_wings_material(color, glow):
+    mat = bpy.data.materials.get(WINGS_MATERIAL)
+    if mat is None or mat.node_tree is None:
+        return
+    nodes = mat.node_tree.nodes
+    nodes["MMDD_Wing"].outputs[0].default_value = tuple(color)[:3] + (1.0,)
+    nodes["MMDD_Wing_Glow"].outputs[0].default_value = tuple(glow)[:3] + (1.0,)
+    mat.diffuse_color = tuple(color)[:3] + (1.0,)
+
+
 # --- 1.45, the clouds parting over her (clouds.py)
 CLOUD_MATERIAL = "MMD Disperse Clouds"
 CLOUD_HOLE = 1.6  # the hole is this many of her heights across when open ...

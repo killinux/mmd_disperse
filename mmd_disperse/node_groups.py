@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 35  # (1.45: the empty clothes falling, ...)
+VERSION = 36  # (1.46: wings)
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -52,6 +52,7 @@ SWALLOW_GROUP = "MMDDisperse Swallow"  # 1.34 (swallow.py): the goo swallows her
 PACK_GROUP = "MMDDisperse Pack"  # 1.39 (pack.py): mini armour's case, fruit or egg, or its glowing rings
 GROWTH_GROUP = "MMDDisperse Growth"  # 1.40 (growth.py): horns, blades, plates, eyes, a tail out from under the skin
 BONES_GROUP = "MMDDisperse Bones"  # 1.42 (bones.py): glowing bones forming before the flesh grows over them
+WINGS_GROUP = "MMDDisperse Wings"  # 1.46 (wings.py): wings unfolding from her back
 
 ATTR_EDGE = "disperse_edge"
 ATTR_LOCK = "disperse_lock"
@@ -6936,6 +6937,232 @@ def ensure_bones_group():
     if not _is_current(BONES_GROUP):
         build_bones_group()
     return bpy.data.node_groups[BONES_GROUP]
+
+
+# 1.46 (wings.py): on the wings' mesh three points a wing (its root on her back, a point the way it spreads out, a point
+# up), carried by her chest; WING_STYLES by index
+WING_STYLES = ("FEATHER", "PETAL", "SEQUIN", "GOLD", "BAT")
+ATTR_WING_AT = "mmdd_wing_at"  # on the roots: the mask's radius the edge reaches them at ...
+ATTR_WING_END = "mmdd_wing_end"  # ... 0 the root, 1 the way out, 2 up ...
+ATTR_WING_SIDE = "mmdd_wing_side"  # ... 1 her left wing, -1 her right
+ATTR_WING = "mmdd_wing"  # on what is drawn: x its style, y how far out along the wing (0 .. 1), z the glow
+ATTR_WING_LOCAL = "mmdd_wing_local"  # ... where on its feather (x across -0.5 .. 0.5, z along 0 .. 1; -1: the bone)
+WINGS_INPUTS = (
+    ("Mask", "NodeSocketObject", None, None, None, None),
+    ("Lead", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
+    ("Span", "NodeSocketFloat", 1.0, 0.0, 1e9, None),
+    ("Wing Span", "NodeSocketFloat", 1.0, 0.0, 1e9, None),
+    ("Wing Chord", "NodeSocketFloat", 0.4, 0.0, 1e9, None),
+    ("Feather Width", "NodeSocketFloat", 0.22, 0.0, 10.0, None),
+    ("Feathers", "NodeSocketInt", 18, 2, 64, None),
+    ("Style", "NodeSocketInt", 0, 0, 4, None),
+    ("Fall At", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+    ("Fall Frames", "NodeSocketFloat", 12.0, 0.0, 1e6, None),
+    ("Fall Style", "NodeSocketInt", 4, 0, 4, None),
+    ("Glow", "NodeSocketFloat", 0.5, 0.0, 1e6, None),
+    ("Material", "NodeSocketMaterial", None, None, None, None),
+)
+WING_FLAP = (0.55, 0.6)  # once open it beats once: up by this much (of the way it spreads), over this many Spans
+WING_IDLE = (0.06, 0.12)  # ... then sways a little: this much, this fast (radians a frame)
+WING_BEND = 0.14  # its leading edge arches up this share of its span when open
+
+
+def build_wings_group():
+    """Wings (wings.py), on the wings' mesh (three points a wing, carried by her chest): each wing unfolds from lying
+    down along her back to spread out and up as the mask's radius goes from its At - Lead over Span, its feathers
+    growing out one after another from the root to the tip, beats once, then sways a little. With Fall At (a frame:
+    the fallen angel) it folds up again over Fall Frames before that frame and opens again after it in Fall Style
+    (black bat wings). A tube along each wing's leading edge, a feather card hanging from it every Feathers-th of its
+    span (longer towards the tip, Wing Chord, Feather Width of that across; a bat's: wide webs); ATTR_WING and
+    ATTR_WING_LOCAL on them for the material."""
+    ng = _new_group(WINGS_GROUP, is_modifier=True)
+    _add_socket(ng, "Geometry", "INPUT", "NodeSocketGeometry")
+    for spec in WINGS_INPUTS:
+        _add_socket(ng, spec[0], "INPUT", *spec[1:])
+    _add_socket(ng, "Geometry", "OUTPUT", "NodeSocketGeometry")
+    b = _Builder(ng)
+    gi = b.node("NodeGroupInput", -3400, 0)
+    go = b.node("NodeGroupOutput", 4600, 0)
+    info = b.node("GeometryNodeObjectInfo", -3200, 600, transform_space="RELATIVE")
+    b.feed(info.inputs["Object"], gi.outputs["Mask"])
+    radius = b.vmath("DOT_PRODUCT", info.outputs["Scale"], (1 / 3, 1 / 3, 1 / 3), x=-3000, y=600)
+    frame = b.node("GeometryNodeInputSceneTime", -3200, 400).outputs["Frame"]
+    geo = gi.outputs["Geometry"]
+    pos = b.node("GeometryNodeInputPosition", -3200, 0).outputs[0]
+    index = b.node("GeometryNodeInputIndex", -3200, -150).outputs[0]
+
+    def at_index(offset, y):
+        n = b.node("GeometryNodeSampleIndex", -2800, y, data_type="FLOAT_VECTOR", domain="POINT")
+        b.feed(n.inputs["Geometry"], geo)
+        b.feed(_enabled(n.inputs, "Value")[0], pos)
+        b.feed(n.inputs["Index"], b.math("ADD", index, float(offset), x=-3000, y=y - 100))
+        return _enabled(n.outputs, "Value")[0]
+
+    way = b.vmath("NORMALIZE", b.vmath("SUBTRACT", at_index(1, -300), pos, x=-2600, y=-300), x=-2400, y=-300)
+    up = b.vmath("NORMALIZE", b.vmath("SUBTRACT", at_index(2, -600), pos, x=-2600, y=-600), x=-2400, y=-600)
+    kept = b.store(b.store(b.store(geo, "mmdd_wing_way", way, "FLOAT_VECTOR", x=-2300, y=200), "mmdd_wing_up", up,
+                           "FLOAT_VECTOR", x=-2200, y=200), "mmdd_wing_root", pos, "FLOAT_VECTOR", x=-2100, y=200)
+    end = b.named_attribute(ATTR_WING_END, "FLOAT", x=-2400, y=-900)[0]
+    roots = b.delete(kept, b.compare("GREATER_THAN", end, 0.5, x=-2200, y=-900), "POINT", x=-2000, y=0)
+    at = b.named_attribute(ATTR_WING_AT, "FLOAT", x=-2000, y=-1100)[0]
+    span = b.math("MAXIMUM", gi.outputs["Span"], 1e-6, x=-2000, y=-1250)
+    since = b.math("SUBTRACT", radius, b.math("SUBTRACT", at, gi.outputs["Lead"], x=-1800, y=-1150), x=-1600,
+                   y=-1100)
+    g = b.math("DIVIDE", since, span, x=-1400, y=-1100, clamp=True)
+    there = b.boolean("AND", b.compare("GREATER_THAN", radius, 0.0, x=-1400, y=-1300),
+                      b.compare("GREATER_THAN", g, 0.0, x=-1400, y=-1450), x=-1200, y=-1350)
+    # (the fallen angel: folding up before Fall At, opening again after it in Fall Style)
+    fall_at, fall_n = gi.outputs["Fall At"], b.math("MAXIMUM", gi.outputs["Fall Frames"], 1e-3, x=-1600, y=-1700)
+    folding = b.map_range(frame, b.math("SUBTRACT", fall_at, fall_n, x=-1400, y=-1650), fall_at, x=-1200, y=-1650,
+                          smooth=True)
+    reopening = b.map_range(frame, fall_at, b.math("ADD", fall_at, b.math("MULTIPLY", fall_n, 1.5, x=-1400,
+                                                                          y=-1900), x=-1200, y=-1850),
+                            x=-1000, y=-1800, smooth=True)
+    shut = b.math("MULTIPLY", b.math("MULTIPLY", folding, b.math("SUBTRACT", 1.0, reopening, x=-800, y=-1800),
+                                     x=-600, y=-1750), 0.85, x=-400, y=-1750)
+    e = b.math("MULTIPLY", b.map_range(g, 0.0, 1.0, x=-1200, y=-1100, smooth=True), b.math(
+        "SUBTRACT", 1.0, shut, x=-200, y=-1700), x=0, y=-1200)
+    fallen = b.compare("GREATER_EQUAL", frame, fall_at, x=-800, y=-2000)
+    style = b.switch("INT", fallen, gi.outputs["Style"], gi.outputs["Fall Style"], x=-600, y=-2000)
+    # (once open it beats once, then sways a little)
+    beat = b.math("SINE", b.math("MULTIPLY", b.math("DIVIDE", b.math("SUBTRACT", since, span, x=-1400, y=-2300),
+                                                    b.math("MULTIPLY", span, WING_FLAP[1], x=-1400, y=-2450),
+                                                    x=-1200, y=-2350, clamp=True), math.pi, x=-1000, y=-2350),
+                  x=-800, y=-2350)
+    flap = b.math("ADD", b.math("MULTIPLY", beat, WING_FLAP[0], x=-600, y=-2350), b.math(
+        "MULTIPLY", b.math("SINE", b.math("MULTIPLY", frame, WING_IDLE[1], x=-800, y=-2550), x=-600, y=-2550),
+        WING_IDLE[0], x=-400, y=-2550), x=-200, y=-2450)
+    roots = b.store(b.store(b.store(roots, "mmdd_wing_e", e, x=-1000, y=200), "mmdd_wing_flap", flap, x=-900,
+                            y=200), "mmdd_wing_style", style, x=-800, y=200)
+    roots = b.delete(roots, b.boolean("NOT", there, x=-800, y=-100), "POINT", x=-600, y=0)
+    # every wing: a line of Feathers points out from its root, each knowing how far out it is (t) and its wing's own
+    # values (carried by the instancing)
+    line = b.node("GeometryNodeMeshLine", -600, -600, mode="END_POINTS")
+    b.feed(line.inputs["Count"], gi.outputs["Feathers"])
+    b.feed(line.inputs["Start Location"], (0.0, 0.0, 0.0))
+    b.feed(line.inputs["Offset"], (1.0, 0.0, 0.0))  # (in End Points mode the end point)
+    t_line = b.store(line.outputs["Mesh"], "mmdd_wing_t", b.split_xyz(b.node(
+        "GeometryNodeInputPosition", -600, -800).outputs[0], x=-400, y=-800)[0], x=-200, y=-600)
+    put = b.node("GeometryNodeInstanceOnPoints", 0, 0)
+    b.feed(put.inputs["Points"], roots)
+    b.feed(put.inputs["Instance"], t_line)
+    rows = b.node("GeometryNodeRealizeInstances", 200, 0)
+    b.feed(rows.inputs["Geometry"], put.outputs["Instances"])
+    rows = rows.outputs["Geometry"]
+
+    def attr(name, kind="FLOAT_VECTOR", y=0):
+        return b.named_attribute(name, kind, x=200, y=y)[0]
+
+    t = attr("mmdd_wing_t", "FLOAT", -300)
+    root_at, w_way, w_up = attr("mmdd_wing_root", y=-450), attr("mmdd_wing_way", y=-600), attr("mmdd_wing_up", y=-750)
+    w_e, w_flap = attr("mmdd_wing_e", "FLOAT", -900), attr("mmdd_wing_flap", "FLOAT", -1050)
+    w_side = attr(ATTR_WING_SIDE, "FLOAT", -1200)
+    w_style = attr("mmdd_wing_style", "INT", -1350)
+    back = b.vmath("SCALE", b.vmath("NORMALIZE", b.vmath("CROSS_PRODUCT", w_up, w_way, x=400, y=-700), x=600,
+                                    y=-700), scale=w_side, x=800, y=-700)
+    # its leading edge: folded down along her back, open out and up (and up a little more as it beats)
+    d_fold = b.vmath("NORMALIZE", b.vmath("ADD", b.vmath("ADD", b.vmath("SCALE", w_up, scale=-0.85, x=1000, y=-900),
+                                                         b.vmath("SCALE", back, scale=0.45, x=1000, y=-1050),
+                                                         x=1200, y=-950),
+                                          b.vmath("SCALE", w_way, scale=0.15, x=1000, y=-1200), x=1400, y=-1000),
+                     x=1600, y=-1000)
+    d_open = b.vmath("NORMALIZE", b.vmath("ADD", b.vmath("ADD", b.vmath("SCALE", w_way, scale=0.85, x=1000, y=-1400),
+                                                         b.vmath("SCALE", w_up, scale=b.math(
+                                                             "ADD", 0.45, w_flap, x=800, y=-1600), x=1000, y=-1550),
+                                                         x=1200, y=-1450),
+                                          b.vmath("SCALE", back, scale=0.2, x=1000, y=-1700), x=1400, y=-1500),
+                     x=1600, y=-1500)
+    d = b.vmath("NORMALIZE", b.vmath("ADD", b.vmath("SCALE", d_fold, scale=b.math("SUBTRACT", 1.0, w_e, x=1600,
+                                                                                  y=-1200), x=1800, y=-1100),
+                                     b.vmath("SCALE", d_open, scale=w_e, x=1800, y=-1400), x=2000, y=-1250),
+                     x=2200, y=-1250)
+    wing_len = gi.outputs["Wing Span"]
+    arch = b.math("MULTIPLY", b.math("MULTIPLY", b.math("SINE", b.math("MULTIPLY", t, math.pi, x=1800, y=-1900),
+                                                        x=2000, y=-1900), WING_BEND, x=2200, y=-1900),
+                  b.math("MULTIPLY", wing_len, w_e, x=2200, y=-2050), x=2400, y=-1950)
+    base = b.vmath("ADD", b.vmath("ADD", root_at, b.vmath("SCALE", d, scale=b.math("MULTIPLY", wing_len, t, x=2200,
+                                                                                    y=-1600), x=2400, y=-1550),
+                                  x=2600, y=-1500), b.vmath("SCALE", w_up, scale=arch, x=2600, y=-1900), x=2800,
+                   y=-1600)
+    rows = b.set_position(rows, position=base, x=2800, y=0)
+    # the bone along the leading edge
+    edge = b.node("GeometryNodeMeshToCurve", 3000, 400)
+    b.feed(edge.inputs["Mesh"], rows)
+    thick = b.node("GeometryNodeSetCurveRadius", 3200, 400)
+    b.feed(thick.inputs["Curve"], edge.outputs["Curve"])
+    b.feed(thick.inputs["Radius"], b.math("MULTIPLY", b.math("MULTIPLY", wing_len, 0.018, x=3000, y=600), b.math(
+        "SUBTRACT", 1.0, b.math("MULTIPLY", t, 0.7, x=2800, y=750), x=3000, y=750), x=3200, y=650))
+    ring = b.node("GeometryNodeCurvePrimitiveCircle", 3200, 200, mode="RADIUS")
+    ring.inputs["Resolution"].default_value = 8
+    ring.inputs["Radius"].default_value = 1.0
+    bone = b.curve_to_mesh(thick.outputs["Curve"], ring.outputs["Curve"], x=3400, y=400)
+    bone = b.store(bone, ATTR_WING_LOCAL, (0.0, 0.0, -1.0), "FLOAT_VECTOR", x=3600, y=400)
+    # the feathers: hanging off it the way the wing trails (down along her back folded; down, back and, towards the
+    # tip, out when open), longer towards the tip, each growing out once the wing has opened as far as it is out
+    tr_fold = b.vmath("NORMALIZE", b.vmath("ADD", b.vmath("SCALE", w_up, scale=-1.0, x=1800, y=-2300),
+                                           b.vmath("SCALE", back, scale=0.2, x=1800, y=-2450), x=2000, y=-2350),
+                      x=2200, y=-2350)
+    tr_open = b.vmath("NORMALIZE", b.vmath("ADD", b.vmath("ADD", b.vmath("SCALE", w_up, scale=-0.7, x=1800, y=-2600),
+                                                          b.vmath("SCALE", back, scale=0.35, x=1800, y=-2750),
+                                                          x=2000, y=-2650),
+                                           b.vmath("SCALE", w_way, scale=b.math("MULTIPLY", t, 0.7, x=1600, y=-2900),
+                                                   x=1800, y=-2900), x=2000, y=-2800), x=2200, y=-2750)
+    trail = b.vmath("NORMALIZE", b.vmath("ADD", b.vmath("SCALE", tr_fold, scale=b.math("SUBTRACT", 1.0, w_e, x=2200,
+                                                                                       y=-2500), x=2400, y=-2400),
+                                         b.vmath("SCALE", tr_open, scale=w_e, x=2400, y=-2700), x=2600, y=-2550),
+                    x=2800, y=-2550)
+    appear = b.map_range(w_e, b.math("MULTIPLY", t, 0.6, x=2400, y=-3000), b.math("ADD", b.math(
+        "MULTIPLY", t, 0.6, x=2200, y=-3150), 0.4, x=2400, y=-3150), x=2600, y=-3050, smooth=True)
+    bat = b.compare("EQUAL", w_style, 4.0, x=2400, y=-3300)
+    long_ = b.math("MULTIPLY", b.math("MULTIPLY", gi.outputs["Wing Chord"], b.math(
+        "MULTIPLY_ADD", b.math("POWER", t, 1.5, x=2400, y=-3500), 0.9, 0.55, x=2600, y=-3500), x=2800, y=-3450),
+        appear, x=3000, y=-3400)
+    wide = b.math("MULTIPLY", long_, b.switch("FLOAT", bat, gi.outputs["Feather Width"], 0.75, x=2800, y=-3650),
+                  x=3000, y=-3600)
+    rot = b.node("FunctionNodeAlignEulerToVector", 3000, -2600, axis="Z")
+    b.feed(rot.inputs["Vector"], trail)
+    rot2 = b.node("FunctionNodeAlignEulerToVector", 3200, -2600, axis="X", pivot_axis="Z")
+    b.feed(rot2.inputs["Rotation"], rot.outputs["Rotation"])
+    b.feed(rot2.inputs["Vector"], d)
+    # a feather: a flat diamond along +z, 1 long, 1 across at its widest (x)
+    card = b.node("GeometryNodeMeshCone", 2800, -4000)
+    card.inputs["Vertices"].default_value = 4
+    card.inputs["Side Segments"].default_value = 1
+    card.inputs["Radius Top"].default_value = 0.0
+    card.inputs["Radius Bottom"].default_value = 0.5
+    card.inputs["Depth"].default_value = 1.0
+    flat = b.node("GeometryNodeTransform", 3000, -4000)
+    b.feed(flat.inputs["Geometry"], card.outputs["Mesh"])
+    b.feed(flat.inputs["Translation"], (0.0, 0.0, 0.5))
+    b.feed(flat.inputs["Scale"], (1.0, 0.06, 1.0))
+    card_geo = b.store(flat.outputs["Geometry"], ATTR_WING_LOCAL, b.node("GeometryNodeInputPosition", 3000, -4200)
+                       .outputs[0], "FLOAT_VECTOR", x=3200, y=-4000)
+    feathers = b.store(rows, ATTR_WING, b.combine(w_style, t, gi.outputs["Glow"], x=3200, y=-3000), "FLOAT_VECTOR",
+                       x=3300, y=-2400)
+    hang = b.node("GeometryNodeInstanceOnPoints", 3400, -2600)
+    b.feed(hang.inputs["Points"], feathers)
+    b.feed(hang.inputs["Selection"], b.compare("GREATER_THAN", appear, 0.001, x=3200, y=-2800))
+    b.feed(hang.inputs["Instance"], card_geo)
+    b.feed(hang.inputs["Rotation"], rot2.outputs["Rotation"])
+    b.feed(hang.inputs["Scale"], b.combine(wide, wide, long_, x=3200, y=-3300))
+    real = b.node("GeometryNodeRealizeInstances", 3600, -2600)
+    b.feed(real.inputs["Geometry"], hang.outputs["Instances"])
+    bone = b.store(bone, ATTR_WING, b.combine(w_style, t, gi.outputs["Glow"], x=3400, y=700), "FLOAT_VECTOR",
+                   x=3700, y=400)
+    drawn = b.join([real.outputs["Geometry"], bone], x=3800, y=0)
+    shaded = b.node("GeometryNodeSetMaterial", 4000, 0)
+    b.feed(shaded.inputs["Geometry"], drawn)
+    b.feed(shaded.inputs["Material"], gi.outputs["Material"])
+    smooth = b.node("GeometryNodeSetShadeSmooth", 4200, 0)
+    b.feed(smooth.inputs[0], shaded.outputs["Geometry"])
+    b.feed(go.inputs["Geometry"], smooth.outputs[0])
+    return ng
+
+
+def ensure_wings_group():
+    if not _is_current(WINGS_GROUP):
+        build_wings_group()
+    return bpy.data.node_groups[WINGS_GROUP]
 
 
 def build_mist_group():

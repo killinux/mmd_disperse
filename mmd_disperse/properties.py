@@ -1539,6 +1539,28 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
     cloud_light: FloatProperty(name="Light From Above", default=1.0, min=0.0, soft_max=5.0, update=_sync,
                                description="How bright the light pouring through the hole is (the glow colour; 0: "
                                            "none)")
+    # 1.46: wings unfolding from her back
+    wings_enable: BoolProperty(name="Wings", default=False, update=_sync,
+                               description="As the change reaches her shoulder blades two wings unfold from her back, "
+                                           "their feathers growing out one after another from root to tip; once open "
+                                           "they beat once (on the new outfit)")
+    wings_style: EnumProperty(
+        name="Wing Style",
+        items=(("FEATHER", "Feathers", "White feathers (Wing Color), pale at their tips"),
+               ("PETAL", "Petals", "Pink petals going white at their tips"),
+               ("SEQUIN", "Sequins", "Glittering silver sequins"),
+               ("GOLD", "Gold Leaf", "Gilded wings (Victoria's Secret 2026)"),
+               ("BAT", "Bat Wings", "A bat's black webs")),
+        default="FEATHER", update=_sync)
+    wings_span: _distance("Wing Span", "How far each wing reaches out from her back", 11.0)
+    wings_color: FloatVectorProperty(name="Wing Color", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                     default=(0.97, 0.96, 0.93), update=_sync)
+    wings_glow: FloatProperty(name="Wing Glow", default=0.5, min=0.0, soft_max=10.0, update=_sync,
+                              description="How brightly their rims glow (the glow colour)")
+    wings_fall: BoolProperty(name="Fallen Angel", default=False, update=_sync,
+                             description="Just before the big moment the wings fold up and open again after it as "
+                                         "black bat wings (an angel turning into a little devil: give her horns and a "
+                                         "tail in Monster Signs too)")
     # 1.43: steam off the new model
     steam_enable: BoolProperty(name="Body Steam", default=False, update=_sync,
                                description="Steam rises off the new model after the big moment for Steam Time "

@@ -26,6 +26,7 @@ from . import bones  # noqa: E402  (1.42: bones first, then the flesh)
 from . import landing  # noqa: E402  (1.44: how the pieces land, the picture shaking)
 from . import vanish  # noqa: E402  (1.45: the empty clothes falling)
 from . import clouds  # noqa: E402  (1.45: the clouds part over her)
+from . import wings  # noqa: E402  (1.46: wings unfolding from her back)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, SPLAT_MOTIONS, TARGET_GROUP,
                           ensure_node_groups, input_identifiers)
@@ -141,6 +142,7 @@ SIZE_RATIOS = {
     "glass_size": 0.15,
     "grow_ahead": 0.1,
     "flesh_width": 0.2,  # (1.42)
+    "wings_span": 0.55,  # (1.46)
     "steam_size": 0.06,  # (1.43)
     "seam_depth": 0.002,
 }
@@ -677,6 +679,7 @@ def remove_effect(mask):
     pack.remove(mask)  # 1.39
     growth.remove(mask)  # 1.40
     bones.remove(mask)  # 1.42
+    wings.remove(mask)  # 1.46
     compositor.update_shake(bpy.context.scene, None, 0.0, landing.P_SHAKE)  # 1.44
     glass.remove(mask)  # 1.41
     evil.remove_lamps(mask)  # 1.38
@@ -2279,6 +2282,8 @@ def sync(settings):
     packed = pack.sync(settings, mask, next(iter(_models(settings)), None), wave, reach, height)
     growth.sync(settings, mask, _models(settings), height)  # 1.40: what grows out from under the skin
     bone_object = bones.sync(settings, mask, _models(settings), height)  # 1.42: bones first, then the flesh
+    wings.sync(settings, mask, _models(settings), height,
+               mask.get(P_MOMENT, -1) if mask.get(P_MOMENT, -1) >= 0 else big_frame)  # 1.46: wings
     _update_landing(settings, mask, objects)  # 1.44: how the pieces land, the picture shaking
     for ob in objects:  # 1.45: her skin marked on the old outfit for the empty clothes falling
         if ob.type == "MESH" and ob.get(P_ROLE) == "BASE":

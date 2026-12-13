@@ -1354,6 +1354,15 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                description="Black goo takes the outfit over (Venom): tendrils crawl ahead of the edge "
                                            "and sticky strands stretch across gaps. They stick to the body while it "
                                            "dances. Pair it with the undersuit's Symbiote Goo style")
+    # 1.42: the same tendrils as muscle fibres
+    venom_look: EnumProperty(
+        name="Tendril Look",
+        items=(("GOO", "Goo", "Tendrils and strands of wet goo"),
+               ("FIBRES", "Muscle Fibres", "Thin red-and-white muscle fibres lying on her instead: they shoot along "
+                                           "her limbs and wind round them (Coiling Tendrils), and the new outfit "
+                                           "closes over them (a body built of synthetic muscle). Best without strands, "
+                                           "webbing, feelers and pulse; Goo Color is their red")),
+        default="GOO", update=_sync)
     venom_tendrils: IntProperty(name="Tendril Count", default=160, min=0, soft_max=600, update=_sync,
                                 description="About how many tendrils grow over the outfit (each may branch); on a "
                                             "model in many pieces, over its biggest piece and as densely over the "
@@ -1444,6 +1453,17 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                            "bones named as hers, as MMD models' are; 1.38)")
     become_swell_width: _distance("Swell Width", "How far behind the edge the new model has swollen out to its own "
                                                  "shape (wide: its body bulks up as the goo climbs it)", 7.0)
+    # 1.42: and back into her
+    become_back: BoolProperty(name="Turns Back Into Her", default=False, update=_sync,
+                              description="A while after the big moment the new model turns back into her: it "
+                                          "shrinks back to her size and shape (her shape with Swells Out of Her), "
+                                          "then it is gone from its hands, feet and head in to its chest while she "
+                                          "comes back there, strands stretched between the two (Eren coming out of "
+                                          "his titan)")
+    become_back_after: FloatProperty(name="Turns Back After", default=3.0, min=0.0, soft_max=20.0, update=_sync,
+                                     description="Seconds after the big moment it starts turning back")
+    become_back_time: FloatProperty(name="Turning Back Time", default=1.2, min=0.2, soft_max=5.0, update=_sync,
+                                    description="Seconds it takes to turn back into her")
     # 1.40: what grows out from under the skin before she changes (growth.py), lumps moving under her skin
     grow_horns: BoolProperty(name="Horns", default=False, update=_sync,
                              description="Two horns grow out of her head, curving back (a demon, Nezuko awakened)")
@@ -1483,6 +1503,21 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                               description="Lumps move under the old outfit ahead of the edge, more and bigger the "
                                           "nearer it comes, before she swells (The Substance, The Howling; 0: none)")
     bulge_size: _distance("Bulge Size", "How big the lumps under the skin are", 1.6)
+    # 1.42: an eye in her palm; bones first, then the flesh (bones.py)
+    grow_palm_eye: BoolProperty(name="Palm Eye", default=False, update=_sync,
+                                description="A big eye opens in her right palm (Parasyte's Migi)")
+    bones_first: BoolProperty(name="Bones First", default=False, update=_sync,
+                              description="Glowing bones form inside her where the edge comes (spine, ribs, pelvis, "
+                                          "the bones of her arms and legs, the skull: on the new outfit's skeleton) "
+                                          "and the new outfit grows out over them as flesh (with the muscle "
+                                          "undersuit: bone, then muscle, then skin; a titan's body forming)")
+    flesh_width: _distance("Flesh Width", "How far behind the edge the flesh has grown out from the bones to the new "
+                                          "outfit's full shape", 3.0)
+    bone_glow: FloatProperty(name="Bone Glow", default=3.0, min=0.0, soft_max=20.0, update=_sync,
+                             description="How brightly the bones glow (brighter as they form)")
+    bone_color: FloatVectorProperty(name="Bone Color", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                    default=(1.0, 0.86, 0.62), update=_sync,
+                                    description="Color of the bones and their glow")
     # 1.41: the splat storm and the blocks (Old Outfit Exit / New Outfit Entrance)
     dot_chance: FloatProperty(name="Dot Amount", default=0.5, min=0.02, max=1.0, subtype="FACTOR", update=_sync,
                               description="How many of the faces turn into a dot or a brick (a share of them)")

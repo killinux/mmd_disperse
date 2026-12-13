@@ -807,6 +807,7 @@ class MMDDISPERSE_PT_venom(_Panel, bpy.types.Panel):
         op.preset = "VENOM_BECOME"
         layout = layout.column()
         layout.active = s.venom_enable
+        layout.prop(s, "venom_look")  # (1.42)
         col = layout.column(align=True)
         col.prop(s, "venom_tendrils")
         col.prop(s, "venom_length")
@@ -1178,6 +1179,12 @@ class MMDDISPERSE_PT_become(_Panel, bpy.types.Panel):
         sub = col.column(align=True)
         sub.active = s.become_swell
         sub.prop(s, "become_swell_width")
+        col = layout.column(align=True)  # (1.42)
+        col.prop(s, "become_back")
+        sub = col.column(align=True)
+        sub.active = s.become_back
+        sub.prop(s, "become_back_after")
+        sub.prop(s, "become_back_time")
         mask = s.mask
         if mask is not None and not mask.get("mmd_disperse_own_skeleton"):
             layout.label(text="The new outfit follows the old skeleton: these do nothing", icon="INFO")
@@ -1200,9 +1207,11 @@ class MMDDISPERSE_PT_monster(_Panel, bpy.types.Panel):
         col.prop(s, "grow_blades")
         col.prop(s, "grow_plates")
         col.prop(s, "grow_eyes")
+        col.prop(s, "grow_palm_eye")  # (1.42)
         col.prop(s, "grow_tail")
         col = layout.column(align=True)
-        col.active = s.grow_horns or s.grow_blades != "NONE" or s.grow_plates or s.grow_eyes > 0 or s.grow_tail
+        col.active = (s.grow_horns or s.grow_blades != "NONE" or s.grow_plates or s.grow_eyes > 0 or s.grow_tail
+                      or s.grow_palm_eye)
         col.prop(s, "grow_on")
         col.prop(s, "grow_size")
         sub = col.column(align=True)
@@ -1217,6 +1226,13 @@ class MMDDISPERSE_PT_monster(_Panel, bpy.types.Panel):
         sub.active = s.old_bulges > 0.0
         sub.prop(s, "bulge_size")
         layout.prop(s, "first_limb")
+        col = layout.column(align=True)  # (1.42)
+        col.prop(s, "bones_first")
+        sub = col.column(align=True)
+        sub.active = s.bones_first
+        sub.prop(s, "flesh_width")
+        sub.prop(s, "bone_glow")
+        sub.prop(s, "bone_color")
 
 
 class MMDDISPERSE_PT_dots(_Panel, bpy.types.Panel):

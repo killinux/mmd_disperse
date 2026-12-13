@@ -30,7 +30,8 @@ NAME = "MMD Disperse Growth"
 P_GROWTH = "mmd_disperse_growth"  # on our spots' object: the mask of its effect
 P_KEY = "mmd_disperse_growth_key"  # ... and what its spots were worked out from
 # sizes as shares of the model height
-SIZES = {"HORN": 0.1, "BLADE": 0.13, "SAW": 0.2, "PLATE": 0.075, "EYE": 0.03, "TAIL": 0.34}
+SIZES = {"HORN": 0.1, "BLADE": 0.13, "SAW": 0.2, "PLATE": 0.075, "EYE": 0.03, "TAIL": 0.34,
+         "PALM": 0.05}  # (1.42: the eye in her palm)
 PLATES = 9  # plates up the spine
 PLATE_STEP = 0.02  # ... one after another, this share of the height of the edge's way apart, from the waist up
 EYE_GAP = 0.05  # eyes no closer than this share of the height
@@ -51,7 +52,7 @@ def wanted(settings):
         kinds.append(settings.grow_blades)
     if settings.grow_plates:
         kinds.append("PLATE")
-    if settings.grow_eyes > 0:
+    if settings.grow_eyes > 0 or getattr(settings, "grow_palm_eye", False):
         kinds.append("EYE")
     if settings.grow_tail:
         kinds.append("TAIL")
@@ -207,6 +208,17 @@ def spots(model, settings, height):
             root = Vector(body.all[k]) + normal * (0.002 * h)
             length = SIZES["EYE"] * h * size * (0.7 + 0.6 * rnd.random())
             out.append(("EYE", k, root, root + normal * length, root + up * (0.03 * h), length, n))
+    if getattr(settings, "grow_palm_eye", False):  # (1.42) a big eye in her right palm, facing the way it does
+        i = motion.SIDES.index("R")
+        wrist, finger = body.bone(motion.WRISTS[i]), body.bone(motion.FINGERS[i])
+        if wrist is not None and finger is not None:
+            k = body.surface(wrist + (finger - wrist) * 0.55, -up, 0.05 * h, ("HANDS",))
+            if k is not None:
+                normal = body.normal(k)
+                root = Vector(body.all[k]) + normal * (0.002 * h)
+                length = SIZES["PALM"] * h * size
+                out.append(("EYE", k, root, root + normal * length, root + (finger - wrist).normalized() * (0.03 * h),
+                            length, 0))
     if "TAIL" in kinds:
         waist = body.bone(arrival.WAIST_BONES)
         if waist is not None:
@@ -248,7 +260,8 @@ def _weights(body, k):
 def _key(model, settings, height):
     return repr((model.armature.name if model.armature else "", tuple(ob.name for ob in model.meshes),
                  tuple(len(ob.data.vertices) for ob in model.meshes), tuple(wanted(settings)), settings.grow_eyes,
-                 round(settings.grow_size, 4), round(height, 4), settings.grow_on))
+                 round(settings.grow_size, 4), round(height, 4), settings.grow_on,
+                 bool(getattr(settings, "grow_palm_eye", False))))
 
 
 def ensure(settings, mask, model, height, collection):

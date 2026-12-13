@@ -26,6 +26,7 @@ _OFF = dict(
     venom_evil_light=1.0, fly_from="AROUND", lock_flash=0.0, plate_awaken=False, seam_glow=0.0,
     grow_horns=False, grow_blades="NONE", grow_plates=False, grow_eyes=0, grow_tail=False, grow_on="OLD",
     old_bulges=0.0, first_limb="NONE", splat_motion="TORNADO", glass_enable=False,
+    venom_look="GOO", become_back=False, grow_palm_eye=False, bones_first=False,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -1057,6 +1058,42 @@ PRESETS = (
                                         "body forming, synthetic muscles)",
      dict(_OFF, path="SURFACE", seeds="ORIGIN_LIMBS", layer_enable=True, layer_style="MUSCLE",
           layer_width=Height(0.25), edge_glow=False, impact_enable=True)),
+    # 1.42: the rest of round seven: the creature turning back into her, muscle fibres, bones first, the palm eye
+    ("VENOM_BACK", "Symbiote, Becoming It and Back", "She turns into the creature (as Symbiote, Becoming It) and a "
+                                                     "little later back into herself: it shrinks back to her shape "
+                                                     "and is gone from its hands, feet and head in to its chest while "
+                                                     "she comes back there, strands of goo stretched between the two "
+                                                     "(Eren coming out of his titan)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", venom_enable=True, venom_color=(0.006, 0.006, 0.009),
+          old_surface="VEINS", surface_color=(0.006, 0.006, 0.009), layer_enable=True, layer_style="GOO",
+          edge_glow=False, venom_tendrils=240, venom_strands=90, venom_coil=0.45, venom_feelers=True,
+          venom_pulse=1.0, venom_sheen=0.6, venom_drips=True, layer_width=Height(0.2), surface_width=Height(0.18),
+          moment_at="FACE", shot_enable=True, shot_style="CLOSEUP", shot_length=2.6, time_warp="SLOW",
+          warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True, shockwave=False,
+          surface_prelude=1.5, venom_roar_time=1.6, warp_effect=True, use_lock=False, become_fit=True,
+          become_rise=1.3, become_rise_time=0.9, become_roar=True, venom_back=4, venom_back_length=0.45,
+          venom_inertia=1.0, venom_evil_eyes=True, become_swell=True, become_swell_width=Height(0.35),
+          become_back=True, become_back_after=1.5, become_back_time=1.2)),
+    ("MUSCLE_FIBRES", "Muscle Fibres", "From her chest thin red-and-white muscle fibres shoot out along her limbs and "
+                                       "wind round them, and the new outfit closes over them, red muscle first, then "
+                                       "skin (a body built of synthetic muscle)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", venom_enable=True, venom_look="FIBRES",
+          venom_color=(0.42, 0.03, 0.035), venom_tendrils=320, venom_strands=0, venom_webs=False,
+          venom_feelers=False, venom_coil=0.6, venom_pulse=0.0, venom_sheen=0.0, venom_drips=False,
+          venom_thickness=Height(0.0035), venom_length=Height(0.45), venom_speed=2.2, venom_inertia=0.0,
+          layer_enable=True, layer_style="MUSCLE", layer_width=Height(0.3), edge_glow=False)),
+    ("BONES_FIRST", "Bones First", "Glowing bones form inside her from her chest out - spine, ribs, pelvis, the "
+                                   "bones of her arms and legs, the skull - and the new outfit grows out over them, "
+                                   "red muscle first, then skin (a titan forming round its skeleton)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", bones_first=True, flesh_width=Height(0.18), bone_glow=3.0,
+          bone_color=(1.0, 0.86, 0.62), layer_enable=True, layer_style="MUSCLE", layer_width=Height(0.35),
+          edge_glow=False, impact_enable=True)),
+    ("PALM_EYE", "Eye in the Palm", "Her right arm changes first, lumps crawling under its skin, and a big eye opens "
+                                    "in her palm; then the change takes the rest of her (Parasyte's Migi)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", first_limb="RIGHT", grow_palm_eye=True, grow_eye_color=(0.95, 0.75,
+                                                                                                        0.2),
+          grow_glow=3.0, old_bulges=1.2, old_surface="VEINS", surface_color=(0.25, 0.02, 0.05),
+          surface_width=Height(0.15), glow_color=(1.0, 0.3, 0.3))),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)

@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 31  # (1.41: the splat storm and the blocks, the coral surface)
+VERSION = 32  # (1.42: the creature turning back into her)
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -51,6 +51,7 @@ FANGS_GROUP = "MMDDisperse Fangs"  # 1.33 (roar.py): the symbiote's 3D fangs
 SWALLOW_GROUP = "MMDDisperse Swallow"  # 1.34 (swallow.py): the goo swallows her hair
 PACK_GROUP = "MMDDisperse Pack"  # 1.39 (pack.py): mini armour's case, fruit or egg, or its glowing rings
 GROWTH_GROUP = "MMDDisperse Growth"  # 1.40 (growth.py): horns, blades, plates, eyes, a tail out from under the skin
+BONES_GROUP = "MMDDisperse Bones"  # 1.42 (bones.py): glowing bones forming before the flesh grows over them
 
 ATTR_EDGE = "disperse_edge"
 ATTR_LOCK = "disperse_lock"
@@ -163,6 +164,8 @@ VENOM_INPUTS = (
     ("Effect Clock", "NodeSocketBool", False, None, None, None),
     ("Effect Time", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
     ("Back Lag", "NodeSocketVector", (0.0, 0.0, 0.0), None, None, None),
+    # (1.42) the tendrils as muscle fibres: they lie on her (no tip rising off her, as thick at the root as along)
+    ("Fibres", "NodeSocketBool", False, None, None, None),
 )
 
 # Entrances without a front, timed by the mask radius against Clamp Distance (the moment): the evolution flash
@@ -276,6 +279,9 @@ RIDGE_INPUTS = (
     ("Retract Strands", "NodeSocketFloat", 0.0, 0.0, 1e9, None),
     ("Strand Width", "NodeSocketFloat", 0.0, 0.0, 1e9, None),
     ("Strand Snap", "NodeSocketFloat", 0.0, 0.0, 1e9, None),
+    # (1.42) the creature turning back into her: what is outside the ball is gone (the ridge, drops and strands as
+    # above)
+    ("Retract Hide", "NodeSocketBool", False, None, None, None),
 )
 SNAP_STRANDS = (0.55, 10, 0.12, 4.0, 0.3)  # (1.35) the strands: from points this share of the ball's reach or farther
 # out, this many points along each, sagging this share of their length, the free end flying back in this many frames,
@@ -294,11 +300,39 @@ SWELL_INPUTS = (
     ("Swell Object", "NodeSocketObject", None, None, None, None),
     ("Swell Width", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
     ("Swell Done", "NodeSocketFloat", 1e9, 0.0, 1e9, "DISTANCE"),
+    # (1.42) turning back into her: from frame Swell Back over Swell Back Frames (0: never) every point goes back to
+    # where the same part of her is
+    ("Swell Back", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+    ("Swell Back Frames", "NodeSocketFloat", 0.0, 0.0, 1e6, None),
 )
 SWELL_PAST = 0.3  # (1.38) its points swell out slowly at first and a little past their places, then back:
 # s^2 (a - b s), a = 3 + 4 SWELL_PAST, b = 2 + 4 SWELL_PAST (at 0.3: 7 % past at seven eighths of the way) ...
 SWELL_LUMPS = (3.0, 0.5, 1.5)  # ... some sooner, some later: a noise this many times the edge's (Noise Scale) on the
 # rest position gives each this many Swell Widths to that many
+
+# 1.42 (bones.py): bones first, then the flesh. On the bones' mesh: chains of points, each carried by its bone
+ATTR_BONE_AT = "mmdd_bone_at"  # the mask's radius the edge reaches it at
+ATTR_BONE_ALONG = "mmdd_bone_along"  # how far along its bone (0 .. 1; round a rib or the pelvis)
+ATTR_BONE_SIZE = "mmdd_bone_size"  # how thick there (radius; the skull's radius)
+ATTR_BONE_KIND = "mmdd_bone_kind"  # 0 a long bone (knobs at its ends), 1 a rib, 2 the skull, 3 the pelvis
+ATTR_BONE_FRESH = "mmdd_bone_fresh"  # on what is drawn: 1 just formed .. 0 (its material glows brighter when fresh)
+ATTR_BONE_POINT = "mmdd_bone_point"  # on the new outfit's points: the index of their nearest bone point at rest
+BONE_KNOB = 1.7  # a long bone is this many times as thick at its ends (the knobs at the joints) ...
+BONE_END = 0.12  # ... over this share of its length
+BONES_INPUTS = (
+    ("Mask", "NodeSocketObject", None, None, None, None),
+    ("Lead", "NodeSocketFloat", 1.0, -1e9, 1e9, None),
+    ("Span", "NodeSocketFloat", 1.0, 0.0, 1e9, None),
+    ("Linger", "NodeSocketFloat", 1e9, 0.0, 1e9, None),
+    ("Material", "NodeSocketMaterial", None, None, None, None),
+)
+# ... and on the new outfit: each of its points starts at its nearest bone point (ATTR_BONE_POINT into the point cloud
+# the bones' object leaves: Bone Object) and swells out to its own place within Flesh Width behind the edge (0: not at
+# all)
+FLESH_INPUTS = (
+    ("Bone Object", "NodeSocketObject", None, None, None, None),
+    ("Flesh Width", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
+)
 
 # 1.39 (pack.py): mini armour (迷你装甲展开). With Pack the fly-in pieces come out of a pack (Pack Object: where it is,
 # in this object's space): the new outfit folded up small there (Pack Scale of its size about its middle), each piece
@@ -411,7 +445,7 @@ TARGET_INPUTS = FIELD_INPUTS + (
     ("Smoke Size", "NodeSocketFloat", 1.0, 0.0, 1e9, "DISTANCE"),
     ("Smoke Material", "NodeSocketMaterial", None, None, None, None),
 ) + VENOM_INPUTS + SCALE_INPUTS + TIMELINE_INPUTS + EXTRA_INPUTS + SPIRIT_INPUTS + RIDGE_INPUTS + SWELL_INPUTS + \
-    PACK_INPUTS + DOT_INPUTS
+    PACK_INPUTS + DOT_INPUTS + FLESH_INPUTS
 
 BASE_INPUTS = FIELD_INPUTS + (
     ("Shrink", "NodeSocketFloat", 0.08, -10000.0, 10000.0, "DISTANCE"),
@@ -484,6 +518,13 @@ BASE_INPUTS = FIELD_INPUTS + (
     ("Bulges", "NodeSocketFloat", 0.0, 0.0, 100.0, None),
     ("Bulge Size", "NodeSocketFloat", 1.6, 0.0, 1e9, "DISTANCE"),
     ("Bulge Reach", "NodeSocketFloat", 6.0, 0.0, 1e9, "DISTANCE"),
+    # 1.42: the creature turning back into her: from frame Return At over Return Frames (0: never) a ball round Return
+    # Centre (object space) shrinks from Return Reach to nothing as the creature's does (slowly then fast), and the old
+    # outfit is back outside it
+    ("Return At", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+    ("Return Frames", "NodeSocketFloat", 0.0, 0.0, 1e6, None),
+    ("Return Centre", "NodeSocketVector", (0.0, 0.0, 0.0), None, None, None),
+    ("Return Reach", "NodeSocketFloat", 0.0, 0.0, 1e9, None),
 ) + VENOM_INPUTS + SCALE_INPUTS + TIMELINE_INPUTS + EXTRA_INPUTS + SPIRIT_INPUTS + DOT_INPUTS
 
 # The probe takes these from the modifier it stands in for (the new outfit's finale and fly-in settings are
@@ -1119,6 +1160,7 @@ _VENOM_AGE = "mmdd_venom_age"  # scratch: age of the bound point
 _VENOM_RADIUS = "mmdd_venom_radius"  # tube radius (kept on the tubes for the goo material, 1.27)
 _VENOM_S = "mmdd_goo_s"  # 1.27, on the goo's tubes for its material: length along the tendril or strand ...
 _VENOM_V = "mmdd_goo_v"  # ... and the way round it (0 .. 1, from the profile): the smears stay put on a tendril
+_VENOM_RND = "mmdd_goo_rnd"  # 1.42, on the tubes for the fibres' material: each tendril's random number
 
 
 def build_venom_group():
@@ -1218,6 +1260,7 @@ def build_venom_group():
     swell = b.math("MULTIPLY_ADD", b.math("SUBTRACT", 1.0, b.math("DIVIDE", s, b.math("MULTIPLY", length, 0.5, x=700,
                                                                                          y=-300), x=900, y=-300),
                                           x=1100, y=-300, clamp=True), 0.8, 1.0, x=1300, y=-300)
+    swell = b.switch("FLOAT", gi.outputs["Fibres"], swell, 1.0, x=1400, y=-200)  # (1.42: fibres: even)
     # 1.27: bulges pumped along the tendril towards its tip (Tendril Pulse), each tendril on its own beat
     frame0 = clock
     pulse = b.math("MINIMUM", gi.outputs["Tendril Pulse"], 1.0, x=500, y=-650)
@@ -1244,6 +1287,7 @@ def build_venom_group():
     swaying = b.math("MULTIPLY_ADD", b.math("MULTIPLY", flick, pulse, x=1500, y=1150), 0.5, sway, x=1700, y=1150)
     rise = b.math("MULTIPLY", b.math("MULTIPLY", b.math("MULTIPLY", tipness, tipness, x=1100, y=750), swaying,
                                      x=1300, y=750), b.math("MULTIPLY", length, 0.14, x=1300, y=600), x=1500, y=700)
+    rise = b.switch("FLOAT", gi.outputs["Fibres"], rise, 0.0, x=1600, y=800)  # (1.42: fibres lie on her)
 
     # --- Strands: timed by the later of their two ends.
     strand_age = b.math("MINIMUM", age_a, age_b, x=-300, y=-1500)
@@ -1390,6 +1434,7 @@ def build_venom_group():
     placed = b.store(placed, _VENOM_S, b.switch("FLOAT", big, b.switch("FLOAT", strand, s, b.math(
         "MULTIPLY", t, length, x=2000, y=300), x=2100, y=300), s_b, x=2150, y=300), x=2200, y=600)
     placed = b.delete(placed, b.boolean("NOT", shown, x=2100, y=400), "POINT", x=2300, y=600)
+    placed = b.store(placed, _VENOM_RND, rnd, x=2350, y=700)  # (1.42: for the fibres' material)
     webs, placed = b.separate(placed, web, "POINT", x=2400, y=800)
     placed = _remove_attributes(b, placed, VENOM_ATTRS + (_VENOM_AGE,), 2500, 600)
     webs = _remove_attributes(b, webs, VENOM_ATTRS + (_VENOM_AGE, _VENOM_RADIUS), 2600, 1000)
@@ -1474,12 +1519,58 @@ def _swell(b, gi, d, radius, x, y):
     ease = b.math("MULTIPLY", b.math("MULTIPLY", s, s, x=x + 1600, y=y - 1150),
                   b.math("MULTIPLY_ADD", s, -(2.0 + 4.0 * SWELL_PAST), 3.0 + 4.0 * SWELL_PAST, x=x + 1600, y=y - 1000),
                   x=x + 1800, y=y - 1050)
+    # (1.42) turning back into her: from Swell Back over Swell Back Frames all of them go back to where the same part
+    # of her is
+    frame = b.switch("FLOAT", gi.outputs["Effect Clock"], b.node("GeometryNodeInputSceneTime", x + 1000, y - 1500)
+                     .outputs["Frame"], gi.outputs["Effect Time"], x=x + 1200, y=y - 1500)
+    back = b.map_range(frame, gi.outputs["Swell Back"], b.math("ADD", gi.outputs["Swell Back"], b.math(
+        "MAXIMUM", gi.outputs["Swell Back Frames"], 1e-3, x=x + 1000, y=y - 1700), x=x + 1200, y=y - 1650),
+        x=x + 1400, y=y - 1550, smooth=True)
+    back = b.math("MULTIPLY", back, b.compare("GREATER_THAN", gi.outputs["Swell Back Frames"], 0.5, x=x + 1400,
+                                              y=y - 1750), x=x + 1600, y=y - 1600)
+    ease = b.math("MULTIPLY", ease, b.math("SUBTRACT", 1.0, back, x=x + 1800, y=y - 1450), x=x + 2000, y=y - 1300)
     own = b.node("GeometryNodeInputPosition", x + 1400, y - 700).outputs[0]
     place = b.vmath("ADD", hers, b.vmath("SCALE", b.vmath("SUBTRACT", own, hers, x=x + 1600, y=y - 700),
                                          scale=ease, x=x + 1800, y=y - 700), x=x + 2000, y=y - 600)
-    # (those there already are left as they are: to the last bit, their normals too)
-    moving = b.boolean("AND", ok, b.compare("LESS_THAN", s, 1.0, x=x + 1600, y=y - 1300), x=x + 2000, y=y - 200)
+    # (those there already are left as they are: to the last bit, their normals too; not once it turns back)
+    moving = b.boolean("AND", ok, b.boolean("OR", b.compare("LESS_THAN", s, 1.0, x=x + 1600, y=y - 1300),
+                                            b.compare("GREATER_THAN", back, 0.0, x=x + 1800, y=y - 1750),
+                                            x=x + 1900, y=y - 1300), x=x + 2000, y=y - 200)
     return b.set_position(geometry, selection=moving, position=place, x=x + 2200, y=y)
+
+
+def _flesh(b, gi, geometry, d, radius, x, y):
+    """(1.42, bones.py) The new outfit's flesh growing out over the bones: each point from its nearest bone point (its
+    ATTR_BONE_POINT into the point cloud Bone Object leaves: where the bones are now) to its own place within Flesh
+    Width behind the edge, slowly at first, a little past it and back (as the swell). The geometry as it is without a
+    Bone Object, the attribute or a Flesh Width."""
+    info = b.node("GeometryNodeObjectInfo", x, y, transform_space="RELATIVE")
+    b.feed(info.inputs["Object"], gi.outputs["Bone Object"])
+    parts = b.node("GeometryNodeSeparateComponents", x + 200, y)
+    b.feed(parts.inputs["Geometry"], info.outputs["Geometry"])
+    cloud = parts.outputs["Point Cloud"]
+    size = b.node("GeometryNodeAttributeDomainSize", x + 400, y, component="POINTCLOUD")
+    b.feed(size.inputs["Geometry"], cloud)
+    index, has_index = b.named_attribute(ATTR_BONE_POINT, "INT", x=x, y=y - 300)
+    width = gi.outputs["Flesh Width"]
+    ok = b.boolean("AND", b.boolean("AND", has_index, b.compare("GREATER_THAN", size.outputs["Point Count"], 0.5,
+                                                                x=x + 600, y=y), x=x + 800, y=y),
+                   b.compare("GREATER_THAN", width, 0.0, x=x + 600, y=y - 200), x=x + 1000, y=y)
+    sample = b.node("GeometryNodeSampleIndex", x + 400, y - 500, data_type="FLOAT_VECTOR", domain="POINT")
+    b.feed(sample.inputs["Geometry"], cloud)
+    b.feed(_enabled(sample.inputs, "Value")[0], b.node("GeometryNodeInputPosition", x + 200, y - 600).outputs[0])
+    b.feed(sample.inputs["Index"], index)
+    bone = _enabled(sample.outputs, "Value")[0]
+    s = b.math("DIVIDE", b.math("SUBTRACT", radius, d, x=x + 600, y=y - 800),
+               b.math("MAXIMUM", width, 1e-6, x=x + 600, y=y - 950), x=x + 800, y=y - 850, clamp=True)
+    ease = b.math("MULTIPLY", b.math("MULTIPLY", s, s, x=x + 1000, y=y - 900),
+                  b.math("MULTIPLY_ADD", s, -(2.0 + 4.0 * SWELL_PAST), 3.0 + 4.0 * SWELL_PAST, x=x + 1000, y=y - 750),
+                  x=x + 1200, y=y - 850)
+    own = b.node("GeometryNodeInputPosition", x + 1000, y - 600).outputs[0]
+    place = b.vmath("ADD", bone, b.vmath("SCALE", b.vmath("SUBTRACT", own, bone, x=x + 1200, y=y - 600), scale=ease,
+                                         x=x + 1400, y=y - 600), x=x + 1600, y=y - 550)
+    moving = b.boolean("AND", ok, b.compare("LESS_THAN", s, 1.0, x=x + 1200, y=y - 1050), x=x + 1600, y=y - 200)
+    return b.set_position(geometry, selection=moving, position=place, x=x + 1800, y=y)
 
 
 def _dots(b, gi, mesh, age, anchor, incoming, x, y):
@@ -1701,6 +1792,7 @@ def build_target_group(field_group, venom_group):
     d, radius, beat = field["Distance"], field["Radius"], field["Beat"]
     # (1.38) a new creature swells out of her: all below takes its points where they are on their way
     source = _swell(b, gi, d, radius, -4600, 2600)
+    source = _flesh(b, gi, source, d, radius, -4600, 4800)  # (1.42: the flesh growing out over the bones)
 
     sub = b.node("GeometryNodeSubdivideMesh", -1300, 300)
     b.feed(sub.inputs["Mesh"], source)
@@ -2339,6 +2431,17 @@ def build_target_group(field_group, venom_group):
     # The digital rain scrolls with the frame (the material reads it).
     suit = b.switch("GEOMETRY", gi.outputs["Code"], suit, b.store(suit, ATTR_FRAME, b.node(
         "GeometryNodeInputSceneTime", 6400, 1500).outputs["Frame"], x=6500, y=1500), x=6550, y=1000)
+    # (1.42) the creature turning back into her: gone outside the shrinking ball (from its hands, feet and head in;
+    # the drops and strands above are made from it as it was)
+    h_rest, h_has_rest = b.named_attribute(ATTR_REST, "FLOAT_VECTOR", x=6400, y=1800)
+    h_far = b.vmath("DISTANCE", b.switch("VECTOR", h_has_rest, b.node("GeometryNodeInputPosition", 6400, 1950)
+                                         .outputs[0], h_rest, x=6600, y=1850), gi.outputs["Retract Centre"], x=6800,
+                    y=1850)
+    h_out = b.boolean("AND", b.compare("GREATER_THAN", h_far, r_ball, x=7000, y=1850),
+                      b.compare("GREATER_THAN", r_u, 0.0, x=7000, y=2000), x=7200, y=1900)
+    suit = b.switch("GEOMETRY", b.boolean("AND", gi.outputs["Retract Hide"], b.compare(
+        "GREATER_THAN", gi.outputs["Retract Frames"], 0.5, x=7000, y=2150), x=7200, y=2100), suit,
+        b.delete(suit, h_out, "POINT", x=7400, y=1900), x=7600, y=1000)
 
     # --- Wire layer: keep a band around the boundary.
     t = b.math("SUBTRACT", d, radius, x=-700, y=-500)
@@ -4184,8 +4287,25 @@ def build_base_group(field_group, venom_group):
     distance = _old_distance(b, gi, field, -2300, 500)
     # The age (how far the edge has moved on since it passed) is measured on the body and stored, so pieces that
     # leave behind moves away keep the timing of the vertex they came from (a posed distance would change).
+    # (1.42) the creature turning back into her: outside a ball shrinking from Return Reach to nothing she is back, as
+    # if the edge had never come (her pieces long gone)
+    ret_frame = b.switch("FLOAT", gi.outputs["Effect Clock"], b.node("GeometryNodeInputSceneTime", -2900, 900)
+                         .outputs["Frame"], gi.outputs["Effect Time"], x=-2700, y=900)
+    ret_u = b.math("DIVIDE", b.math("SUBTRACT", ret_frame, gi.outputs["Return At"], x=-2500, y=900),
+                   b.math("MAXIMUM", gi.outputs["Return Frames"], 1e-3, x=-2500, y=750), x=-2300, y=850, clamp=True)
+    ret_ball = b.math("MULTIPLY", gi.outputs["Return Reach"], b.math("SUBTRACT", 1.0, b.math(
+        "MULTIPLY", ret_u, ret_u, x=-2100, y=850), x=-1900, y=850), x=-1700, y=850)
+    ret_rest, ret_has_rest = b.named_attribute(ATTR_REST, "FLOAT_VECTOR", x=-2500, y=1150)
+    ret_far = b.vmath("DISTANCE", b.switch("VECTOR", ret_has_rest, b.node("GeometryNodeInputPosition", -2500, 1300)
+                                           .outputs[0], ret_rest, x=-2300, y=1200), gi.outputs["Return Centre"],
+                      x=-2100, y=1150)
+    returned = b.boolean("AND", b.boolean("AND", b.compare("GREATER_THAN", gi.outputs["Return Frames"], 0.5, x=-1900,
+                                                           y=1300),
+                                          b.compare("GREATER_THAN", ret_u, 0.0, x=-1900, y=1150), x=-1700, y=1250),
+                         b.compare("GREATER_THAN", ret_far, ret_ball, x=-1700, y=1100), x=-1500, y=1150)
     geometry = b.store(gi.outputs["Geometry"], ATTR_AGE,
-                       b.math("SUBTRACT", radius, distance, x=-1700, y=-150), x=-1500, y=0)
+                       b.switch("FLOAT", returned, b.math("SUBTRACT", radius, distance, x=-1700, y=-150), -1e6,
+                                x=-1600, y=-100), x=-1500, y=0)
     age = b.named_attribute(ATTR_AGE, "FLOAT", x=-1700, y=-450)[0]
     d = b.math("SUBTRACT", radius, age, x=-1500, y=-450)
     lock = b.named_attribute(ATTR_LOCK, "BOOLEAN", x=-1700, y=-600)[0]
@@ -6451,6 +6571,108 @@ def ensure_growth_group():
     if not _is_current(GROWTH_GROUP):
         build_growth_group()
     return bpy.data.node_groups[GROWTH_GROUP]
+
+
+def build_bones_group():
+    """The bones (bones.py), on the bones' mesh (chains of points, each moved by its bone): each point forms as the
+    mask's radius goes from its At - Lead on over Span, its chain growing from its start to its end (along), and is gone
+    once the radius is Linger past At (the flesh over it). A tube along each chain, thicker at a long bone's ends, a
+    knob at each joint, a ball for the skull; ATTR_BONE_FRESH on them (1 just formed, for the glow). Also, never drawn,
+    all the points where they are now as a point cloud (radius 0): what the new outfit's flesh grows out from."""
+    ng = _new_group(BONES_GROUP, is_modifier=True)
+    _add_socket(ng, "Geometry", "INPUT", "NodeSocketGeometry")
+    for spec in BONES_INPUTS:
+        _add_socket(ng, spec[0], "INPUT", *spec[1:])
+    _add_socket(ng, "Geometry", "OUTPUT", "NodeSocketGeometry")
+    b = _Builder(ng)
+    gi = b.node("NodeGroupInput", -2400, 0)
+    go = b.node("NodeGroupOutput", 2600, 0)
+    info = b.node("GeometryNodeObjectInfo", -2200, 600, transform_space="RELATIVE")
+    b.feed(info.inputs["Object"], gi.outputs["Mask"])
+    radius = b.vmath("DOT_PRODUCT", info.outputs["Scale"], (1 / 3, 1 / 3, 1 / 3), x=-2000, y=600)
+    geo = gi.outputs["Geometry"]
+    at = b.named_attribute(ATTR_BONE_AT, "FLOAT", x=-2200, y=0)[0]
+    along = b.named_attribute(ATTR_BONE_ALONG, "FLOAT", x=-2200, y=-150)[0]
+    size = b.named_attribute(ATTR_BONE_SIZE, "FLOAT", x=-2200, y=-300)[0]
+    kind = b.named_attribute(ATTR_BONE_KIND, "FLOAT", x=-2200, y=-450)[0]
+    span = b.math("MAXIMUM", gi.outputs["Span"], 1e-6, x=-2000, y=-600)
+    since = b.math("SUBTRACT", radius, b.math("SUBTRACT", at, gi.outputs["Lead"], x=-2000, y=0), x=-1800, y=0)
+    g = b.math("DIVIDE", since, span, x=-1600, y=0, clamp=True)
+    # (a chain grows from its start to its end)
+    grown = b.math("DIVIDE", b.math("SUBTRACT", b.math("MULTIPLY", g, 1.15, x=-1400, y=0), along, x=-1200, y=0), 0.15,
+                   x=-1000, y=0, clamp=True)
+    gone = b.math("SUBTRACT", 1.0, b.math("DIVIDE", b.math("SUBTRACT", b.math("SUBTRACT", radius, at, x=-1800, y=-800),
+                                                           gi.outputs["Linger"], x=-1600, y=-800), span, x=-1400,
+                                          y=-800, clamp=True), x=-1200, y=-800)
+    f = b.math("MULTIPLY", b.math("MULTIPLY", grown, gone, x=-800, y=-200),
+               b.compare("GREATER_THAN", radius, 0.0, x=-1000, y=-350), x=-700, y=-250)  # (none before it sets off)
+    fresh = b.math("SUBTRACT", 1.0, b.math("DIVIDE", since, b.math("MULTIPLY", span, 4.0, x=-1400, y=-1000),
+                                           x=-1200, y=-1000, clamp=True), x=-1000, y=-1000)
+    geo = b.store(geo, ATTR_BONE_FRESH, fresh, x=-800, y=300)
+    # all the points, never drawn: what the flesh grows out from
+    cloud = b.node("GeometryNodeMeshToPoints", -600, 1000, mode="VERTICES")
+    b.feed(cloud.inputs["Mesh"], gi.outputs["Geometry"])
+    cloud.inputs["Radius"].default_value = 0.0
+    # thicker at a long bone's ends: 1 + (KNOB - 1) (e^-(along / END)^2 + e^-((1 - along) / END)^2)
+    long_bone = b.compare("LESS_THAN", kind, 0.5, x=-1000, y=-1300)
+    ends = b.math("ADD", b.math("EXPONENT", b.math("MULTIPLY", b.math("POWER", b.math("DIVIDE", along, BONE_END,
+                                                                                      x=-1400, y=-1500), 2.0,
+                                                                      x=-1200, y=-1500), -1.0, x=-1000, y=-1500),
+                                x=-800, y=-1500),
+                 b.math("EXPONENT", b.math("MULTIPLY", b.math("POWER", b.math("DIVIDE", b.math(
+                     "SUBTRACT", 1.0, along, x=-1600, y=-1700), BONE_END, x=-1400, y=-1700), 2.0, x=-1200, y=-1700),
+                     -1.0, x=-1000, y=-1700), x=-800, y=-1700), x=-600, y=-1600)
+    shape = b.switch("FLOAT", long_bone, 1.0, b.math("MULTIPLY_ADD", ends, BONE_KNOB - 1.0, 1.0, x=-400, y=-1600),
+                     x=-200, y=-1500)
+    r = b.math("MULTIPLY", b.math("MULTIPLY", size, shape, x=0, y=-1400), f, x=200, y=-1300)
+    shown = b.compare("GREATER_THAN", f, 0.001, x=-600, y=-300)
+    skull = b.compare("GREATER_THAN", b.math("ABSOLUTE", b.math("SUBTRACT", kind, 2.0, x=-800, y=-500), x=-600,
+                                             y=-500), 0.5, x=-400, y=-500)  # (true: not the skull)
+    chains = b.delete(geo, b.boolean("NOT", b.boolean("AND", shown, skull, x=-200, y=-300), x=0, y=-300), "POINT",
+                      x=200, y=200)
+    curve = b.node("GeometryNodeMeshToCurve", 400, 200)
+    b.feed(curve.inputs["Mesh"], chains)
+    width = b.node("GeometryNodeSetCurveRadius", 600, 200)
+    b.feed(width.inputs["Curve"], curve.outputs["Curve"])
+    b.feed(width.inputs["Radius"], r)
+    profile = b.node("GeometryNodeCurvePrimitiveCircle", 600, -100, mode="RADIUS")
+    profile.inputs["Resolution"].default_value = 8
+    profile.inputs["Radius"].default_value = 1.0
+    tubes = b.curve_to_mesh(width.outputs["Curve"], profile.outputs["Curve"], x=800, y=200)
+    # a knob at each end of a long bone, a ball for the skull
+    end_point = b.boolean("OR", b.compare("LESS_THAN", along, 0.01, x=-400, y=-1900),
+                          b.compare("GREATER_THAN", along, 0.99, x=-400, y=-2050), x=-200, y=-1950)
+    knob_at = b.boolean("AND", shown, b.boolean("OR", b.boolean("NOT", skull, x=-200, y=-2200),
+                                                b.boolean("AND", long_bone, end_point, x=0, y=-2000), x=200, y=-2100),
+                        x=400, y=-2000)
+    knob_r = b.switch("FLOAT", skull, b.math("MULTIPLY", size, f, x=200, y=-2400),
+                      b.math("MULTIPLY", r, 1.05, x=200, y=-2550), x=400, y=-2450)
+    dots = b.node("GeometryNodeMeshToPoints", 600, -1800, mode="VERTICES")
+    b.feed(dots.inputs["Mesh"], geo)
+    b.feed(dots.inputs["Selection"], knob_at)
+    ball = b.node("GeometryNodeMeshIcoSphere", 600, -2100)
+    ball.inputs["Subdivisions"].default_value = 2
+    ball.inputs["Radius"].default_value = 1.0
+    on = b.node("GeometryNodeInstanceOnPoints", 800, -1800)
+    b.feed(on.inputs["Points"], dots.outputs["Points"])
+    b.feed(on.inputs["Instance"], ball.outputs["Mesh"])
+    b.feed(on.inputs["Scale"], b.combine(knob_r, knob_r, knob_r, x=600, y=-2400))
+    knobs = b.node("GeometryNodeRealizeInstances", 1000, -1800)
+    b.feed(knobs.inputs["Geometry"], on.outputs["Instances"])
+    drawn = b.join([tubes, knobs.outputs["Geometry"]], x=1200, y=0)
+    smooth = b.node("GeometryNodeSetShadeSmooth", 1400, 0)
+    b.feed(smooth.inputs[0], drawn)
+    shaded = b.node("GeometryNodeSetMaterial", 1600, 0)
+    b.feed(shaded.inputs["Geometry"], smooth.outputs["Geometry"])
+    b.feed(shaded.inputs["Material"], gi.outputs["Material"])
+    b.feed(go.inputs["Geometry"], b.join([shaded.outputs["Geometry"], cloud.outputs["Points"]], x=2000, y=0))
+    return ng
+
+
+def ensure_bones_group():
+    if not _is_current(BONES_GROUP):
+        build_bones_group()
+    return bpy.data.node_groups[BONES_GROUP]
 
 
 def build_mist_group():

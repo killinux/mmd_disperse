@@ -36,6 +36,10 @@ TONGUE_WAVE = (math.radians(4.0), 1.5, 1.2, 0.3)  # its tongue lashes: each bone
 # the last number its share there), this many waves a second, this many waves along it
 TONGUE_TIMES = (0.3, 0.5)  # ... swelling in this many seconds, dying away in this many at the end
 HIPS = ("下半身", "lower body", "LowerBody", "Hips", "hips", "pelvis", "J_Bip_C_Hips") + motion.HIPS
+# 1.42: turning back into her (Turns Back Into Her): in the first BACK_SHRINK of the time it shrinks back to her size
+# (and with Swells Out of Her to her shape); from BACK_GONE of it on it is gone from its far ends in while she is back
+BACK_SHRINK = 0.4
+BACK_GONE = 0.3
 
 
 def own_skeleton(base, target, followers=()):
@@ -145,21 +149,37 @@ def _empty(name, mask, collection):
     return empty
 
 
-def size_expression(settings, fit, moment, fps):
+def back_frames(settings, moment, fps, whole=None):
+    """(1.42) (first frame, frames) the new model turns back into her over (Turns Back Into Her, Turns Back After
+    seconds after the big moment at frame `moment`, not before frame `whole`: the last of her gone, all of it there);
+    None when it does not (or there is no moment)."""
+    if moment is None or moment < 0 or not getattr(settings, "become_back", False):
+        return None
+    start = float(moment) + max(float(getattr(settings, "become_back_after", 3.0)), 0.0) * fps
+    if whole is not None:
+        start = max(start, float(whole))
+    return start, max(float(getattr(settings, "become_back_time", 1.2)) * fps, 2.0)
+
+
+def size_expression(settings, fit, moment, fps, back=None):
     """The driver expression of the new model's size over the frames: `fit`, rising to Rises To times that from just
-    before the big moment at frame `moment` (None: no moment; then, or without a rise, the number alone)."""
+    before the big moment at frame `moment` (None: no moment; then, or without a rise, the number alone), and back to
+    `fit` as it turns back into her (1.42: `back`, back_frames)."""
     rise = float(getattr(settings, "become_rise", 1.0))
     if moment is None or abs(rise - 1.0) <= 1e-4:
         return "%.6f" % fit
     took = max(float(getattr(settings, "become_rise_time", 0.8)), 0.05) * fps
     start = float(moment) - RISE_LEAD * fps
-    return "%.6f * (1 + %.5f * smoothstep(%.2f, %.2f, frame))" % (fit, rise - 1.0, start, start + took)
+    grow = "smoothstep(%.2f, %.2f, frame)" % (start, start + took)
+    if back is not None:
+        grow += " * (1 - smoothstep(%.2f, %.2f, frame))" % (back[0], back[0] + BACK_SHRINK * back[1])
+    return "%.6f * (1 + %.5f * %s)" % (fit, rise - 1.0, grow)
 
 
-def _size(settings, mask, arm, base, fit, moment, fps, collection):
+def _size(settings, mask, arm, base, fit, moment, fps, collection, back=None):
     """The new model's size: an empty whose matrix its root bones are multiplied by (pose space), scaled by the size
     of the moment about the point on the floor under the old model's hips."""
-    expression = size_expression(settings, fit, moment, fps)
+    expression = size_expression(settings, fit, moment, fps, back)
     if "frame" not in expression and abs(fit - 1.0) <= 1e-6:
         return None  # (its own size all along: nothing to do)
     size = _empty(SIZE, mask, collection)
@@ -197,10 +217,10 @@ def _size(settings, mask, arm, base, fit, moment, fps, collection):
     return size
 
 
-def sync(settings, mask, models, moment):
+def sync(settings, mask, models, moment, back=None):
     """The new model's size (Fit to Old Model), its rise and its roar from the big moment at frame `moment` (Rises
-    To, Roars; None: no moment, neither) as the panel says; all taken off when there is no new model with a skeleton
-    of its own."""
+    To, Roars; None: no moment, neither) as the panel says, back to her size as it turns back into her (`back`:
+    back_frames; 1.42); all taken off when there is no new model with a skeleton of its own."""
     from .roar import _neck, _tilt_sign
 
     if mask is None:
@@ -215,7 +235,7 @@ def sync(settings, mask, models, moment):
     scene = settings.id_data
     fps = scene.render.fps / scene.render.fps_base
     collection = mask.users_collection[0] if mask.users_collection else scene.collection
-    _size(settings, mask, arm, base, factor(settings, base, target), moment, fps, collection)
+    _size(settings, mask, arm, base, factor(settings, base, target), moment, fps, collection, back)
     # --- it roars: its head back, its tongue lashing
     if moment is None or not getattr(settings, "become_roar", False):
         return

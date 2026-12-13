@@ -22,6 +22,7 @@ from . import growth  # noqa: E402  (1.40: horns, blades, plates, eyes, a tail o
 from . import colors as rgb  # noqa: E402  (1.41: the outfits' face colours, for the splat storm and the blocks)
 from . import glass  # noqa: E402  (1.41: the liquid glass lens)
 from . import pack  # noqa: E402  (1.39: mini armour's pack)
+from . import bones  # noqa: E402  (1.42: bones first, then the flesh)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, SPLAT_MOTIONS, TARGET_GROUP,
                           ensure_node_groups, input_identifiers)
@@ -136,6 +137,7 @@ SIZE_RATIOS = {
     "splat_rise": 0.4,
     "glass_size": 0.15,
     "grow_ahead": 0.1,
+    "flesh_width": 0.2,  # (1.42)
     "seam_depth": 0.002,
 }
 LOCK_TIME = 0.03  # (1.39) a piece's flash fades as the front moves this share of the model height on
@@ -582,6 +584,7 @@ def _cleanup_mesh(ob):
         arrival.remove(ob)
         launch.remove(ob)
         rgb.remove(ob)  # (1.41)
+        bones.clear(ob)  # (1.42)
         venom.remove(ob)
         spirit.remove_limbs(ob)
     for key in (P_MASK, P_ROLE, P_REST, P_ARM):
@@ -666,6 +669,7 @@ def remove_effect(mask):
     swell.remove(mask)  # 1.38
     pack.remove(mask)  # 1.39
     growth.remove(mask)  # 1.40
+    bones.remove(mask)  # 1.42
     glass.remove(mask)  # 1.41
     evil.remove_lamps(mask)  # 1.38
     clock.remove(mask)  # 1.30
@@ -677,9 +681,10 @@ def remove_effect(mask):
         bpy.data.actions.remove(action)
     if not any(ob.type == "EMPTY" and ob.name.startswith(MASK_NAME) for ob in bpy.data.objects):
         particles.remove_assets()
-        goo = bpy.data.materials.get(materials.GOO_MATERIAL)
-        if goo is not None and goo.users == 0:
-            bpy.data.materials.remove(goo)
+        for name in (materials.GOO_MATERIAL, materials.FIBRE_MATERIAL):  # (1.42: and the muscle fibres')
+            goo = bpy.data.materials.get(name)
+            if goo is not None and goo.users == 0:
+                bpy.data.materials.remove(goo)
 
 
 # --------------------------------------------------------------------------- settings -> scene
@@ -755,10 +760,7 @@ def _update_layer(ob, settings):
     when = _retract_frames(settings, settings.mask) if goo is not None else None
     centre = _retract_centre(ob) if when is not None else None
     if centre is not None:  # (1.29: the goo snaps back into her chest: from the farthest vertex in)
-        co = np.empty(len(ob.data.vertices) * 3, dtype=np.float32)
-        ob.data.vertices.foreach_get("co", co)
-        far = float(np.linalg.norm(co.reshape(-1, 3) - np.array(centre, dtype=np.float32), axis=1).max()) if len(
-            co) else height
+        far = _far_from(ob, centre) if len(ob.data.vertices) else height
         retract = (tuple(centre), far + RETRACT_RIM * height, RETRACT_RIM * height, when[0], when[1])
     mask = settings.mask  # (1.37: the drawn eyes turning evil from the big moment)
     turning = evil.look(settings, mask.get(P_MOMENT) if mask is not None else None) if eyes is not None else None
@@ -770,25 +772,31 @@ def _update_layer(ob, settings):
                                    settings.mask, turning, muscle=settings.layer_style == "MUSCLE")
         else:
             materials.remove_layer(mat)
-    _update_ridge(ob, retract if settings.layer_enable else None, height)
+    ridge = retract if settings.layer_enable else None
+    back = _back_retract(ob, settings) if ridge is None else None  # (1.42: the creature turning back into her)
+    _update_ridge(ob, back if back is not None else ridge, height, back is not None,
+                  back is not None and (goo is None or not settings.layer_enable))
 
 
-def _update_ridge(ob, retract, height):
+def _update_ridge(ob, retract, height, hide=False, plain=False):
     """(1.31) The ridge of goo at the edge it snaps back from on mesh `ob` of the new outfit (node_groups.RIDGE_INPUTS
     of our modifier): the ball the coat is left in as `retract` says (object space, as the material's; None: no
-    ridge), RETRACT_RIDGE of her height (`height`, object units) high."""
+    ridge), RETRACT_RIDGE of her height (`height`, object units) high. With `hide` (1.42: the creature turning back
+    into her) what is outside the ball is gone; `plain` (no goo on it): no ridge, no drops, only the strands."""
     for mod in ob.modifiers:
         group = mod.node_group if mod.type == "NODES" else None
         ids = input_identifiers(group) if group is not None and group.name == TARGET_GROUP else {}
         if ids.get("Retract Ridge") is None:
             continue
-        mod[ids["Retract Ridge"]] = RETRACT_RIDGE * height if retract is not None else 0.0
+        if ids.get("Retract Hide") is not None:
+            mod[ids["Retract Hide"]] = bool(hide and retract is not None)
+        mod[ids["Retract Ridge"]] = RETRACT_RIDGE * height if retract is not None and not plain else 0.0
         if retract is not None:
             mod[ids["Retract Centre"]] = tuple(float(c) for c in retract[0])
             mod[ids["Retract Reach"]] = float(retract[1])
             mod[ids["Retract Width"]] = float(retract[2])
         if ids.get("Retract Drops") is not None:  # (1.32: the drops flung off its edge, spread over her area)
-            on = retract is not None
+            on = retract is not None and not plain
             mod[ids["Retract Drops"]] = RETRACT_DROPS[0] / (BODY_AREA * height * height) if on else 0.0
             mod[ids["Drop Size"]] = RETRACT_DROPS[1] * height if on else 0.0
             mod[ids["Drop Fling"]] = RETRACT_DROPS[2] * height if on else 0.0
@@ -796,6 +804,8 @@ def _update_ridge(ob, retract, height):
                 mod[ids["Drop Material"]] = materials.ensure_goo_material()
         if ids.get("Retract Strands") is not None:  # (1.35: strands left stretched from her limbs' far ends)
             on = retract is not None
+            if on and ids.get("Drop Material") is not None:  # (1.42: also when there are no drops)
+                mod[ids["Drop Material"]] = materials.ensure_goo_material()
             mod[ids["Retract Strands"]] = (RETRACT_STRANDS[0] / (RETRACT_STRANDS[3] * BODY_AREA * height * height)
                                            if on else 0.0)
             mod[ids["Strand Width"]] = RETRACT_STRANDS[1] * height if on else 0.0
@@ -827,6 +837,48 @@ def _retract_frames(settings, mask):
     scene = settings.id_data
     fps = scene.render.fps / scene.render.fps_base
     return float(moment) + settings.venom_retract_after * fps, max(RETRACT * fps, 2.0)
+
+
+def _back_frames(settings, mask):
+    """(1.42) (first frame, frames) the creature turns back into her over (become.back_frames: not before the last
+    of her is gone), or None (not turning back, no creature on a skeleton of its own, no big moment yet)."""
+    if mask is None or not mask.get(P_OWN):
+        return None
+    scene = settings.id_data
+    whole = None
+    if mask.get(P_GONE) is not None:  # (her last faces go Delete Behind past it, the edge's noise later still)
+        whole = _frame_at(mask, float(mask[P_GONE]) + settings.base_delete_offset + settings.noise_amount)
+        curves = _scale_curves(mask) if whole is None else []
+        if curves and len(curves[0].keyframe_points):
+            whole = float(curves[0].keyframe_points[-1].co[0])
+    return become.back_frames(settings, mask.get(P_MOMENT, -1), scene.render.fps / scene.render.fps_base, whole)
+
+
+def _back_gone(back):
+    """(first frame, frames) the creature is gone and she is back over, from its far ends in (1.42)."""
+    return back[0] + become.BACK_GONE * back[1], (1.0 - become.BACK_GONE) * back[1]
+
+
+def _far_from(ob, centre):
+    """The farthest of mesh `ob`'s points from `centre` at rest (object space)."""
+    co = np.empty(len(ob.data.vertices) * 3, dtype=np.float32)
+    ob.data.vertices.foreach_get("co", co)
+    if not len(co):
+        return 0.0
+    return float(np.linalg.norm(co.reshape(-1, 3) - np.array(tuple(centre), dtype=np.float32), axis=1).max())
+
+
+def _back_retract(ob, settings):
+    """(1.42) The ball the creature's mesh `ob` is left in as it turns back into her, as _update_layer's `retract`:
+    (centre, radius, width, first frame, frames) in its object space; None when it does not turn back."""
+    back = _back_frames(settings, settings.mask)
+    if back is None or ob.get(P_ROLE) != "TARGET":
+        return None
+    centre = _retract_centre(ob)
+    if centre is None:
+        return None
+    height = max(settings.size_reference, 1e-3) / _object_scale(ob)
+    return (tuple(centre), _far_from(ob, centre) + RETRACT_RIM * height, RETRACT_RIM * height) + _back_gone(back)
 
 
 def _retract_centre(ob):
@@ -1273,6 +1325,10 @@ def _update_venom(settings, mask, objects):
         values = venom.field_values(ob, mask.matrix_world.translation, arrival_path)
         poses, key = venom.sample_poses(scene, ob, frames, objects) if settings.venom_strands > 0 else ([], None)
         venom.build(ob, values, settings, height, scene, poses, key, ob == back, counts[ob.name])
+    if settings.venom_look == "FIBRES":  # (1.42: muscle fibres)
+        fibres = materials.ensure_fibre_material()
+        materials.update_fibre_material(settings.venom_color)
+        return fibres
     goo = materials.ensure_goo_material()
     materials.update_goo_material(settings.venom_color, GOO_CELL * height, settings.venom_metallic,
                                   settings.venom_sheen, settings.venom_pulse)
@@ -1764,10 +1820,11 @@ def sync(settings):
     big_frame = _big_frame(settings, mask, wave_big)
     held = finish.hold(settings, mask, _models(settings), big_frame)  # 1.12: the finishing pose holds everything still
     timewarp.sync(settings, mask, _models(settings), big_frame, held)
-    become.sync(settings, mask, _models(settings), big_frame)  # 1.36: the new creature's size, its rise and its roar
+    back = _back_frames(settings, mask)  # 1.42: and turning back into her
+    become.sync(settings, mask, _models(settings), big_frame, back)  # 1.36: the new creature's size, its rise and its roar
     evil.sync(settings, mask, [ob for ob in objects if ob.type == "MESH" and ob.get(P_ROLE) == "TARGET"],
               [ob for ob in objects if ob.type == "MESH"], bool(mask.get(P_OWN)), big_frame)  # 1.37: its eyes turn
-    evil.sync_lamps(settings, mask, _evil_spots(settings, mask, objects), big_frame)  # 1.38: and light her face
+    evil.sync_lamps(settings, mask, _evil_spots(settings, mask, objects), big_frame, back)  # 1.38: and light her face
     swollen = swell.sync(settings, mask, _models(settings))  # 1.38: the new creature swells out of her
     replay.sync(settings, mask, big_frame)  # 1.12: the tape look of Rewind and Replay
     update_white_flash(settings)
@@ -1935,6 +1992,7 @@ def sync(settings):
         "Venom Material": goo,
         "Tendril Pulse": settings.venom_pulse,
         "Goo Drips": settings.venom_drips,
+        "Fibres": settings.venom_look == "FIBRES",  # 1.42
         "Effect Clock": clock.has_time(mask),  # 1.30 (the time itself: a driver on Effect Time, below)
         "Back Emerge": BACK_EMERGE * height,
         "Back Grow": BACK_GROW * height,
@@ -2147,6 +2205,7 @@ def sync(settings):
     # 1.39: mini armour's pack, carried by the old model (or the new one alone)
     packed = pack.sync(settings, mask, next(iter(_models(settings)), None), wave, reach, height)
     growth.sync(settings, mask, _models(settings), height)  # 1.40: what grows out from under the skin
+    bone_object = bones.sync(settings, mask, _models(settings), height)  # 1.42: bones first, then the flesh
     glass.sync(settings, mask, height, wave)  # 1.41: the liquid glass lens on a sweeping edge
     materials.update_plain_glow(materials.SEAM_MATERIAL, settings.seam_color, settings.seam_glow)
     moment_frame = mask.get(P_MOMENT, -1)
@@ -2183,6 +2242,18 @@ def sync(settings):
                 own["Launch Space"] = launch.space(ob)
         if role == "BASE" and gone_at is not None:  # (1.36: nothing of hers floats on where she was)
             own["Retract At"], own["Retract Frames"] = gone_at
+        if back is not None and role == "TARGET":  # (1.42: the creature turning back into her)
+            own["Swell Back"], own["Swell Back Frames"] = back[0], become.BACK_SHRINK * back[1]
+            own["Retract At"], own["Retract Frames"] = _back_gone(back)
+        elif role in ("BASE", "TARGET"):
+            own["Swell Back"], own["Swell Back Frames"] = 1e9, 0.0
+        back_centre = _retract_centre(ob) if back is not None and role == "BASE" else None
+        if back_centre is not None:  # (... she is back outside a ball shrinking to her chest)
+            own["Return At"], own["Return Frames"] = _back_gone(back)
+            own["Return Centre"] = tuple(back_centre)
+            own["Return Reach"] = _far_from(ob, back_centre) + RETRACT_RIM * height / s
+        elif role == "BASE":
+            own["Return At"], own["Return Frames"] = 1e9, 0.0
         if role == "BASE":
             own["Split Offset"], own["Figurine Offset"] = _beside(settings, height)
             brooch = mask.get(P_BROOCH)
@@ -2200,6 +2271,8 @@ def sync(settings):
                 "Swell Object": swollen.get(ob.name),  # (1.38; None: the input stays as it was, Swell Width 0)
                 "Swell Width": settings.become_swell_width if ob.name in swollen else 0.0,
                 "Swell Done": swell_done,  # (all of it out by the big moment)
+                "Bone Object": bone_object,  # (1.42; None: the input stays as it was, Flesh Width 0)
+                "Flesh Width": settings.flesh_width if bone_object is not None else 0.0,
                 "Pack Object": packed,  # (1.39; None: the input stays as it was, Pack off)
                 "Awake At": moment if settings.plates and settings.plate_awaken else 1e9,
                 "Awake Span": AWAKE_SPAN * wave,

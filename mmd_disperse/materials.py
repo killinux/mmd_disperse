@@ -995,6 +995,66 @@ def ensure_goo_material():
     return mat
 
 
+FIBRE_MATERIAL = "MMD Disperse Fibres"  # 1.42: the tendrils as muscle fibres
+FIBRE_TENDON = (0.85, 0.78, 0.72)  # white tendons: this colour ...
+FIBRE_WHITE = 0.22  # ... on this share of the fibres ...
+FIBRE_BANDS = (36.0, 0.86)  # ... and in pale bands along the others, one every this many of their radii, this share
+# of the way into each
+
+
+def ensure_fibre_material():
+    """(1.42) Muscle fibres: wet red (Goo Color, update_fibre_material), some of them white tendons, the others with
+    pale bands along them (by the coordinates the venom group leaves on its tubes: along, radius, a random number)."""
+    mat = bpy.data.materials.get(FIBRE_MATERIAL)
+    if mat is not None:
+        return mat
+    mat = bpy.data.materials.new(FIBRE_MATERIAL)
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = _new(nt, "ShaderNodeOutputMaterial", "Output", 600, 0)
+    bsdf = _new(nt, "ShaderNodeBsdfPrincipled", "Fibre BSDF", 300, 0)
+    _set_input(bsdf, ("Roughness",), 0.35)
+    _set_input(bsdf, ("Subsurface Weight", "Subsurface"), 0.12)
+    _set_input(bsdf, ("Subsurface Radius",), (1.0, 0.2, 0.1))
+    _set_input(bsdf, ("Coat Weight", "Clearcoat"), 0.5)
+    _set_input(bsdf, ("Coat Roughness", "Clearcoat Roughness"), 0.1)
+    along = _new(nt, "ShaderNodeAttribute", "Fibre S", -1400, 100, attribute_type="GEOMETRY",
+                 attribute_name="mmdd_goo_s").outputs["Fac"]
+    radius = _new(nt, "ShaderNodeAttribute", "Fibre Radius", -1400, -100, attribute_type="GEOMETRY",
+                  attribute_name="mmdd_venom_radius").outputs["Fac"]
+    rnd = _new(nt, "ShaderNodeAttribute", "Fibre Random", -1400, -300, attribute_type="GEOMETRY",
+               attribute_name="mmdd_goo_rnd").outputs["Fac"]
+
+    def m(op, a, b=None, x=-1000, y=0, clamp=False):
+        return _math(nt, "MMDD Fibre", op, a, b, x=x, y=y, clamp=clamp)
+
+    phase = m("FRACT", m("DIVIDE", along, m("MULTIPLY", m("MAXIMUM", radius, 1e-6, x=-1200, y=-100),
+                                                FIBRE_BANDS[0], x=-1100, y=-100), x=-1000, y=0), x=-800, y=0)
+    band = _smooth_node(nt, "MMDD Fibre Band", phase, FIBRE_BANDS[1], FIBRE_BANDS[1] + 0.06, -600, 0)
+    tendon = _smooth_node(nt, "MMDD Fibre Tendon", rnd, 1.0 - FIBRE_WHITE - 0.01, 1.0 - FIBRE_WHITE, -600, -300)
+    white = m("MAXIMUM", band, tendon, x=-400, y=-100)
+    mix = _new(nt, "ShaderNodeMixRGB", "Fibre Color", 0, 0, blend_type="MIX")
+    mix.inputs[1].default_value = (0.45, 0.03, 0.035, 1.0)
+    mix.inputs[2].default_value = FIBRE_TENDON + (1.0,)
+    nt.links.new(white, mix.inputs[0])
+    nt.links.new(mix.outputs[0], bsdf.inputs["Base Color"])
+    nt.links.new(bsdf.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+def update_fibre_material(color):
+    """(1.42) The fibres' red (the panel's Goo Color)."""
+    mat = bpy.data.materials.get(FIBRE_MATERIAL)
+    node = mat.node_tree.nodes.get("Fibre Color") if mat is not None and mat.node_tree is not None else None
+    if node is not None:
+        node.inputs[1].default_value = tuple(color)[:3] + (1.0,)
+        bsdf = mat.node_tree.nodes.get("Fibre BSDF")
+        if bsdf is not None:
+            _set_input(bsdf, ("Subsurface Color",), tuple(color)[:3] + (1.0,))
+
+
 P_REVISION = "mmd_disperse_revision"  # (1.33) on a material of ours made once: what its nodes are (made again if not)
 TONGUE_REVISION = 2  # (1.33) bumped when the tongue's nodes change: made again
 TONGUE_MEAT = ((0.3, 0.03, 0.045), (0.075, 0.006, 0.012))  # 1.33: meat red, and darker: at its root (in the mouth),
@@ -8987,6 +9047,56 @@ def update_growth_material(bone, glow, eye):
     nodes["MMDD_Glow"].outputs[0].default_value = tuple(glow) + (1.0,)
     nodes["MMDD_Eye"].outputs[0].default_value = tuple(eye) + (1.0,)
     mat.diffuse_color = tuple(bone) + (1.0,)
+
+
+# --- 1.42, the bones forming before the flesh (bones.py)
+BONES_MATERIAL = "MMD Disperse Bones"
+BONE_FRESH_GLOW = 2.5  # a bone just formed glows this many times as brightly ...
+BONE_RIM_GLOW = 1.5  # ... and its rims (turned away from the camera) this much more, like an X-ray
+
+
+def ensure_bones_material():
+    """(1.42) The bones (bones.py): ivory, glowing in their colour (update_bones_material: Bone Color, Bone Glow),
+    brighter just as they form (ATTR_BONE_FRESH) and at their rims."""
+    from .node_groups import ATTR_BONE_FRESH
+
+    mat, nt, out = _fresh(BONES_MATERIAL)
+    if mat is None:
+        return bpy.data.materials[BONES_MATERIAL]
+    s = _Nodes(nt)
+    m = s.math
+    colour = s.node("ShaderNodeRGB", -1200, 400)
+    colour.name = colour.label = "MMDD_Bone"
+    glow = s.node("ShaderNodeValue", -1200, 200)
+    glow.name = glow.label = "MMDD_Bone_Glow"
+    fresh = s.attribute(ATTR_BONE_FRESH, -1200, 0).outputs["Fac"]
+    rim = s.node("ShaderNodeLayerWeight", -1200, -250)
+    rim.inputs["Blend"].default_value = 0.4
+    strength = m("MULTIPLY", glow.outputs[0], m("ADD", m("MULTIPLY_ADD", fresh, BONE_FRESH_GLOW - 1.0, 1.0, x=-900,
+                                                         y=0),
+                                                m("MULTIPLY", rim.outputs["Facing"], BONE_RIM_GLOW, x=-900, y=-250),
+                                                x=-700, y=-100), x=-500, y=0)
+    bsdf = s.node("ShaderNodeBsdfPrincipled", -200, 300)
+    _set_input(bsdf, ("Roughness",), 0.45)
+    nt.links.new(colour.outputs[0], bsdf.inputs["Base Color"])
+    light = s.node("ShaderNodeEmission", -200, -100)
+    nt.links.new(colour.outputs[0], light.inputs["Color"])
+    nt.links.new(strength, light.inputs["Strength"])
+    both = s.node("ShaderNodeAddShader", 200, 100)
+    nt.links.new(bsdf.outputs[0], both.inputs[0])
+    nt.links.new(light.outputs[0], both.inputs[1])
+    nt.links.new(both.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+def update_bones_material(color, glow):
+    mat = bpy.data.materials.get(BONES_MATERIAL)
+    if mat is None or mat.node_tree is None:
+        return
+    nodes = mat.node_tree.nodes
+    nodes["MMDD_Bone"].outputs[0].default_value = tuple(color)[:3] + (1.0,)
+    nodes["MMDD_Bone_Glow"].outputs[0].default_value = float(glow)
+    mat.diffuse_color = tuple(color)[:3] + (1.0,)
 
 
 # --- 1.41, the splat storm's dots and the blocks (node_groups._dots)

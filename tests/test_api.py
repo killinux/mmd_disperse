@@ -7567,6 +7567,324 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.41 checks")
 
+    # --- 1.42: the creature turns back into her (Turns Back Into Her): its size back to hers and its points back to
+    # where the same part of her is, then it is gone from its far ends in while she comes back there, strands
+    # stretched between the two; the evil eye lamps go out
+    from mmd_disperse import become as become42_, evil as evil42_, swell as swell42_
+
+    saved42_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    arm42_ = target.armature
+    scale_was42_ = tuple(arm42_.scale)
+    arm42_.scale = tuple(v_ * 1.25 for v_ in scale_was42_)  # (the creature a quarter bigger than her)
+    bpy.context.view_layer.update()
+    s.trigger, s.finale, s.beat_sync, s.time_warp, s.warp_effect = "NONE", False, False, "NONE", False
+    s.impact_enable, s.body_grow, s.surface_prelude, s.venom_back, s.venom_inertia = False, 0.0, 0.0, 0, 0.0
+    s.path, s.seeds, s.entrance, s.exit_style, s.easing = "SURFACE", "LIMBS", "GROW", "SHRINK", "LINEAR"
+    s.layer_width, s.layer_stay, s.edge_glow, s.frame_start, s.frame_end = 0.3 * height, False, False, 40, 160
+    s.venom_enable, s.old_surface, s.layer_enable, s.layer_style = False, "NONE", False, "GOO"
+    s.venom_eyes, s.venom_split, s.venom_roar, s.venom_retract, s.venom_hair = False, False, False, False, False
+    s.moment_at, s.shot_enable, s.use_lock, s.follow_base = "FACE", False, False, False
+    s.become_fit, s.become_rise, s.become_rise_time, s.become_roar = True, 1.3, 0.3, False
+    s.become_swell, s.wire_enable, s.venom_evil_eyes, s.venom_evil_light = True, False, True, 1.0
+    s.become_back, s.become_back_after, s.become_back_time = True, 0.5, 1.0
+    s.base, s.target = base_root, target_root
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.42: built a creature on its own skeleton turning back")
+    fps42_ = scene.render.fps / scene.render.fps_base
+    mask42_ = s.mask
+    moment42_ = mask42_.get(effect.P_MOMENT, -1)
+    back42_ = effect._back_frames(s, mask42_)
+    meshes42_ = [ob_ for ob_ in target.meshes if any(m_.type == "ARMATURE" and m_.object == arm42_
+                                                     for m_ in ob_.modifiers)]
+    main42_ = max(meshes42_, key=lambda ob_: len(ob_.data.vertices)) if meshes42_ else None
+
+    def values42_(ob_, names_):
+        mod_ = our_modifiers(ob_)[0]
+        ids_ = input_identifiers(mod_.node_group)
+        return [mod_[ids_[n_]] if n_ in ids_ else None for n_ in names_]
+
+    gone42_ = effect._back_gone(back42_) if back42_ is not None else (0.0, 0.0)
+    whole42_ = (effect._frame_at(mask42_, float(mask42_[effect.P_GONE]) + s.base_delete_offset + s.noise_amount)
+                if mask42_.get(effect.P_GONE) else None)  # (her last faces go Delete Behind past it, the noise later)
+    ok_times42_ = (back42_ is not None and moment42_ >= 0 and whole42_ is not None
+                   and abs(back42_[0] - max(moment42_ + 0.5 * fps42_, whole42_)) < 1e-3
+                   and abs(back42_[1] - fps42_) < 1e-3
+                   and abs(gone42_[0] - (back42_[0] + become42_.BACK_GONE * back42_[1])) < 1e-3)
+    creature_in42_ = all(
+        bool(v_[0]) and abs(v_[1] - gone42_[0]) < 1e-3 and abs(v_[2] - gone42_[1]) < 1e-3
+        and abs(v_[3] - back42_[0]) < 1e-3 and abs(v_[4] - become42_.BACK_SHRINK * back42_[1]) < 1e-3
+        and v_[5] > 0.0 and v_[6] == 0.0 and v_[7] > 0.0
+        for v_ in (values42_(ob_, ("Retract Hide", "Retract At", "Retract Frames", "Swell Back", "Swell Back Frames",
+                                   "Retract Strands", "Retract Drops", "Retract Reach")) for ob_ in meshes42_)
+    ) if back42_ is not None else False
+    her_in42_ = all(
+        abs(v_[0] - gone42_[0]) < 1e-3 and abs(v_[1] - gone42_[1]) < 1e-3 and v_[2] > 0.0
+        for v_ in (values42_(ob_, ("Return At", "Return Frames", "Return Reach")) for ob_ in base.meshes)
+    ) if back42_ is not None else False
+    check(bool(mask42_.get(effect.P_OWN)) and ok_times42_ and creature_in42_ and her_in42_ and bool(meshes42_),
+          "turning back %.1f s after the big moment (frame %d), not before the last of her is gone (frame %s), over "
+          "%.1f s: from frame %s, gone from %.1f over %.1f frames; its %d meshes hide outside the ball, their points "
+          "back to hers, strands but no drops on a plain creature (%s); her %d meshes back outside it (%s)"
+          % (s.become_back_after, moment42_, whole42_, s.become_back_time, back42_ and "%.1f" % back42_[0],
+             gone42_[0], gone42_[1], len(meshes42_), creature_in42_, len(base.meshes), her_in42_))
+
+    def faces42_(obs_):
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        total_ = 0
+        for ob_ in obs_:
+            ev_ = ob_.evaluated_get(dg_)
+            m_ = ev_.to_mesh()
+            total_ += len(m_.polygons)
+            ev_.to_mesh_clear()
+        return total_
+
+    def at42_(frame_):
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        return faces42_(base.meshes), faces42_(meshes42_)
+
+    def world42_(ob_):
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        ev_ = ob_.evaluated_get(dg_)
+        m_ = ev_.to_mesh()
+        co_ = np.empty(len(m_.vertices) * 3)
+        m_.vertices.foreach_get("co", co_)
+        w_ = np.array(ob_.matrix_world)
+        out_ = co_.reshape(-1, 3) @ w_[:3, :3].T + w_[:3, 3]
+        ev_.to_mesh_clear()
+        return out_
+
+    if back42_ is not None and main42_ is not None:
+        her_full42_, creature_none42_ = at42_(s.frame_start - 10)
+        her_held42_, creature_full42_ = at42_(back42_[0] + 1)
+        her_mid42_, creature_mid42_ = at42_(gone42_[0] + 0.5 * gone42_[1])
+        her_end42_, creature_end42_ = at42_(back42_[0] + back42_[1] + 3)
+        check(her_full42_ > 0 and creature_none42_ == 0 and her_held42_ == 0 and creature_full42_ > 0
+              and 0 < her_mid42_ < her_full42_ and 0 < creature_mid42_ < creature_full42_
+              and her_end42_ == her_full42_ and creature_end42_ == 0,
+              "her faces / its faces: before %d / %d, as it starts turning back %d / %d, half way %d / %d, after %d / %d"
+              % (her_full42_, creature_none42_, her_held42_, creature_full42_, her_mid42_, creature_mid42_,
+                 her_end42_, creature_end42_))
+        # its size back to hers, its points on her (the copy) once it has shrunk back
+        size42_ = become42_.empties(mask42_, become42_.SIZE)
+        fit42_ = become42_.factor(s, base, target)
+
+        def size_at42_(frame_):
+            scene.frame_set(int(round(frame_)))
+            bpy.context.view_layer.update()
+            return size42_[0].scale[0] if size42_ else -1.0
+
+        risen42_ = size_at42_(back42_[0] - 2)
+        shrunk42_ = size_at42_(back42_[0] + become42_.BACK_SHRINK * back42_[1] + 1)
+        copy42_ = next((c_ for c_ in swell42_.copies(mask42_) if c_.get(swell42_.P_FOR) == main42_.name), None)
+
+        def on_her42_(frame_):
+            scene.frame_set(int(round(frame_)))
+            bpy.context.view_layer.update()
+            mine_, hers_ = world42_(main42_), world42_(copy42_)
+            tree_ = KDTree(len(hers_))
+            for i_, p_ in enumerate(hers_):
+                tree_.insert(p_, i_)
+            tree_.balance()
+            return float(np.median([tree_.find(p_)[2] for p_ in mine_[::7]])) / height if len(mine_) else -1.0
+
+        apart_before42_ = on_her42_(back42_[0] + 1) if copy42_ is not None else -1.0
+        apart_after42_ = on_her42_(back42_[0] + become42_.BACK_SHRINK * back42_[1] + 1) if copy42_ else -1.0
+        check(bool(size42_) and abs(risen42_ - 1.3 * fit42_) < 1e-3 * fit42_ and abs(shrunk42_ - fit42_) < 1e-3 * fit42_
+              and copy42_ is not None and apart_before42_ > 0.01 and 0.0 <= apart_after42_ < 0.005,
+              "its size %.3f risen, %.3f once shrunk back (fit %.3f); its points %.3f of her height off her before it "
+              "turns back, %.4f once shrunk back" % (risen42_, shrunk42_, fit42_, apart_before42_, apart_after42_))
+        # the evil eye lamps go out as it turns back
+        lamps42_ = evil42_.lamps(mask42_)
+
+        def lit42_(frame_):
+            scene.frame_set(int(round(frame_)))
+            bpy.context.view_layer.update()
+            return max((l_.data.energy for l_ in lamps42_), default=-1.0)
+
+        on42_, out42_ = lit42_(back42_[0] + 1), lit42_(gone42_[0] + 2)
+        check(not lamps42_ or (on42_ > 0.0 and out42_ == 0.0),
+              "its %d evil eye lamps: %.2f W before it turns back, %.2f W once it goes" % (len(lamps42_), on42_, out42_))
+        # off: no turning back (she stays gone, it stays)
+        s.become_back = False
+        her_off42_, creature_off42_ = at42_(back42_[0] + back42_[1] + 3)
+        off_in42_ = all(not values42_(ob_, ("Retract Hide",))[0] for ob_ in meshes42_) and all(
+            values42_(ob_, ("Return Frames",))[0] == 0.0 for ob_ in base.meshes)
+        check(her_off42_ == 0 and creature_off42_ == creature_full42_ and off_in42_
+              and effect._back_frames(s, s.mask) is None,
+              "off: after that frame her faces %d, its %d; nothing hides, nothing comes back" % (her_off42_,
+                                                                                               creature_off42_))
+        s.become_back = True
+    else:
+        check(False, "1.42: a turning back (%s) and a creature mesh (%s)" % (back42_, main42_))
+    check(not draw_panels(bpy.context), "panels draw with the 1.42 options")
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not swell42_.copies(mask42_)
+          and not become42_.empties(mask42_) and not evil42_.lamps(mask42_),
+          "1.42 (turning back): removed, no copies, empties or lamps left")
+    arm42_.scale = scale_was42_
+    bpy.context.view_layer.update()
+
+    # muscle fibres: the symbiote's tendrils as thin red-and-white fibres lying on her
+    from mmd_disperse import bones as bones42_, growth as growth42_, model as mdl42_, venom as venom42_
+    from mmd_disperse.node_groups import ATTR_BONE_KIND as BONE_KIND42_, ATTR_BONE_POINT as BONE_POINT42_
+
+    s.base, s.target = base_root, target_was33_
+    presets.apply(s, "MUSCLE_FIBRES")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.use_lock, s.follow_base = True, True
+    check(s.venom_enable and s.venom_look == "FIBRES" and s.venom_strands == 0 and not s.venom_webs
+          and s.layer_style == "MUSCLE" and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+          "1.42: built the muscle fibres preset")
+    traced42_ = [ob_ for ob_ in base.meshes + target.meshes if venom42_.skeleton(ob_) is not None]
+    fibre_mat42_ = bpy.data.materials.get(materials.FIBRE_MATERIAL)
+
+    def inputs_of42_(ob_, names_):
+        mod_ = our_modifiers(ob_)[0]
+        ids_ = input_identifiers(mod_.node_group)
+        return [mod_[ids_[n_]] if n_ in ids_ else None for n_ in names_]
+
+    set42_ = all(bool(v_[0]) and v_[1] == fibre_mat42_ for v_ in (inputs_of42_(ob_, ("Fibres", "Venom Material"))
+                                                                  for ob_ in base.meshes + target.meshes))
+    red42_ = (fibre_mat42_ is not None and np.allclose(
+        tuple(fibre_mat42_.node_tree.nodes["Fibre Color"].inputs[1].default_value)[:3], s.venom_color, atol=1e-6))
+
+    def fibre_faces42_(obs_):
+        """faces drawn in the fibres' material by `obs_` now, and whether they carry the random number"""
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        count_, rnd_ = 0, False
+        for ob_ in obs_:
+            ev_ = ob_.evaluated_get(dg_)
+            m_ = ev_.to_mesh()
+            slots_ = [i_ for i_, mat_ in enumerate(m_.materials) if mat_ is not None and fibre_mat42_ is not None
+                      and mat_.name == fibre_mat42_.name]
+            if slots_ and len(m_.polygons):
+                idx_ = np.zeros(len(m_.polygons), dtype=np.int32)
+                m_.polygons.foreach_get("material_index", idx_)
+                count_ += int(np.isin(idx_, slots_).sum())
+                rnd_ = rnd_ or m_.attributes.get("mmdd_goo_rnd") is not None
+            ev_.to_mesh_clear()
+        return count_, rnd_
+
+    scene.frame_set(100)
+    bpy.context.view_layer.update()
+    faces42_f_, rnd42_ = fibre_faces42_(base.meshes + target.meshes)
+    check(bool(traced42_) and set42_ and red42_ and faces42_f_ > 0 and rnd42_,
+          "the fibres traced on %d meshes, Fibres on and their material given to every modifier (%s), its red the "
+          "goo colour (%s); mid-way %d faces in it, with each fibre's random number (%s)" % (
+              len(traced42_), set42_, red42_, faces42_f_, rnd42_))
+
+    # bones first: glowing bones on the new outfit's skeleton, the flesh growing out over them
+    presets.apply(s, "BONES_FIRST")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.use_lock, s.follow_base = True, True
+    check(s.bones_first and bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.42: built the bones first preset")
+    bobs42_ = bones42_.objects(s.mask)
+    bo42_ = bobs42_[0] if bobs42_ else None
+    count42_ = len(bo42_.data.vertices) if bo42_ else 0
+    kinds42_ = np.zeros(count42_, dtype=np.float32)
+    if bo42_ is not None:
+        bo42_.data.attributes[BONE_KIND42_].data.foreach_get("value", kinds42_)
+    tally42_ = {int(k_): int((kinds42_ == k_).sum()) for k_ in np.unique(kinds42_)}
+    arm_of42_ = next((m_.object for m_ in (bo42_.modifiers if bo42_ else ()) if m_.type == "ARMATURE"), None)
+    weighted42_ = bo42_ is not None and all(
+        len(v_.groups) == 1 and abs(v_.groups[0].weight - 1.0) < 1e-6 for v_ in bo42_.data.vertices)
+    marked42_ = []
+    for ob_ in target.meshes:
+        attr_ = ob_.data.attributes.get(BONE_POINT42_)
+        if attr_ is not None and len(attr_.data):
+            v_ = np.zeros(len(attr_.data), dtype=np.int32)
+            attr_.data.foreach_get("value", v_)
+            marked42_.append(0 <= int(v_.min()) and int(v_.max()) < count42_)
+        else:
+            marked42_.append(False)
+    given42_ = all(v_[0] == bo42_ and abs(v_[1] * effect._object_scale(ob_) - s.flesh_width) < 1e-4 * height
+                   for ob_, v_ in ((ob_, inputs_of42_(ob_, ("Bone Object", "Flesh Width"))) for ob_ in target.meshes))
+    check(len(bobs42_) == 1 and count42_ > 100 and all(tally42_.get(k_, 0) > 0 for k_ in (0, 1, 2, 3))
+          and tally42_.get(2) == 1 and arm_of42_ is not None and arm_of42_ == mdl42_.find_armature(target.meshes[0])
+          and weighted42_ and all(marked42_) and given42_,
+          "one bones object: %d points (long bones, ribs, the skull, the pelvis: %s), each all on one bone of the new "
+          "outfit's armature (%s, %s); its %d meshes' points marked with their nearest bone point (%s); the bones "
+          "and Flesh Width given to their modifiers (%s)" % (count42_, tally42_, arm_of42_ and arm_of42_.name,
+                                                             weighted42_, len(target.meshes), marked42_, given42_))
+
+    def bone_faces42_(frame_):
+        scene.frame_set(int(frame_))
+        bpy.context.view_layer.update()
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        ev_ = bo42_.evaluated_get(dg_)
+        m_ = ev_.to_mesh()
+        n_ = len(m_.polygons)
+        mats_ = [mat_.name for mat_ in m_.materials if mat_ is not None]
+        ev_.to_mesh_clear()
+        return n_, mats_
+
+    main42b_ = max(target.meshes, key=lambda ob_: len(ob_.data.vertices))
+
+    def new_points42_(frame_):
+        scene.frame_set(int(frame_))
+        bpy.context.view_layer.update()
+        return world42_(main42b_)
+
+    if bo42_ is not None:
+        before42b_ = bone_faces42_(s.frame_start - 10)
+        mid42b_ = bone_faces42_(100)
+        after42b_ = bone_faces42_(s.frame_end + 20)
+        flesh_mid42_ = new_points42_(100)
+        flesh_end42_ = new_points42_(s.frame_end + 20)
+        s.bones_first = False
+        gone42b_ = not bones42_.objects(s.mask) and all(ob_.data.attributes.get(BONE_POINT42_) is None
+                                                       for ob_ in target.meshes)
+        plain_mid42_ = new_points42_(100)
+        plain_end42_ = new_points42_(s.frame_end + 20)
+        s.bones_first = True
+        same42_ = len(flesh_mid42_) == len(plain_mid42_) > 0 and len(flesh_end42_) == len(plain_end42_)
+        moved42_ = np.linalg.norm(flesh_mid42_ - plain_mid42_, axis=1) if same42_ else np.zeros(1)
+        end_off42_ = float(np.abs(flesh_end42_ - plain_end42_).max()) / height if same42_ and len(plain_end42_) else 1e9
+        check(before42b_[0] == 0 and mid42b_[0] > 0 and materials.BONES_MATERIAL in mid42b_[1] and after42b_[0] == 0
+              and gone42b_ and same42_ and 0.0 < float((moved42_ > 0.01 * height).mean()) < 0.9
+              and end_off42_ < 1e-4,
+              "the bones: %d faces before, %d mid-way (%s), %d at the end; off: no bones, no marks (%s); mid-way "
+              "%.0f%% of the new outfit's points still growing out over them (up to %.2f h off), at the end all at "
+              "their places (%.6f h off)" % (before42b_[0], mid42b_[0], mid42b_[1], after42b_[0], gone42b_,
+                                             100.0 * float((moved42_ > 0.01 * height).mean()),
+                                             float(moved42_.max()) / height, end_off42_))
+
+    # the palm eye: one big eye in her right palm, with the right arm first
+    presets.apply(s, "PALM_EYE")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.use_lock, s.follow_base = True, True
+    check(s.grow_palm_eye and s.grow_eyes == 0 and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+          "1.42: built the palm eye preset")
+    gob42_ = next(iter(growth42_.objects(s.mask)), None)
+    eye_roots42_ = []
+    if gob42_ is not None:
+        k42_ = np.zeros(len(gob42_.data.vertices), dtype=np.float32)
+        gob42_.data.attributes["mmdd_grow_kind"].data.foreach_get("value", k42_)
+        eye_roots42_ = [gob42_.data.vertices[3 * n_].co.copy() for n_ in range(len(k42_) // 3)
+                        if int(k42_[3 * n_]) == growth42_.GROWTH_KINDS.index("EYE")]
+    wrist42_ = motion.rest_head(base.armature, motion.WRISTS[1])
+    finger42_ = motion.rest_head(base.armature, motion.FINGERS[1])
+    palm42_ = wrist42_ + (finger42_ - wrist42_) * 0.55 if wrist42_ is not None and finger42_ is not None else None
+    near42_ = (eye_roots42_[0] - palm42_).length / height if len(eye_roots42_) == 1 and palm42_ is not None else -1.0
+    check(len(eye_roots42_) == 1 and 0.0 <= near42_ < 0.06,
+          "one eye (%d), in her right palm (%.3f h from its middle)" % (len(eye_roots42_), near42_))
+    s.grow_palm_eye = False
+    check(not growth42_.objects(s.mask), "palm eye off: nothing grows")
+    check(not draw_panels(bpy.context), "panels draw with the 1.42 fibres, bones and palm eye")
+    mask42b_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not bones42_.objects(mask42b_)
+          and all(ob_.data.attributes.get(BONE_POINT42_) is None for ob_ in target.meshes),
+          "1.42: removed, no bones or marks left")
+    for key_, value_ in saved42_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.42 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

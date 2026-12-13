@@ -287,11 +287,12 @@ def lamp_power(settings):
             * float(settings.venom_evil_glow) / 3.5 * height * height)
 
 
-def sync_lamps(settings, mask, spots, moment):
+def sync_lamps(settings, mask, spots, moment, back=None):
     """(1.38) A lamp in front of each evil eye (`spots`: [(armature, its bone that carries it, world point at rest)]),
     lit as the eyes turn from the big moment at frame `moment` and throbbing with them (the transformation's own
-    time); none when Evil Eyes is off, Evil Eye Light is 0 or there are no eyes. Returns the lamps."""
-    from . import clock
+    time), going out as a creature turns back into her (1.42: `back`, become.back_frames); none when Evil Eyes is
+    off, Evil Eye Light is 0 or there are no eyes. Returns the lamps."""
+    from . import become, clock
 
     remove_lamps(mask)
     wanted = look(settings, moment) if mask is not None else None
@@ -300,6 +301,8 @@ def sync_lamps(settings, mask, spots, moment):
         return []
     tint, _glow, start, frames, beat = wanted
     height = max(float(settings.size_reference), 1e-3)
+    out = (" * (1 - smoothstep(%.2f, %.2f, frame))" % (back[0], back[0] + become.BACK_GONE * back[1])
+           if back is not None else "")
     collection = mask.users_collection[0] if mask.users_collection else settings.id_data.collection
     made = []
     for k, (arm, bone_name, point) in enumerate(spots):
@@ -327,6 +330,6 @@ def sync_lamps(settings, mask, spots, moment):
         lamp.matrix_parent_inverse = rest.inverted()
         lamp.matrix_basis = Matrix.Translation(point)
         clock.drive(data, "energy", "%.5f * smoothstep(%.2f, %.2f, frame) * (1 + %.3f * sin(6.28319 * (frame - %.2f)"
-                    " / %.3f))" % (power, start, start + frames, PULSE[0], start, max(beat, 1e-3)), mask)
+                    " / %.3f))%s" % (power, start, start + frames, PULSE[0], start, max(beat, 1e-3), out), mask)
         made.append(lamp)
     return made

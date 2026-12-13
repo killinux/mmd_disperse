@@ -1114,6 +1114,48 @@ _ZH = {
     ("*", 'Needs a sweeping path (up, down, across ...)'): '需要横扫类的前沿路线（从下往上、从上往下、横向……）',
     ("*", 'Muscle'): '肌肉',
     ("*", 'Muscle Then Skin'): '先长肌肉再长皮',
+    # 1.42: turning back, muscle fibres, bones first, the palm eye
+    ("*", 'A while after the big moment the new model turns back into her: it shrinks back to her size and shape (her shape with Swells Out of Her), then it is gone from its hands, feet and head in to its chest while she comes back there, strands stretched between the two (Eren coming out of his titan)'):
+        '大时刻过后一会儿，新模型变回她：先缩回她的大小和身形（开了「从她身上膨胀出来」时是她的身形），再从手、脚和头往胸口一圈圈消失，她同时在那里回来，两者之间拉着一根根丝（艾伦从巨人后颈出来）',
+    ("*", 'Seconds after the big moment it starts turning back'):
+        '大时刻之后几秒开始变回（最早要等她整个人都变完）',
+    ("*", 'Seconds it takes to turn back into her'):
+        '变回她要几秒',
+    ("*", 'Tendrils and strands of wet goo'):
+        '湿黏液的触手和拉丝',
+    ("*", 'Thin red-and-white muscle fibres lying on her instead: they shoot along her limbs and wind round them (Coiling Tendrils), and the new outfit closes over them (a body built of synthetic muscle). Best without strands, webbing, feelers and pulse; Goo Color is their red'):
+        '换成贴在她身上的红白细肌肉纤维：沿四肢射出、绕着四肢缠（缠绕触手），新衣服盖在上面（合成肌肉做的身体）。最好关掉拉丝、蹼、细须和蠕动；黏液颜色就是纤维的红',
+    ("*", "A big eye opens in her right palm (Parasyte's Migi)"):
+        '她右手掌心睁开一只大眼睛（寄生兽的小右）',
+    ("*", "Glowing bones form inside her where the edge comes (spine, ribs, pelvis, the bones of her arms and legs, the skull: on the new outfit's skeleton) and the new outfit grows out over them as flesh (with the muscle undersuit: bone, then muscle, then skin; a titan's body forming)"):
+        '前沿过来的地方，她身体里先长出发光的骨头（脊柱、肋骨、骨盆、四肢的骨头、头骨：在新衣服的骨架上），新衣服再像肉一样从骨头上长出来（配合肌肉内衬：先骨、再肉、后皮；巨人成形）',
+    ("*", "How far behind the edge the flesh has grown out from the bones to the new outfit's full shape"):
+        '前沿后面多远，肉从骨头长到新衣服原来的样子',
+    ("*", 'How brightly the bones glow (brighter as they form)'):
+        '骨头发光有多亮（刚长出来时更亮）',
+    ("*", 'Color of the bones and their glow'):
+        '骨头和它的光的颜色',
+    ("*", 'She turns into the creature (as Symbiote, Becoming It) and a little later back into herself: it shrinks back to her shape and is gone from its hands, feet and head in to its chest while she comes back there, strands of goo stretched between the two (Eren coming out of his titan)'):
+        '她变成那只怪物（同「毒液·彻底变成它」），过一会儿又变回自己：怪物缩回她的身形，从手、脚和头往胸口一圈圈消失，她同时在那里回来，两者之间拉着一根根黏液丝（艾伦从巨人后颈出来）',
+    ("*", 'From her chest thin red-and-white muscle fibres shoot out along her limbs and wind round them, and the new outfit closes over them, red muscle first, then skin (a body built of synthetic muscle)'):
+        '从她胸口射出一根根红白相间的细肌肉纤维，沿四肢跑、绕着四肢缠，新衣服盖在上面，先是红色的肌肉，再是皮（合成肌肉做的身体）',
+    ("*", 'Glowing bones form inside her from her chest out - spine, ribs, pelvis, the bones of her arms and legs, the skull - and the new outfit grows out over them, red muscle first, then skin (a titan forming round its skeleton)'):
+        '从胸口往外，她身体里先长出发光的骨头：脊柱、肋骨、骨盆、四肢的骨头、头骨；新衣服再从骨头上长出来，先是红色的肌肉，再是皮（巨人围着骨架成形）',
+    ("*", "Her right arm changes first, lumps crawling under its skin, and a big eye opens in her palm; then the change takes the rest of her (Parasyte's Migi)"):
+        '她的右臂先变，皮下鼓包在爬，右手掌心睁开一只大眼睛；然后变化才爬上她全身（寄生兽的小右）',
+    ("*", 'Turns Back Into Her'): '变回她',
+    ("*", 'Turns Back After'): '多久后变回',
+    ("*", 'Turning Back Time'): '变回用时',
+    ("*", 'Tendril Look'): '触手样式',
+    ("*", 'Goo'): '黏液',
+    ("*", 'Muscle Fibres'): '肌肉纤维',
+    ("*", 'Palm Eye'): '掌心眼',
+    ("*", 'Bones First'): '骨架先成形',
+    ("*", 'Flesh Width'): '长肉宽度',
+    ("*", 'Bone Glow'): '骨头发光',
+    ("*", 'Bone Color'): '骨头颜色',
+    ("*", 'Symbiote, Becoming It and Back'): '毒液·变成它再变回她',
+    ("*", 'Eye in the Palm'): '掌心眼',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

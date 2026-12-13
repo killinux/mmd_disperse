@@ -62,6 +62,8 @@ Decade 式的残影汇聚、冰封碎裂、燃烧成灰、方块消散、金币�
 **效果展示页**：[docs/showcase.html](docs/showcase.html)，一百九十二段演示视频，每段附带在插件面板里手动做出同样效果的步骤。
 用浏览器在本地打开；视频在 `test_output/`（渲染结果不进 git），没有的话先用下面「高清演示渲染」的命令渲染。
 
+**待做清单**：[docs/todo.md](docs/todo.md)，调研里还没做的效果，每一项写了在 Blender 3.6 上能不能做、怎么做、工作量多大。
+
 技术来自 B 站视频 [【中文配音】一秒换装？用blender几何节点制作蜘蛛侠变身动画](https://www.bilibili.com/video/BV1Yd4y1X7eR/)
 （李先生的元宇宙 配音，原作 Hell FX Learn，YouTube `-nAK7OidJFo`）。插件把视频里手搭的节点树用 Python 自动生成，并针对 MMD 模型做了适配。
 

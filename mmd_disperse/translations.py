@@ -1156,6 +1156,38 @@ _ZH = {
     ("*", 'Bone Color'): '骨头颜色',
     ("*", 'Symbiote, Becoming It and Back'): '毒液·变成它再变回她',
     ("*", 'Eye in the Palm'): '掌心眼',
+    # 1.43: steam off the new model, dropping from the sky
+    ("*", "Steam rises off the new model after the big moment for Steam Time seconds, and while it turns back into her (a titan's body steaming)"):
+        '大时刻之后新模型身上冒蒸汽，冒「蒸汽时长」秒；变回她的时候也冒（巨人的身体冒着蒸汽）',
+    ("*", 'Seconds the steam rises after the big moment'):
+        '大时刻之后蒸汽冒几秒',
+    ("*", 'About how many puffs of steam rise off it in all'):
+        '一共冒出大约多少团蒸汽',
+    ("*", 'How big a puff of steam grows'):
+        '一团蒸汽长到多大',
+    ("*", 'Where the edge passes her (with Swells Out of Her: out of her body)'):
+        '前沿经过她的地方出现（开了「从她身上膨胀出来」时，从她身体里鼓出来）',
+    ("*", 'It drops from the sky whole and lands where she stands at the big moment: she is gone that frame (a mech from the sky; give her old outfit Together at the End)'):
+        '整个从天上掉下来，大时刻落在她站的地方，她在那一帧消失（从天而降的机甲；旧服装退场时机选「最后一起退场」）',
+    ("*", 'How high above her it starts falling (times her height)'):
+        '从她头顶多高开始往下掉（她身高的几倍）',
+    ("*", 'Seconds it takes to fall, landing at the big moment'):
+        '掉下来要几秒，大时刻落地',
+    ("*", 'Lightning strikes her and she bursts out of a cloud of steam twice her height, steaming all over, roars, and a little later shrinks back into her, still steaming (Attack on Titan; give her another model with the same dance)'):
+        '一道落雷劈中她，她从蒸汽团里冲出来，长到两倍高，全身冒着蒸汽，仰头吼；过一会儿又冒着蒸汽缩回成她（进击的巨人；新衣服用另一个模型，给它同一段舞）',
+    ("*", 'A mech (another model with the same dance) drops from the sky and lands where she stands at the big moment: she is gone in a burst of flakes, a shockwave runs over the floor, impact frames, and it dances on (Wuthering Waves)'):
+        '一台机甲（另一个模型，跳同一段舞）从天上掉下来，大时刻落在她站的地方：她碎成发光的碎片消失，冲击波扫过地面，冲击帧，机甲接着跳（鸣潮）',
+    ("*", 'Body Steam'): '身上冒蒸汽',
+    ("*", 'Steam Time'): '蒸汽时长',
+    ("*", 'Steam Puffs'): '蒸汽团数',
+    ("*", 'Steam Size'): '蒸汽大小',
+    ("*", 'Comes'): '出现方式',
+    ("*", 'Out of Her'): '从她身上出来',
+    ("*", 'From the Sky'): '从天而降',
+    ("*", 'Drop Height'): '下落高度',
+    ("*", 'Drop Time'): '下落用时',
+    ("*", 'Steaming Titan'): '蒸汽巨人',
+    ("*", 'Mech From the Sky'): '机甲从天而降',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

@@ -138,6 +138,7 @@ SIZE_RATIOS = {
     "glass_size": 0.15,
     "grow_ahead": 0.1,
     "flesh_width": 0.2,  # (1.42)
+    "steam_size": 0.06,  # (1.43)
     "seam_depth": 0.002,
 }
 LOCK_TIME = 0.03  # (1.39) a piece's flash fades as the front moves this share of the model height on
@@ -852,6 +853,35 @@ def _back_frames(settings, mask):
         if curves and len(curves[0].keyframe_points):
             whole = float(curves[0].keyframe_points[-1].co[0])
     return become.back_frames(settings, mask.get(P_MOMENT, -1), scene.render.fps / scene.render.fps_base, whole)
+
+
+def _drop_frames(settings, mask):
+    """(1.43) (first frame, frames) the creature falls from the sky over (become.drop_frames), or None."""
+    if mask is None or not mask.get(P_OWN):
+        return None
+    scene = settings.id_data
+    return become.drop_frames(settings, mask.get(P_MOMENT, -1), scene.render.fps / scene.render.fps_base)
+
+
+def _steam_frames(settings, mask, back, big=None):
+    """(1.43) (first frame, frames) steam rises off the new model over: from the big moment (or without one placed
+    the big frame `big`) for Steam Time seconds, and on to just after it has turned back into her (`back`); None when
+    off or there is neither."""
+    moment = mask.get(P_MOMENT, -1) if mask is not None else -1
+    if moment is None or moment < 0:
+        moment = big if big is not None else -1
+    if not settings.steam_enable or moment is None or moment < 0:
+        return None
+    scene = settings.id_data
+    fps = scene.render.fps / scene.render.fps_base
+    until = float(moment) + settings.steam_time * fps
+    if back is not None:
+        until = max(until, back[0] + back[1] + STEAM_AFTER * fps)
+    return float(moment), until - float(moment)
+
+
+STEAM_AFTER = 0.3  # (1.43) seconds the steam goes on after the creature has turned back into her
+STEAM_RISE = 0.25  # ... how far a puff rises in its life (a share of her height)
 
 
 def _back_gone(back):
@@ -1821,7 +1851,8 @@ def sync(settings):
     held = finish.hold(settings, mask, _models(settings), big_frame)  # 1.12: the finishing pose holds everything still
     timewarp.sync(settings, mask, _models(settings), big_frame, held)
     back = _back_frames(settings, mask)  # 1.42: and turning back into her
-    become.sync(settings, mask, _models(settings), big_frame, back)  # 1.36: the new creature's size, its rise and its roar
+    drop = _drop_frames(settings, mask)  # 1.43: or dropping from the sky
+    become.sync(settings, mask, _models(settings), big_frame, back, drop)  # 1.36: the new creature's size, its rise and its roar
     evil.sync(settings, mask, [ob for ob in objects if ob.type == "MESH" and ob.get(P_ROLE) == "TARGET"],
               [ob for ob in objects if ob.type == "MESH"], bool(mask.get(P_OWN)), big_frame)  # 1.37: its eyes turn
     evil.sync_lamps(settings, mask, _evil_spots(settings, mask, objects), big_frame, back)  # 1.38: and light her face
@@ -2212,6 +2243,7 @@ def sync(settings):
     curves = _scale_curves(mask) if swollen and moment_frame is not None and moment_frame >= 0 else []
     if curves:
         swell_done = min(reach, float(curves[0].evaluate(float(moment_frame))))
+    steam = _steam_frames(settings, mask, back, big_frame)  # 1.43: steam off the new model
     gone_at = None
     if mask.get(P_OWN) and mask.get(P_GONE) is not None and not getattr(settings, "venom_retract", False):
         at = _frame_at(mask, float(mask[P_GONE]))
@@ -2269,7 +2301,15 @@ def sync(settings):
         elif role == "TARGET":
             own.update({
                 "Swell Object": swollen.get(ob.name),  # (1.38; None: the input stays as it was, Swell Width 0)
-                "Swell Width": settings.become_swell_width if ob.name in swollen else 0.0,
+                "Swell Width": settings.become_swell_width if ob.name in swollen and drop is None else 0.0,
+                "Whole From": drop[0] if drop is not None else 1e9,  # (1.43: from the sky, whole)
+                "Steam From": steam[0] if steam is not None else 1e9,
+                "Steam Frames": steam[1] if steam is not None else 0.0,
+                "Steam Density": (settings.steam_amount / area_new if steam is not None and area_new > 0.0
+                                  else 0.0) * s * s,
+                "Steam Size": settings.steam_size,
+                "Steam Rise": STEAM_RISE * height,
+                "Steam Material": materials.ensure_steam_material() if steam is not None else None,
                 "Swell Done": swell_done,  # (all of it out by the big moment)
                 "Bone Object": bone_object,  # (1.42; None: the input stays as it was, Flesh Width 0)
                 "Flesh Width": settings.flesh_width if bone_object is not None else 0.0,

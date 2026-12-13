@@ -42,6 +42,15 @@ BACK_SHRINK = 0.4
 BACK_GONE = 0.3
 
 
+def drop_frames(settings, moment, fps):
+    """(1.43) (first frame, frames) the new model falls from the sky over (Comes: From the Sky), landing at the big
+    moment at frame `moment`; None otherwise."""
+    if moment is None or moment < 0 or getattr(settings, "become_from", "HER") != "SKY":
+        return None
+    frames = max(float(getattr(settings, "drop_time", 0.9)) * fps, 2.0)
+    return float(moment) - frames, frames
+
+
 def own_skeleton(base, target, followers=()):
     """True when the new outfit `target` dances on a skeleton of its own: another creature, neither bound to the old
     model's armature nor copying its pose (`followers`: the armatures' names that do)."""
@@ -176,17 +185,23 @@ def size_expression(settings, fit, moment, fps, back=None):
     return "%.6f * (1 + %.5f * %s)" % (fit, rise - 1.0, grow)
 
 
-def _size(settings, mask, arm, base, fit, moment, fps, collection, back=None):
+def _size(settings, mask, arm, base, fit, moment, fps, collection, back=None, drop=None):
     """The new model's size: an empty whose matrix its root bones are multiplied by (pose space), scaled by the size
-    of the moment about the point on the floor under the old model's hips."""
+    of the moment about the point on the floor under the old model's hips; up in the sky until it falls (`drop`:
+    drop_frames, 1.43)."""
     expression = size_expression(settings, fit, moment, fps, back)
-    if "frame" not in expression and abs(fit - 1.0) <= 1e-6:
+    if "frame" not in expression and abs(fit - 1.0) <= 1e-6 and drop is None:
         return None  # (its own size all along: nothing to do)
     size = _empty(SIZE, mask, collection)
     size.scale = (fit, fit, fit)
     if "frame" in expression:
         for index in range(3):
             clock.drive(size, "scale", expression, mask, index)
+    if drop is not None:  # (1.43) Drop Height times her height up (pose space), falling faster and faster
+        high = (float(getattr(settings, "drop_height", 4.0)) * max(float(settings.size_reference), 1e-3)
+                / max(arm.matrix_world.to_scale().x, 1e-6))
+        u = "min(max((frame - %.2f) / %.2f, 0), 1)" % (drop[0], drop[1])
+        clock.drive(size, "location", "%.5f * (1 - %s * %s)" % (high, u, u), mask, 2)
     # where she stands, in the space of the creature's armature object (its pose space): an empty riding that object,
     # copying the place of her hips bone
     her = base.armature if base else None
@@ -217,10 +232,11 @@ def _size(settings, mask, arm, base, fit, moment, fps, collection, back=None):
     return size
 
 
-def sync(settings, mask, models, moment, back=None):
+def sync(settings, mask, models, moment, back=None, drop=None):
     """The new model's size (Fit to Old Model), its rise and its roar from the big moment at frame `moment` (Rises
     To, Roars; None: no moment, neither) as the panel says, back to her size as it turns back into her (`back`:
-    back_frames; 1.42); all taken off when there is no new model with a skeleton of its own."""
+    back_frames; 1.42), up in the sky until it falls (`drop`: drop_frames; 1.43); all taken off when there is no
+    new model with a skeleton of its own."""
     from .roar import _neck, _tilt_sign
 
     if mask is None:
@@ -235,7 +251,7 @@ def sync(settings, mask, models, moment, back=None):
     scene = settings.id_data
     fps = scene.render.fps / scene.render.fps_base
     collection = mask.users_collection[0] if mask.users_collection else scene.collection
-    _size(settings, mask, arm, base, factor(settings, base, target), moment, fps, collection, back)
+    _size(settings, mask, arm, base, factor(settings, base, target), moment, fps, collection, back, drop)
     # --- it roars: its head back, its tongue lashing
     if moment is None or not getattr(settings, "become_roar", False):
         return

@@ -27,6 +27,7 @@ _OFF = dict(
     grow_horns=False, grow_blades="NONE", grow_plates=False, grow_eyes=0, grow_tail=False, grow_on="OLD",
     old_bulges=0.0, first_limb="NONE", splat_motion="TORNADO", glass_enable=False,
     venom_look="GOO", become_back=False, grow_palm_eye=False, bones_first=False,
+    steam_enable=False, become_from="HER",
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -1094,6 +1095,21 @@ PRESETS = (
                                                                                                         0.2),
           grow_glow=3.0, old_bulges=1.2, old_surface="VEINS", surface_color=(0.25, 0.02, 0.05),
           surface_width=Height(0.15), glow_color=(1.0, 0.3, 0.3))),
+    # 1.43: steam off the new model, a new model dropping from the sky
+    ("TITAN_STEAM", "Steaming Titan", "Lightning strikes her and she bursts out of a cloud of steam twice her height, "
+                                      "steaming all over, roars, and a little later shrinks back into her, still "
+                                      "steaming (Attack on Titan; give her another model with the same dance)",
+     dict(_OFF, entrance="POOF", smoke_style="WHITE", arc_enable=True, arc_strike=True, impact_enable=True,
+          speed_lines=True, shockwave=True, finale=True, finale_white=0.9, glow_color=(1.0, 0.75, 0.4),
+          use_lock=False, become_fit=True, become_rise=2.0, become_rise_time=0.6, become_roar=True,
+          steam_enable=True, steam_time=3.0, steam_amount=180, become_back=True, become_back_after=2.5,
+          become_back_time=1.5)),
+    ("MECH_DROP", "Mech From the Sky", "A mech (another model with the same dance) drops from the sky and lands where "
+                                       "she stands at the big moment: she is gone in a burst of flakes, a shockwave "
+                                       "runs over the floor, impact frames, and it dances on (Wuthering Waves)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", use_lock=False, become_fit=True, become_from="SKY",
+          drop_height=4.0, drop_time=0.9, exit_timing="AT_ONCE", exit_style="FRAGMENTS", frag_glow=True,
+          edge_glow=False, shockwave=True, impact_enable=True, impact_frames=3, finale=True, finale_white=0.7)),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)
@@ -1110,7 +1126,7 @@ WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPAR
                "WORLD_FOLD", "MULTI_EXPOSURE", "DREAM_WORLD", "BIG_TITLE", "AB_SIDE", "TOUCH_CHANGE",
                "CHEST_BEAT", "FUMBLE", "SANDEVISTAN", "TERASTAL", "MINI_ARMOR", "FRUIT_ARMOR", "SAINT_CLOTH", "GARO",
                "BABYLON", "SYMPHOGEAR", "AWAKENING", "FLASH_STEP", "FINGER_GUN", "BELT_PULL", "CHAINSAW",
-               "ATOMIC", "TITAN"}
+               "ATOMIC", "TITAN", "TITAN_STEAM", "MECH_DROP"}
 REFRACTION = {"ICE", "OPTICAL_CAMO", "LIQUID_GLASS"}  # presets with clear ice or optical camouflage: EEVEE's raytracing (screen
 # space refraction before 4.2) goes on
 

@@ -2745,6 +2745,15 @@ def ensure_smoke_material():
     return _puffs(SMOKE_MATERIAL, (0.8, 0.81, 0.84, 1.0), (1.0, 1.0, 1.0, 1.0), 0.12)
 
 
+STEAM_MATERIAL = "MMD Disperse Steam"  # 1.43: steam off the new model
+
+
+def ensure_steam_material():
+    """(1.43) Steam off the new model: the puff's soft cloudy white, a little grey, faintly lit, clearing as ATTR_SMOKE
+    says."""
+    return _puffs(STEAM_MATERIAL, (0.84, 0.85, 0.87, 1.0), (1.0, 0.97, 0.92, 1.0), 0.06, soft=True)
+
+
 def ensure_puff_material():
     """The fumble's puff (fumble.py): the smoke's white, soft and cloudy like the dust (thinning out towards its
     outline and in patches), clearing as ATTR_SMOKE says."""

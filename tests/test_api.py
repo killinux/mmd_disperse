@@ -7885,6 +7885,142 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.42 checks")
 
+    # --- 1.43: steam off the new model (身上冒蒸汽) after the big moment, and a creature dropping from the sky
+    # (机甲从天而降): whole from the frame it starts falling, landing at the big moment, her gone that frame
+    from mmd_disperse import become as become43_
+
+    saved43_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    fps43_ = scene.render.fps / scene.render.fps_base
+
+    def values43_(ob_, names_):
+        mod_ = our_modifiers(ob_)[0]
+        ids_ = input_identifiers(mod_.node_group)
+        return [mod_[ids_[n_]] if n_ in ids_ else None for n_ in names_]
+
+    def puffs43_(obs_, frame_):
+        """instances drawn by `obs_` at frame `frame_`"""
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        deps_ = bpy.context.evaluated_depsgraph_get()
+        names_ = {ob_.name for ob_ in obs_}
+        return sum(1 for inst_ in deps_.object_instances
+                   if inst_.is_instance and inst_.parent is not None and inst_.parent.original.name in names_)
+
+    def faces43_(obs_, frame_):
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        total_ = 0
+        for ob_ in obs_:
+            ev_ = ob_.evaluated_get(dg_)
+            m_ = ev_.to_mesh()
+            total_ += len(m_.polygons)
+            ev_.to_mesh_clear()
+        return total_
+
+    # steam off the new outfit (on her skeleton here): only in its window, puffs drawn as instances
+    s.base, s.target = base_root, target_was33_
+    s.trigger, s.finale, s.beat_sync, s.time_warp, s.warp_effect = "NONE", False, False, "NONE", False
+    s.path, s.seeds, s.entrance, s.exit_style, s.easing = "SURFACE", "ORIGIN", "GROW", "SHRINK", "LINEAR"
+    s.frame_start, s.frame_end, s.use_lock, s.follow_base, s.moment_at = 40, 160, True, True, "FACE"
+    s.particles, s.shockwave, s.soul_enable, s.flame_enable, s.arc_enable = "NONE", False, False, False, False
+    s.steam_enable, s.steam_time, s.steam_amount = True, 1.0, 200
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.43: built with steam off the new outfit")
+    big43_ = effect._big_frame(s, s.mask, float(s.mask.get(effect.P_WAVE, 0.0)))
+    steam43_ = effect._steam_frames(s, s.mask, None, big43_)
+    moment43_ = steam43_[0] if steam43_ is not None else -1
+    mat43_ = bpy.data.materials.get(materials.STEAM_MATERIAL)
+    given43_ = all(abs(v_[0] - moment43_) < 1e-3 and abs(v_[1] - fps43_) < 1e-3 and v_[2] > 0.0 and v_[3] == mat43_
+                   for v_ in (values43_(ob_, ("Steam From", "Steam Frames", "Steam Density", "Steam Material"))
+                              for ob_ in target.meshes))
+    if moment43_ is not None and moment43_ >= 0 and steam43_ is not None:
+        before43_ = puffs43_(target.meshes, moment43_ - 2)
+        during43_ = puffs43_(target.meshes, moment43_ + 0.5 * fps43_)
+        after43_ = puffs43_(target.meshes, moment43_ + fps43_ + 2)
+    else:
+        before43_ = during43_ = after43_ = -1
+    check(mat43_ is not None and given43_ and before43_ == 0 and during43_ > 10 and after43_ == 0,
+          "steam from the big moment (frame %s) for %.1f s, its material and density given (%s); puffs %d before, %d "
+          "half way, %d after" % (moment43_, s.steam_time, given43_, before43_, during43_, after43_))
+    s.steam_enable = False
+    off43_ = all(values43_(ob_, ("Steam Frames",))[0] == 0.0 for ob_ in target.meshes)
+    check(off43_ and puffs43_(target.meshes, moment43_ + 0.5 * fps43_) == 0, "steam off: no puffs")
+
+    # a creature (the 1.36 set-up) dropping from the sky
+    arm43_ = target.armature
+    scale_was43_ = tuple(arm43_.scale)
+    arm43_.scale = tuple(v_ * 1.25 for v_ in scale_was43_)
+    bpy.context.view_layer.update()
+    s.use_lock, s.follow_base, s.moment_at, s.edge_glow = False, False, "SWAP", False
+    s.become_fit, s.become_rise, s.become_roar, s.become_swell = True, 1.0, False, True
+    s.become_from, s.drop_height, s.drop_time = "SKY", 4.0, 0.5
+    s.exit_timing, s.venom_enable, s.layer_enable, s.old_surface = "AT_ONCE", False, False, "NONE"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.43: built a creature dropping from the sky")
+    mask43_ = s.mask
+    moment43b_ = mask43_.get(effect.P_MOMENT, -1)
+    drop43_ = effect._drop_frames(s, mask43_)
+    meshes43_ = [ob_ for ob_ in target.meshes if any(m_.type == "ARMATURE" and m_.object == arm43_
+                                                     for m_ in ob_.modifiers)]
+    timed43_ = (drop43_ is not None and moment43b_ is not None and moment43b_ >= 0
+                and abs(drop43_[0] - (moment43b_ - 0.5 * fps43_)) < 1e-3 and abs(drop43_[1] - 0.5 * fps43_) < 1e-3)
+    inputs43_ = all(abs(v_[0] - drop43_[0]) < 1e-3 and v_[1] == 0.0
+                    for v_ in (values43_(ob_, ("Whole From", "Swell Width")) for ob_ in meshes43_)) if timed43_ else False
+    def up43_(frame_):
+        """how far up the creature's pose is lifted (world units) at frame `frame_` (its size empty made anew by
+        every sync)"""
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        size_ = become43_.empties(s.mask, become43_.SIZE)
+        if not size_:
+            return -1.0
+        return (arm43_.matrix_world.to_3x3() @ Vector((0.0, 0.0, size_[0].location.z))).z
+
+    if timed43_ and meshes43_:
+        high43_ = up43_(drop43_[0] - 2)
+        half43_ = up43_(drop43_[0] + 0.5 * drop43_[1])
+        landed43_ = up43_(moment43b_ + 1)
+        none43_ = faces43_(meshes43_, drop43_[0] - 2)
+        whole43_ = faces43_(meshes43_, drop43_[0] + 2)
+        her_before43_ = faces43_(base.meshes, moment43b_ - 2)
+        her_after43_ = faces43_(base.meshes, moment43b_ + 0.5 * fps43_)
+        drop_h43_ = 4.0 * s.size_reference  # (Drop Height times the measured height: here the creature's)
+        check(inputs43_ and abs(high43_ - drop_h43_) < 0.01 * drop_h43_ and 0.5 * drop_h43_ < half43_ < 0.95 * drop_h43_
+              and abs(landed43_) < 1e-3 * height and none43_ == 0 and whole43_ > 0 and her_before43_ > 0
+              and her_after43_ == 0,
+              "falling from frame %.1f over %.1f to the big moment (%d), Whole From given, no swell (%s); lifted %.2f, "
+              "%.2f, %.4f of its height before, half way and landed; its faces %d before, %d whole as it falls; hers "
+              "%d just before, %d after" % (drop43_[0], drop43_[1], moment43b_, inputs43_, high43_ / s.size_reference,
+                                            half43_ / s.size_reference, landed43_ / s.size_reference, none43_, whole43_,
+                                            her_before43_, her_after43_))
+    else:
+        check(False, "1.43: a drop (%s), a big moment (%s), creature meshes (%d)" % (drop43_, moment43b_,
+                                                                                   len(meshes43_)))
+    s.become_from = "HER"
+    back_in43_ = all(values43_(ob_, ("Whole From",))[0] >= 1e8 for ob_ in meshes43_)
+    check(back_in43_ and abs(up43_(moment43b_ - 10)) < 1e-6 and effect._drop_frames(s, s.mask) is None,
+          "out of her again: no drop, nothing lifted")
+    check(not draw_panels(bpy.context), "panels draw with the 1.43 options")
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not become43_.empties(mask43_),
+          "1.43: removed, no empties left")
+    arm43_.scale = scale_was43_
+    bpy.context.view_layer.update()
+    # the two presets
+    presets.apply(s, "TITAN_STEAM")
+    titan43_ = s.steam_enable and s.become_back and abs(s.become_rise - 2.0) < 1e-6 and s.entrance == "POOF"
+    presets.apply(s, "MECH_DROP")
+    mech43_ = s.become_from == "SKY" and s.exit_timing == "AT_ONCE" and s.shockwave and not s.steam_enable
+    check(titan43_ and mech43_, "the steaming titan (%s) and the mech from the sky (%s)" % (titan43_, mech43_))
+    for key_, value_ in saved43_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.43 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

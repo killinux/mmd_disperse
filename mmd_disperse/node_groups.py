@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 32  # (1.42: the creature turning back into her)
+VERSION = 33  # (1.43: steam off the new model, the creature dropping from the sky)
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -334,6 +334,22 @@ FLESH_INPUTS = (
     ("Flesh Width", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
 )
 
+# 1.43: steam off the new model (身上冒蒸汽): from frame Steam From over Steam Frames (0: none) puffs rise off it
+# (Steam Density on each unit of its area), each born at its own time, living STEAM_LIFE of the window: rising Steam
+# Rise, swelling to Steam Size, clearing (ATTR_SMOKE) in Steam Material. And a new model dropping from the sky shows
+# whole from frame Whole From on (1e9: never; it shows where the edge has passed)
+STEAM_INPUTS = (
+    ("Steam From", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+    ("Steam Frames", "NodeSocketFloat", 0.0, 0.0, 1e6, None),
+    ("Steam Density", "NodeSocketFloat", 0.0, 0.0, 1e9, None),
+    ("Steam Size", "NodeSocketFloat", 1.0, 0.0, 1e9, "DISTANCE"),
+    ("Steam Rise", "NodeSocketFloat", 3.0, 0.0, 1e9, "DISTANCE"),
+    ("Steam Material", "NodeSocketMaterial", None, None, None, None),
+    ("Whole From", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
+)
+STEAM_LIFE = 0.45  # a puff lives this share of the steam's time (at least STEAM_SHORTEST frames)
+STEAM_SHORTEST = 8.0
+
 # 1.39 (pack.py): mini armour (迷你装甲展开). With Pack the fly-in pieces come out of a pack (Pack Object: where it is,
 # in this object's space): the new outfit folded up small there (Pack Scale of its size about its middle), each piece
 # flying out folded (Pack Fold) and small and unfolding to its full size just before it lands; with Pack Ring too they
@@ -445,7 +461,7 @@ TARGET_INPUTS = FIELD_INPUTS + (
     ("Smoke Size", "NodeSocketFloat", 1.0, 0.0, 1e9, "DISTANCE"),
     ("Smoke Material", "NodeSocketMaterial", None, None, None, None),
 ) + VENOM_INPUTS + SCALE_INPUTS + TIMELINE_INPUTS + EXTRA_INPUTS + SPIRIT_INPUTS + RIDGE_INPUTS + SWELL_INPUTS + \
-    PACK_INPUTS + DOT_INPUTS + FLESH_INPUTS
+    PACK_INPUTS + DOT_INPUTS + FLESH_INPUTS + STEAM_INPUTS
 
 BASE_INPUTS = FIELD_INPUTS + (
     ("Shrink", "NodeSocketFloat", 0.08, -10000.0, 10000.0, "DISTANCE"),
@@ -1820,6 +1836,11 @@ def build_target_group(field_group, venom_group):
     sketch_width = b.switch("FLOAT", line_art, 0.0, sketch_width, x=-550, y=-700)
     front = b.math("ADD", radius, b.math("MAXIMUM", holo_width, sketch_width, x=-450, y=-600), x=-400, y=-500)
     shown = b.compare("LESS_EQUAL", d, front, x=-700, y=150)
+    # (1.43) a new model dropping from the sky: all of it from frame Whole From on, whatever the edge
+    w_frame = b.switch("FLOAT", gi.outputs["Effect Clock"], b.node("GeometryNodeInputSceneTime", -1100, 900)
+                       .outputs["Frame"], gi.outputs["Effect Time"], x=-900, y=900)
+    shown = b.switch("BOOLEAN", b.compare("LESS_THAN", gi.outputs["Whole From"], 1e8, x=-900, y=750), shown,
+                     b.compare("GREATER_EQUAL", w_frame, gi.outputs["Whole From"], x=-900, y=600), x=-750, y=300)
     # Under an opaque shell of the old outfit that goes all at once (stone, gold, silk ...) the new outfit waits for
     # that moment instead of showing through it as it grows (Hold Until: 0 = no waiting).
     shown = b.boolean("AND", shown, b.compare("GREATER_EQUAL", radius, gi.outputs["Hold Until"], x=-700, y=300),
@@ -2491,6 +2512,9 @@ def build_target_group(field_group, venom_group):
                                                                                 gi.outputs["Ghosts"], x=1550, y=-50),
                                                              x=1750, y=-50), x=1950, y=-50)
     wire = b.switch("GEOMETRY", wire_on, None, mat.outputs["Geometry"], x=1950, y=-150)
+    # (1.43: none on a new model dropping from the sky, whole: no edge runs over it)
+    wire = b.switch("GEOMETRY", b.compare("LESS_THAN", gi.outputs["Whole From"], 1e8, x=1950, y=-300), wire, None,
+                    x=2050, y=-200)
 
     # --- Sparkle burst with the finale: stars shoot out of the whole outfit (or where the light sweep passes),
     # twinkle and fade. The switch condition is a single value, so none of this is evaluated outside the finale.
@@ -2590,9 +2614,72 @@ def build_target_group(field_group, venom_group):
         b.feed(join.inputs["Geometry"], part)
     # 1.12: the spirit self (the Dharma form, three heads and six arms) of what the new outfit shows
     spirit = _spirit(b, gi, geo, me, radius, 4000, 56000)
+    steam = _steam(b, gi, source, me, 4000, 64000)  # (1.43: steam off the new model)
     b.feed(go.inputs["Geometry"], b.join([_toon(b, gi, join.outputs["Geometry"], True, 2200, 4000), spirit,
-                                          retract_drops, retract_strands], x=2400, y=250))
+                                          retract_drops, retract_strands, steam], x=2400, y=250))
     return ng
+
+
+def _steam(b, gi, geometry, me, x, y):
+    """(1.43) Steam off the new model (身上冒蒸汽, STEAM_INPUTS): points spread over all of it (Steam Density), each a
+    puff born at its own time in the window from Steam From over Steam Frames and living STEAM_LIFE of it: it rises
+    off the surface and up the world (Steam Rise), swells to Steam Size and clears (ATTR_SMOKE on the instances, the
+    smoke's materials read it). Nothing outside the window or without Steam Density."""
+    frame = b.switch("FLOAT", gi.outputs["Effect Clock"], b.node("GeometryNodeInputSceneTime", x, y + 300)
+                     .outputs["Frame"], gi.outputs["Effect Time"], x=x + 200, y=y + 300)
+    spread = b.node("GeometryNodeDistributePointsOnFaces", x, y, distribute_method="RANDOM")
+    b.feed(spread.inputs["Mesh"], geometry)
+    b.feed(spread.inputs["Density"], gi.outputs["Steam Density"])
+    spread.inputs["Seed"].default_value = 41
+    rest, has_rest = b.named_attribute(ATTR_REST, "FLOAT_VECTOR", x=x, y=y - 300)
+    here = b.node("GeometryNodeInputPosition", x, y - 450).outputs[0]
+    still = b.switch("VECTOR", has_rest, here, rest, x=x + 200, y=y - 350)
+    when = b.white_noise(b.vmath("SCALE", still, scale=5.3, x=x + 400, y=y - 350), x=x + 600, y=y - 350)[0]
+    big = b.white_noise(b.vmath("SCALE", still, scale=9.1, x=x + 400, y=y - 500), x=x + 600, y=y - 500)[0]
+    frames = gi.outputs["Steam Frames"]
+    life = b.math("MAXIMUM", b.math("MULTIPLY", frames, STEAM_LIFE, x=x + 400, y=y - 700), STEAM_SHORTEST, x=x + 600,
+                  y=y - 700)
+    born = b.math("MULTIPLY_ADD", when, b.math("MAXIMUM", b.math("SUBTRACT", frames, life, x=x + 800, y=y - 750), 0.0,
+                                               x=x + 1000, y=y - 750), gi.outputs["Steam From"], x=x + 1200, y=y - 700)
+    age = b.math("DIVIDE", b.math("SUBTRACT", frame, born, x=x + 1400, y=y - 600), life, x=x + 1600, y=y - 650)
+    alive = b.boolean("AND", b.compare("GREATER_THAN", age, 0.0, x=x + 1800, y=y - 550),
+                      b.compare("LESS_THAN", age, 1.0, x=x + 1800, y=y - 700), x=x + 2000, y=y - 600)
+    live = b.delete(spread.outputs["Points"], b.boolean("NOT", alive, x=x + 2200, y=y - 600), "POINT", x=x + 2400, y=y)
+    t = b.math("MINIMUM", b.math("MAXIMUM", age, 0.0, x=x + 1800, y=y - 900), 1.0, x=x + 2000, y=y - 900)
+    size = gi.outputs["Steam Size"]
+    up = _unrotate(b, me, (0.0, 0.0, 1.0), x + 1800, y - 1100)
+    off = b.vmath("ADD", b.vmath("SCALE", spread.outputs["Normal"], scale=b.math("MULTIPLY", size, b.math(
+        "MULTIPLY_ADD", t, 0.8, 0.3, x=x + 2000, y=y - 1250), x=x + 2200, y=y - 1250), x=x + 2400, y=y - 1250),
+        b.vmath("SCALE", up, scale=b.math("MULTIPLY", gi.outputs["Steam Rise"], b.math("POWER", t, 0.8, x=x + 2000,
+                                                                                         y=y - 1400),
+                                         x=x + 2200, y=y - 1400), x=x + 2400, y=y - 1400), x=x + 2600, y=y - 1300)
+    puffs = b.set_position(live, offset=off, x=x + 2600, y=y)
+    scale = b.math("MULTIPLY", b.math("MULTIPLY", size, b.math("MULTIPLY_ADD", big, 0.8, 0.6, x=x + 2400, y=y - 1600),
+                                      x=x + 2600, y=y - 1600),
+                   b.math("MULTIPLY_ADD", b.math("SQRT", t, x=x + 2400, y=y - 1750), 0.7, 0.3, x=x + 2600,
+                          y=y - 1750), x=x + 2800, y=y - 1650)
+    ball = b.node("GeometryNodeMeshIcoSphere", x + 2600, y + 300)
+    ball.inputs["Radius"].default_value = 1.0
+    ball.inputs["Subdivisions"].default_value = 2
+    smooth = b.node("GeometryNodeSetShadeSmooth", x + 2800, y + 300)
+    b.feed(smooth.inputs[0], ball.outputs["Mesh"])
+    material = b.node("GeometryNodeSetMaterial", x + 3000, y + 300)
+    b.feed(material.inputs["Geometry"], smooth.outputs[0])
+    b.feed(material.inputs["Material"], gi.outputs["Steam Material"])
+    cloud = b.node("GeometryNodeInstanceOnPoints", x + 3200, y)
+    b.feed(cloud.inputs["Points"], puffs)
+    b.feed(cloud.inputs["Instance"], material.outputs["Geometry"])
+    b.feed(cloud.inputs["Scale"], scale)
+    clearing = b.store(cloud.outputs["Instances"], ATTR_SMOKE, b.map_range(t, 0.35, 1.0, x=x + 3000, y=y - 300,
+                                                                           smooth=True),
+                       domain="INSTANCE", x=x + 3400, y=y)
+    on = b.boolean("AND", b.compare("GREATER_THAN", frames, 0.5, x=x + 3200, y=y + 500),
+                   b.compare("GREATER_THAN", gi.outputs["Steam Density"], 0.0, x=x + 3200, y=y + 350), x=x + 3400,
+                   y=y + 450)
+    window = b.boolean("AND", b.compare("GREATER_THAN", frame, gi.outputs["Steam From"], x=x + 3400, y=y + 700),
+                       b.compare("LESS_THAN", frame, b.math("ADD", gi.outputs["Steam From"], frames, x=x + 3200,
+                                                             y=y + 850), x=x + 3400, y=y + 850), x=x + 3600, y=y + 750)
+    return b.switch("GEOMETRY", b.boolean("AND", on, window, x=x + 3800, y=y + 600), None, clearing, x=x + 4000, y=y)
 
 
 def _snap_strands(b, gi, suit, me, frame, ball, x, y):

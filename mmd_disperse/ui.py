@@ -1179,6 +1179,12 @@ class MMDDISPERSE_PT_become(_Panel, bpy.types.Panel):
         sub = col.column(align=True)
         sub.active = s.become_swell
         sub.prop(s, "become_swell_width")
+        col = layout.column(align=True)  # (1.43)
+        col.prop(s, "become_from")
+        sub = col.column(align=True)
+        sub.active = s.become_from == "SKY"
+        sub.prop(s, "drop_height")
+        sub.prop(s, "drop_time")
         col = layout.column(align=True)  # (1.42)
         col.prop(s, "become_back")
         sub = col.column(align=True)
@@ -1226,6 +1232,13 @@ class MMDDISPERSE_PT_monster(_Panel, bpy.types.Panel):
         sub.active = s.old_bulges > 0.0
         sub.prop(s, "bulge_size")
         layout.prop(s, "first_limb")
+        col = layout.column(align=True)  # (1.43)
+        col.prop(s, "steam_enable")
+        sub = col.column(align=True)
+        sub.active = s.steam_enable
+        sub.prop(s, "steam_time")
+        sub.prop(s, "steam_amount")
+        sub.prop(s, "steam_size")
         col = layout.column(align=True)  # (1.42)
         col.prop(s, "bones_first")
         sub = col.column(align=True)

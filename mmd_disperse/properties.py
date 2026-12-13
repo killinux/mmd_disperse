@@ -1453,6 +1453,18 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                            "bones named as hers, as MMD models' are; 1.38)")
     become_swell_width: _distance("Swell Width", "How far behind the edge the new model has swollen out to its own "
                                                  "shape (wide: its body bulks up as the goo climbs it)", 7.0)
+    # 1.43: it drops from the sky
+    become_from: EnumProperty(
+        name="Comes",
+        items=(("HER", "Out of Her", "Where the edge passes her (with Swells Out of Her: out of her body)"),
+               ("SKY", "From the Sky", "It drops from the sky whole and lands where she stands at the big moment: she "
+                                       "is gone that frame (a mech from the sky; give her old outfit Together at the "
+                                       "End)")),
+        default="HER", update=_sync)
+    drop_height: FloatProperty(name="Drop Height", default=4.0, min=0.5, soft_max=10.0, update=_sync,
+                               description="How high above her it starts falling (times her height)")
+    drop_time: FloatProperty(name="Drop Time", default=0.9, min=0.1, soft_max=3.0, update=_sync,
+                             description="Seconds it takes to fall, landing at the big moment")
     # 1.42: and back into her
     become_back: BoolProperty(name="Turns Back Into Her", default=False, update=_sync,
                               description="A while after the big moment the new model turns back into her: it "
@@ -1503,6 +1515,15 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                               description="Lumps move under the old outfit ahead of the edge, more and bigger the "
                                           "nearer it comes, before she swells (The Substance, The Howling; 0: none)")
     bulge_size: _distance("Bulge Size", "How big the lumps under the skin are", 1.6)
+    # 1.43: steam off the new model
+    steam_enable: BoolProperty(name="Body Steam", default=False, update=_sync,
+                               description="Steam rises off the new model after the big moment for Steam Time "
+                                           "seconds, and while it turns back into her (a titan's body steaming)")
+    steam_time: FloatProperty(name="Steam Time", default=2.5, min=0.2, soft_max=10.0, update=_sync,
+                              description="Seconds the steam rises after the big moment")
+    steam_amount: IntProperty(name="Steam Puffs", default=150, min=1, soft_max=1000, update=_sync,
+                              description="About how many puffs of steam rise off it in all")
+    steam_size: _distance("Steam Size", "How big a puff of steam grows", 1.0)
     # 1.42: an eye in her palm; bones first, then the flesh (bones.py)
     grow_palm_eye: BoolProperty(name="Palm Eye", default=False, update=_sync,
                                 description="A big eye opens in her right palm (Parasyte's Migi)")

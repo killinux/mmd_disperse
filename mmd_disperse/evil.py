@@ -4,8 +4,14 @@ middle, hotter there, then throb. The eyes drawn on the goo coat (Symbiote Eyes)
 here: on the vertices its head bone and the bones under it move (not its tongue), where its base texture is a bright,
 colourless white, in patches of connected vertices; the pair of patches mirrored across its face standing highest, in
 the upper half of its head (teeth are many small patches under them, a light skin one big patch with colour in it, a
-white emblem on the chest is not on the head). They are coloured by a splice of their own (materials.add_evil_eyes)."""
+white emblem on the chest is not on the head). They are coloured by a splice of their own (materials.add_evil_eyes).
+
+(1.38) Evil Eye Light: they light what is round them in their colour, her face, the teeth, the tongue (an emitting
+material lights nothing else in EEVEE): a small point lamp a little in front of each, carried by the head bone (its
+pose, sized and roaring as it is), as bright as the eyes are turned and throbbing with them."""
+import bpy
 import numpy as np
+from mathutils import Matrix
 
 from . import motion
 from . import model as mdl
@@ -26,6 +32,12 @@ MIRROR = (0.3, 0.4)  # two patches are a pair of eyes when mirrored across the f
 UPPER = 0.5  # ... standing in the upper half of the head (from the lowest of its vertices to the highest)
 MARGIN = 1.15  # an eye's region: its patch's extent from its middle, this many times
 _FOUND = {}  # the eyes found on a mesh, keyed by what they depend on
+LAMP = "MMD Disperse Evil Light"  # (1.38) the lamps' names
+P_LAMP = "mmd_disperse_evil_light"  # ... on each: the mask of its effect
+LAMP_POWER = 0.06  # ... watts per square model height at Evil Eye Light 1 and Evil Eye Glow 3.5 ...
+LAMP_AHEAD = 0.6  # ... each this many eye distances in front of its eye ...
+LAMP_SIZE = 0.02  # ... this big (a share of her height: a smaller one glints in dots on glossy goo) ...
+LAMP_REACH = 0.3  # ... lighting nothing farther off than this (a share of her height; EEVEE's custom distance)
 
 
 def light_threshold(lum, head):
@@ -252,3 +264,69 @@ def remove(meshes, keep=()):
             mat = slot.material
             if mat is not None and mat.name not in keep and mat.get(materials.P_EVIL):
                 materials.remove_evil_eyes(mat)
+
+
+def lamps(mask):
+    """(1.38) The lamps of the evil eyes of the effect of `mask`."""
+    return [ob for ob in bpy.data.objects if ob.type == "LIGHT" and ob.get(P_LAMP) == mask]
+
+
+def remove_lamps(mask):
+    for ob in lamps(mask):
+        data = ob.data
+        bpy.data.objects.remove(ob)
+        if data is not None and data.users == 0:
+            bpy.data.lights.remove(data)
+
+
+def lamp_power(settings):
+    """(1.38) A lamp's most power (watts; before it throbs) as the panel says: Evil Eye Light, Evil Eye Glow, her
+    height."""
+    height = max(float(settings.size_reference), 1e-3)
+    return (LAMP_POWER * max(float(getattr(settings, "venom_evil_light", 0.0)), 0.0)
+            * float(settings.venom_evil_glow) / 3.5 * height * height)
+
+
+def sync_lamps(settings, mask, spots, moment):
+    """(1.38) A lamp in front of each evil eye (`spots`: [(armature, its bone that carries it, world point at rest)]),
+    lit as the eyes turn from the big moment at frame `moment` and throbbing with them (the transformation's own
+    time); none when Evil Eyes is off, Evil Eye Light is 0 or there are no eyes. Returns the lamps."""
+    from . import clock
+
+    remove_lamps(mask)
+    wanted = look(settings, moment) if mask is not None else None
+    power = lamp_power(settings)
+    if wanted is None or power <= 0.0 or not spots:
+        return []
+    tint, _glow, start, frames, beat = wanted
+    height = max(float(settings.size_reference), 1e-3)
+    collection = mask.users_collection[0] if mask.users_collection else settings.id_data.collection
+    made = []
+    for k, (arm, bone_name, point) in enumerate(spots):
+        data = bpy.data.lights.new("%s %d" % (LAMP, k + 1), "POINT")
+        data.color = tuple(tint)[:3]
+        data.shadow_soft_size = LAMP_SIZE * height
+        data.use_shadow = False  # (inside the brow it would light nothing; it lights the inside of the mouth too)
+        cycles = getattr(data, "cycles", None)
+        if cycles is not None and hasattr(cycles, "cast_shadow"):
+            cycles.cast_shadow = False
+        if hasattr(data, "use_custom_distance"):
+            data.use_custom_distance = True
+            data.cutoff_distance = LAMP_REACH * height
+        lamp = bpy.data.objects.new("%s %d" % (LAMP, k + 1), data)
+        collection.objects.link(lamp)
+        lamp[P_LAMP] = mask
+        lamp.hide_select = True
+        # carried by the bone as a point of the mesh weighted to it all is: its matrix times its rest one's inverse
+        # (a child of a bone sits at the bone's tail)
+        bone = arm.data.bones[bone_name]
+        rest = arm.matrix_world @ bone.matrix_local @ Matrix.Translation((0.0, bone.length, 0.0))
+        lamp.parent = arm
+        lamp.parent_type = "BONE"
+        lamp.parent_bone = bone_name
+        lamp.matrix_parent_inverse = rest.inverted()
+        lamp.matrix_basis = Matrix.Translation(point)
+        clock.drive(data, "energy", "%.5f * smoothstep(%.2f, %.2f, frame) * (1 + %.3f * sin(6.28319 * (frame - %.2f)"
+                    " / %.3f))" % (power, start, start + frames, PULSE[0], start, max(beat, 1e-3)), mask)
+        made.append(lamp)
+    return made

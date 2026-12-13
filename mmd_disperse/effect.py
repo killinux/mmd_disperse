@@ -17,6 +17,7 @@ from . import clock, inertia  # noqa: E402  (1.30: the transformation's own time
 from . import swallow  # noqa: E402  (1.34: the goo swallows her hair)
 from . import become  # noqa: E402  (1.36: the new outfit is another creature with its own skeleton)
 from . import evil  # noqa: E402  (1.37: the eyes turning evil)
+from . import swell  # noqa: E402  (1.38: the new creature swells out of her)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, TARGET_GROUP, ensure_node_groups,
                           input_identifiers)
@@ -93,6 +94,7 @@ SIZE_RATIOS = {
     "finale_distance": 0.17,
     "finale_width": 0.04,
     "layer_width": 0.12,
+    "become_swell_width": swell.WIDTH,  # (1.38)
     "inner_depth": 0.1,
     "venom_length": 0.16,
     "venom_thickness": 0.004,
@@ -643,6 +645,8 @@ def remove_effect(mask):
     roar.remove(mask)  # 1.29
     swallow.remove(mask)  # 1.34
     become.remove(mask)  # 1.36
+    swell.remove(mask)  # 1.38
+    evil.remove_lamps(mask)  # 1.38
     clock.remove(mask)  # 1.30
     inertia.forget()
     chain.remove(mask)
@@ -930,6 +934,41 @@ def _first_key(mask):
 
 
 EYE_SHIFT = (0.15, 0.1)  # the symbiote's eyes sit this far out and up from her eyes (in eye distances)
+
+
+def _evil_spots(settings, mask, objects):
+    """(1.38) Where the lamps of the evil eyes go (evil.sync_lamps): [(the armature that moves the face, its head bone,
+    world point at rest)], a little in front of each eye: a new creature's own (found in its texture: Becomes Another
+    Model) or the ones drawn on the goo coat (Symbiote Eyes); [] without either."""
+    if not getattr(settings, "venom_evil_eyes", False) or getattr(settings, "venom_evil_light", 0.0) <= 0.0:
+        return []
+    own = bool(mask.get(P_OWN))
+    if not own and not (settings.layer_enable and settings.layer_style == "GOO" and settings.venom_eyes):
+        return []
+    for ob in [o for o in objects if o.type == "MESH" and o.get(P_ROLE) == "TARGET"]:
+        arm = next((m.object for m in ob.modifiers if m.type == "ARMATURE" and m.object is not None), None)
+        head = next((n for n in motion.HEAD if arm is not None and n in arm.data.bones), None)
+        if head is None:
+            continue
+        mw = ob.matrix_world
+        if own:
+            eyes = evil.creature_eyes(ob)[0]
+            centres = [mw @ Vector(tuple(float(v) for v in middle)) for middle, _half in eyes]
+            if len(centres) == 1:  # (a visor: as wide as it is)
+                apart = (mw.to_3x3() @ Vector((2.0 * float(eyes[0][1][0]), 0.0, 0.0))).length
+            else:
+                apart = (centres[1] - centres[0]).length if len(centres) == 2 else 0.0
+        else:
+            found = _symbiote_eyes(ob, settings)
+            if found is None:
+                continue
+            centres = [mw @ Vector(found[0]), mw @ Vector(found[1])]
+            apart = (centres[1] - centres[0]).length
+        if not centres or apart <= 1e-9:
+            continue
+        ahead = (arm.matrix_world.to_3x3() @ Vector((0.0, -1.0, 0.0))).normalized()  # (an MMD model faces -Y)
+        return [(arm, head, c + ahead * (evil.LAMP_AHEAD * apart)) for c in centres]
+    return []
 
 
 def _symbiote_eyes(ob, settings):
@@ -1700,6 +1739,8 @@ def sync(settings):
     become.sync(settings, mask, _models(settings), big_frame)  # 1.36: the new creature's size, its rise and its roar
     evil.sync(settings, mask, [ob for ob in objects if ob.type == "MESH" and ob.get(P_ROLE) == "TARGET"],
               [ob for ob in objects if ob.type == "MESH"], bool(mask.get(P_OWN)), big_frame)  # 1.37: its eyes turn
+    evil.sync_lamps(settings, mask, _evil_spots(settings, mask, objects), big_frame)  # 1.38: and light her face
+    swollen = swell.sync(settings, mask, _models(settings))  # 1.38: the new creature swells out of her
     replay.sync(settings, mask, big_frame)  # 1.12: the tape look of Rewind and Replay
     update_white_flash(settings)
     update_impact(settings)
@@ -2037,6 +2078,11 @@ def sync(settings):
     wind = wind.normalized() * settings.frag_wind if wind.length > 1e-9 else Vector((0.0, 0.0, 0.0))
     moment = _moment(settings, wave, mask)  # (on the beat with beat sync)
     finale_start = _finale_start(settings, wave, mask)
+    swell_done = reach  # (1.38) the mask's radius at the big moment, by which the creature has swollen out of her
+    moment_frame = mask.get(P_MOMENT, -1)
+    curves = _scale_curves(mask) if swollen and moment_frame is not None and moment_frame >= 0 else []
+    if curves:
+        swell_done = min(reach, float(curves[0].evaluate(float(moment_frame))))
     gone_at = None
     if mask.get(P_OWN) and mask.get(P_GONE) is not None and not getattr(settings, "venom_retract", False):
         at = _frame_at(mask, float(mask[P_GONE]))
@@ -2081,6 +2127,9 @@ def sync(settings):
             })
         elif role == "TARGET":
             own.update({
+                "Swell Object": swollen.get(ob.name),  # (1.38; None: the input stays as it was, Swell Width 0)
+                "Swell Width": settings.become_swell_width if ob.name in swollen else 0.0,
+                "Swell Done": swell_done,  # (all of it out by the big moment)
                 "Hold Until": moment if _held(settings) else 0.0,
                 "Finale Start": finale_start,
                 "Clamp Offset": settings.clamp_distance,
@@ -2355,6 +2404,7 @@ def build(context, settings):
     context.view_layer.update()  # matrix_world must reflect recent transform edits
     venom.forget()  # the motion may have changed: look for the strands in its poses again
     evil.forget()  # (1.37: and a creature's eyes in its texture)
+    swell.forget()  # (1.38: and the weights a creature swells out of her by)
     shots._ROUND.clear()  # (1.33: and the push-in round her face looks again for what stands between)
     target = mdl.resolve(settings.target)
     base = mdl.resolve(settings.base) if settings.base else mdl.Model(None, None, [])

@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 27
+VERSION = 28  # (1.38: the new outfit's Swell inputs)
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -285,6 +285,19 @@ DROP_STRETCH = (0.3, 3.0)  # (1.33) ... stretched the way it flies: 1 + this tim
 RIDGE_SHAPE = (4.0, 1.2, 0.2)  # the ridge rises from this many widths inside the ball's edge, is highest this many in,
 # gone this many in
 
+# 1.38 (swell.py): a new creature swells out of her: each of its points from where the same part of her is (the point
+# of the same index of the copy Swell Object, deformed by her armature) to its own place within Swell Width behind
+# the edge (0: not at all), and all of them there once the mask has grown to Swell Done (the big moment)
+SWELL_INPUTS = (
+    ("Swell Object", "NodeSocketObject", None, None, None, None),
+    ("Swell Width", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
+    ("Swell Done", "NodeSocketFloat", 1e9, 0.0, 1e9, "DISTANCE"),
+)
+SWELL_PAST = 0.3  # (1.38) its points swell out slowly at first and a little past their places, then back:
+# s^2 (a - b s), a = 3 + 4 SWELL_PAST, b = 2 + 4 SWELL_PAST (at 0.3: 7 % past at seven eighths of the way) ...
+SWELL_LUMPS = (3.0, 0.5, 1.5)  # ... some sooner, some later: a noise this many times the edge's (Noise Scale) on the
+# rest position gives each this many Swell Widths to that many
+
 TARGET_INPUTS = FIELD_INPUTS + (
     ("Subdivide", "NodeSocketInt", 0, 0, 3, None),
     ("Edge Width", "NodeSocketFloat", 1.0, 0.0, 10000.0, "DISTANCE"),
@@ -345,7 +358,7 @@ TARGET_INPUTS = FIELD_INPUTS + (
     ("Smoke Density", "NodeSocketFloat", 1.0, 0.0, 1e9, None),
     ("Smoke Size", "NodeSocketFloat", 1.0, 0.0, 1e9, "DISTANCE"),
     ("Smoke Material", "NodeSocketMaterial", None, None, None, None),
-) + VENOM_INPUTS + SCALE_INPUTS + TIMELINE_INPUTS + EXTRA_INPUTS + SPIRIT_INPUTS + RIDGE_INPUTS
+) + VENOM_INPUTS + SCALE_INPUTS + TIMELINE_INPUTS + EXTRA_INPUTS + SPIRIT_INPUTS + RIDGE_INPUTS + SWELL_INPUTS
 
 BASE_INPUTS = FIELD_INPUTS + (
     ("Shrink", "NodeSocketFloat", 0.08, -10000.0, 10000.0, "DISTANCE"),
@@ -1360,6 +1373,58 @@ def _venom(b, gi, venom_group, mesh, x, y):
     return b.switch("GEOMETRY", gi.outputs["Venom"], None, n.outputs["Geometry"], x=x + 200, y=y)
 
 
+def _swell(b, gi, d, radius, x, y):
+    """(1.38, swell.py) A new creature's points coming out of her: each from where the same part of her is (the point
+    of the same index of the copy Swell Object) to its own place as the edge leaves it behind, within Swell Width
+    (some sooner, some later: SWELL_LUMPS), a little past it and back (SWELL_PAST); all of them there once the mask
+    has grown to Swell Done (the big moment: its face forms under the goo and shows as it should), the last Swell
+    Width before it bringing the stragglers along. The geometry as it is when Swell Width is 0 or the copy does not
+    match it."""
+    geometry = gi.outputs["Geometry"]
+    info = b.node("GeometryNodeObjectInfo", x, y, transform_space="RELATIVE")
+    b.feed(info.inputs["Object"], gi.outputs["Swell Object"])
+    counts = []
+    for k, geo in enumerate((info.outputs["Geometry"], geometry)):
+        size = b.node("GeometryNodeAttributeDomainSize", x + 200, y - 200 * k, component="MESH")
+        b.feed(size.inputs["Geometry"], geo)
+        counts.append(size.outputs["Point Count"])
+    width = gi.outputs["Swell Width"]
+    ok = b.boolean("AND", b.compare("EQUAL", counts[0], counts[1], x=x + 400, y=y),
+                   b.compare("GREATER_THAN", counts[0], 0.5, x=x + 400, y=y - 200), x=x + 600, y=y)
+    ok = b.boolean("AND", ok, b.compare("GREATER_THAN", width, 0.0, x=x + 600, y=y - 200), x=x + 800, y=y)
+    sample = b.node("GeometryNodeSampleIndex", x + 400, y - 500, data_type="FLOAT_VECTOR", domain="POINT")
+    b.feed(sample.inputs["Geometry"], info.outputs["Geometry"])
+    b.feed(_enabled(sample.inputs, "Value")[0], b.node("GeometryNodeInputPosition", x + 200, y - 600).outputs[0])
+    b.feed(sample.inputs["Index"], b.node("GeometryNodeInputIndex", x + 200, y - 700).outputs[0])
+    hers = _enabled(sample.outputs, "Value")[0]
+    # each point's own width: a noise on its rest position (lumps swell sooner or later)
+    rest, has_rest = b.named_attribute(ATTR_REST, "FLOAT_VECTOR", x=x, y=y - 900)
+    lumps = b.node("ShaderNodeTexNoise", x + 400, y - 900, noise_dimensions="3D")
+    b.feed(lumps.inputs["Vector"], b.switch("VECTOR", has_rest, b.node("GeometryNodeInputPosition", x, y - 1050)
+                                            .outputs[0], rest, x=x + 200, y=y - 950))
+    b.feed(lumps.inputs["Scale"], b.math("MULTIPLY", gi.outputs["Noise Scale"], SWELL_LUMPS[0], x=x + 200,
+                                         y=y - 1150))
+    lumps.inputs["Detail"].default_value = 1.0
+    each = b.math("MULTIPLY", width, b.map_range(lumps.outputs[0], 0.3, 0.7, SWELL_LUMPS[1], SWELL_LUMPS[2],
+                                                 x=x + 600, y=y - 900), x=x + 800, y=y - 900)
+    s = b.math("DIVIDE", b.math("SUBTRACT", radius, d, x=x + 800, y=y - 1100),
+               b.math("MAXIMUM", each, 1e-6, x=x + 1000, y=y - 950), x=x + 1200, y=y - 1000, clamp=True)
+    # (all of them there by the big moment: the last Swell Width before it brings those still on their way along)
+    full = gi.outputs["Swell Done"]
+    s = b.math("MAXIMUM", s, b.map_range(radius, b.math("SUBTRACT", full, width, x=x + 1000, y=y - 1300), full,
+                                         x=x + 1200, y=y - 1250), x=x + 1400, y=y - 1100)
+    # slowly at first, a little past its place and back: s^2 (a - b s) (0 at s = 0, 1 at s = 1)
+    ease = b.math("MULTIPLY", b.math("MULTIPLY", s, s, x=x + 1600, y=y - 1150),
+                  b.math("MULTIPLY_ADD", s, -(2.0 + 4.0 * SWELL_PAST), 3.0 + 4.0 * SWELL_PAST, x=x + 1600, y=y - 1000),
+                  x=x + 1800, y=y - 1050)
+    own = b.node("GeometryNodeInputPosition", x + 1400, y - 700).outputs[0]
+    place = b.vmath("ADD", hers, b.vmath("SCALE", b.vmath("SUBTRACT", own, hers, x=x + 1600, y=y - 700),
+                                         scale=ease, x=x + 1800, y=y - 700), x=x + 2000, y=y - 600)
+    # (those there already are left as they are: to the last bit, their normals too)
+    moving = b.boolean("AND", ok, b.compare("LESS_THAN", s, 1.0, x=x + 1600, y=y - 1300), x=x + 2000, y=y - 200)
+    return b.set_position(geometry, selection=moving, position=place, x=x + 2200, y=y)
+
+
 def build_target_group(field_group, venom_group):
     """Modifier for the NEW outfit: reveal inside the sphere + glowing hex wire at the edge."""
     ng = _new_group(TARGET_GROUP, is_modifier=True)
@@ -1372,12 +1437,14 @@ def build_target_group(field_group, venom_group):
     gi = b.node("NodeGroupInput", -1600, 0)
     go = b.node("NodeGroupOutput", 2200, 0)
 
-    sub = b.node("GeometryNodeSubdivideMesh", -1300, 300)
-    b.feed(sub.inputs["Mesh"], gi.outputs["Geometry"])
-    b.feed(sub.inputs["Level"], gi.outputs["Subdivide"])
-
     field = _field_node(b, field_group, gi, -1300, -300)
     d, radius, beat = field["Distance"], field["Radius"], field["Beat"]
+    # (1.38) a new creature swells out of her: all below takes its points where they are on their way
+    source = _swell(b, gi, d, radius, -4600, 2600)
+
+    sub = b.node("GeometryNodeSubdivideMesh", -1300, 300)
+    b.feed(sub.inputs["Mesh"], source)
+    b.feed(sub.inputs["Level"], gi.outputs["Subdivide"])
 
     # Parts locked to the old model (face, hair ...) never come from the new one.
     lock = b.named_attribute(ATTR_LOCK, "BOOLEAN", x=-1300, y=500)[0]
@@ -2052,17 +2119,17 @@ def build_target_group(field_group, venom_group):
                         x=4900, y=-2500)
 
     # Symbiote: with no old outfit the tendrils run over the new one (the skeleton is bound to its original vertices).
-    aged = b.store(gi.outputs["Geometry"], ATTR_AGE, b.math("SUBTRACT", radius, d, x=1300, y=-4300), x=1500, y=-4200)
+    aged = b.store(source, ATTR_AGE, b.math("SUBTRACT", radius, d, x=1300, y=-4300), x=1500, y=-4200)
     venom = _venom(b, gi, venom_group, aged, 1700, -4200)
     # Lightning: arcs crackling along the edge, the strike at the start.
     arcs = _arcs(b, gi, geo, d, radius, beat, 4000, 27000)
     strike = _strike(b, gi, radius, me, 4000, 30000)
     # 1.10: the lotus round the body, flames on the new outfit, the shockwave on the floor, the soul rings (the lotus,
     # the shockwave and the rings are sized by the whole model at rest, its locked parts too: head to toe)
-    lotus = _lotus(b, gi, gi.outputs["Geometry"], p, beat, 4000, 34000)
+    lotus = _lotus(b, gi, source, p, beat, 4000, 34000)
     flames = _flames(b, gi, suit, d, radius, me, 4000, 42000)
-    shock = _shockwave(b, gi, gi.outputs["Geometry"], radius, 4000, 46000)
-    soul = _soul_rings(b, gi, gi.outputs["Geometry"], radius, beat, 4000, 50000)
+    shock = _shockwave(b, gi, source, radius, 4000, 46000)
+    soul = _soul_rings(b, gi, source, radius, beat, 4000, 50000)
 
     join = b.node("GeometryNodeJoinGeometry", 2000, 250)
     for part in (wire, suit, sparkles, venom, frames, smoke, column, arcs, strike, lotus, flames, shock, soul):

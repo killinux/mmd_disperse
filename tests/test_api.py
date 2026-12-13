@@ -6759,6 +6759,248 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.37 checks")
 
+    # --- 1.38: Swells Out of Her (a new creature on a skeleton of its own comes out of her: each of its points from
+    # where the same part of her is, laid on her skeleton bone by bone and moved by her armature, to its own place
+    # within Swell Width behind the edge) and Evil Eye Light (a lamp in front of each evil eye, carried by the head
+    # bone, lit as they turn)
+    from mmd_disperse import evil as evil38_
+    from mmd_disperse import swell as swell38_
+
+    saved38_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    # the bones and the box fit: a D twin either way; a point laid from the creature's bone's frame and box into hers,
+    # one on two bones blended, one on none by the fallback; each point's heaviest bone
+    turn38_ = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])  # (columns: across, along, ahead)
+    laid38_ = swell38_.lay(np.array([(1.0, 3.0, 0.0), (1.0, 3.0, 0.0), (5.0, 5.0, 5.0)]), np.array([0, 1, 1]),
+                           np.array([0, 0, 1]), np.array([1.0, 0.5, 0.5]), 3, np.zeros((2, 3)),
+                           np.stack([np.eye(3), np.eye(3)]), np.array([(10.0, 0.0, 0.0), (10.0, 0.0, 0.0)]),
+                           np.stack([turn38_, np.eye(3)]), np.array([(0.0, 1.0, 0.0), (0.0, 1.0, 0.0)]),
+                           np.array([(0.0, 0.5, 0.0), (0.0, 0.5, 0.0)]), np.array([(0.5, 0.25, 0.5), (1.0, 1.0, 1.0)]),
+                           lambda p_: p_ * 0.0 - 1.0)
+    check(swell38_.twins("足D.L") == ("足D.L", "足.L") and swell38_.twins("左足") == ("左足", "左足D")
+          and np.allclose(laid38_, [(9.0, 0.5, 0.0), (10.0, 1.5, 0.0), (-1.0, -1.0, -1.0)], atol=1e-9)
+          and swell38_.dominant(np.array([0, 0, 1]), np.array([3, 5, 7]), np.array([0.2, 0.8, 1.0]), 3).tolist()
+          == [5, 7, -1],
+          "swell: a D twin either way; a point laid from the creature's bone's frame and box into hers, one on two "
+          "bones blended, one on none by the fallback; each point's heaviest bone")
+
+    # a new creature on a skeleton of its own (the 1.36 set-up: a quarter bigger, here not fitted to her: it swells
+    # out of her and over to where it stands)
+    arm38_ = target.armature
+    scale_was38_ = tuple(arm38_.scale)
+    arm38_.scale = tuple(v_ * 1.25 for v_ in scale_was38_)
+    bpy.context.view_layer.update()
+    s.trigger, s.finale, s.beat_sync, s.time_warp, s.warp_effect = "NONE", False, False, "NONE", False
+    s.impact_enable, s.body_grow, s.surface_prelude, s.venom_back, s.venom_inertia = False, 0.0, 0.0, 0, 0.0
+    s.path, s.seeds, s.entrance, s.exit_style, s.easing = "SURFACE", "LIMBS", "GROW", "SHRINK", "LINEAR"
+    s.layer_width, s.layer_stay, s.edge_glow, s.frame_start, s.frame_end = 0.3 * height, False, False, 40, 160
+    s.venom_enable, s.old_surface, s.layer_enable, s.layer_style = False, "VEINS", True, "GOO"
+    s.venom_eyes, s.venom_split, s.venom_roar, s.venom_retract, s.venom_hair = False, False, False, False, False
+    s.moment_at, s.shot_enable, s.use_lock, s.follow_base = "FACE", False, False, False
+    s.become_fit, s.become_rise, s.become_roar, s.venom_evil_eyes = False, 1.0, False, False
+    s.become_swell, s.wire_enable = True, False  # (the hex wire along the edge would outnumber the body's points)
+    s.base, s.target = base_root, target_root
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.38: built the new outfit on its own skeleton, swelling")
+    width38_ = s.become_swell_width  # (sized to the measured model as the build sizes everything: here the creature)
+    mask38_ = s.mask
+    meshes38_ = [ob_ for ob_ in target.meshes if any(m_.type == "ARMATURE" and m_.object == arm38_
+                                                     for m_ in ob_.modifiers)]
+    by_for38_ = {c_.get(swell38_.P_FOR): c_ for c_ in swell38_.copies(mask38_)}
+
+    def inputs38_(ob_):
+        mod_ = our_modifiers(ob_)[0]
+        ids_ = input_identifiers(mod_.node_group)
+        return mod_[ids_["Swell Object"]], mod_[ids_["Swell Width"]] * effect._object_scale(ob_)
+
+    mapped38_ = swell38_.bone_map(arm38_, base.armature)
+    own38_ = sum(1 for k_, v_ in mapped38_.items() if k_ == v_[0] == v_[1])
+    made38_ = bool(meshes38_) and sorted(by_for38_) == sorted(ob_.name for ob_ in meshes38_)
+    copied38_ = all(len(c_.data.vertices) == len(bpy.data.objects[name_].data.vertices) and c_.parent == base.armature
+                    and c_.hide_render and not c_.data.polygons and not resolve(base_root).meshes.count(c_)
+                    and any(m_.type == "ARMATURE" and m_.object == base.armature for m_ in c_.modifiers)
+                    for name_, c_ in by_for38_.items())
+    given38_ = all(inputs38_(ob_)[0] == by_for38_.get(ob_.name) and abs(inputs38_(ob_)[1] - width38_) < 1e-4 * height
+                   for ob_ in meshes38_)
+    check(bool(mask38_.get(effect.P_OWN)) and made38_ and copied38_ and given38_ and width38_ > 0.0
+          and own38_ >= 0.9 * len(mapped38_) > 0,
+          "a copy of each of its %d meshes on her armature, points only, not one of her meshes (%s %s), given to its "
+          "modifier (%s, Swell Width %.2f); %d of its %d bones each to her own of its name"
+          % (len(meshes38_), made38_, copied38_, given38_, width38_, own38_, len(mapped38_)))
+
+    def world38_(ob_):
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        ev_ = ob_.evaluated_get(dg_)
+        m_ = ev_.to_mesh()
+        co_ = np.empty(len(m_.vertices) * 3)
+        m_.vertices.foreach_get("co", co_)
+        w_ = np.array(ob_.matrix_world)
+        out_ = co_.reshape(-1, 3) @ w_[:3, :3].T + w_[:3, 3]
+        ev_.to_mesh_clear()
+        return out_
+
+    # the copy lies on her as she dances (before the front sets off: all of her there)
+    main38_ = max(meshes38_, key=lambda ob_: len(ob_.data.vertices)) if meshes38_ else None
+    scene.frame_set(s.frame_start - 10)
+    bpy.context.view_layer.update()
+    her38_ = np.concatenate([world38_(ob_) for ob_ in base.meshes])
+    tree38_ = KDTree(len(her38_))
+    for i_, p_ in enumerate(her38_):
+        tree38_.insert(p_, i_)
+    tree38_.balance()
+    fit38_ = (world38_(by_for38_[main38_.name]) if main38_ is not None and main38_.name in by_for38_
+              else np.zeros((1, 3)))
+    near38_ = np.array([tree38_.find(p_)[2] for p_ in fit38_[::5]])
+    check(float(np.median(near38_)) < 0.02 * height,
+          "the copy lies on her as she dances, though the creature is a quarter bigger and stands aside (half its "
+          "points within %.3f of her height of her)" % (float(np.median(near38_)) / height))
+
+    def body38_(frame_):
+        scene.frame_set(int(frame_))
+        bpy.context.view_layer.update()
+        return world38_(main38_)
+
+    # mid-way the same points show with it on and off: those the edge has long passed at their places, those it has
+    # just reached on her (on the copy), between them on their way
+    done38_ = mask38_.get(effect.P_MOMENT, -1)  # (by the big moment all of it is out)
+    mid38_ = (s.frame_start + int(done38_)) // 2 if done38_ >= 0 else (s.frame_start + s.frame_end) // 2
+    on38_ = body38_(mid38_)
+    copy38_ = world38_(by_for38_[main38_.name])
+    s.become_swell = False
+    off38_ = body38_(mid38_)
+    gone38_ = not swell38_.copies(s.mask) and all(inputs38_(ob_)[1] == 0.0 for ob_ in meshes38_)
+    same38_ = len(on38_) == len(off38_) and len(on38_) > 0
+    moved38_ = np.linalg.norm(on38_ - off38_, axis=1) if same38_ else np.zeros(1)
+    tree_copy38_ = KDTree(len(copy38_))
+    for i_, p_ in enumerate(copy38_):
+        tree_copy38_.insert(p_, i_)
+    tree_copy38_.balance()
+    on_her38_ = np.array([tree_copy38_.find(p_)[2] for p_ in on38_]) if same38_ else np.full(1, 1e9)
+    # (a wide band: mid-way most of what the front has shown is on its way; those it has just reached are on her, far
+    # from where they are going)
+    check(same38_ and gone38_ and (moved38_ > 0.05 * height).mean() > 0.3
+          and ((on_her38_ < 0.05 * height) & (moved38_ > 0.2 * height)).mean() > 0.005,
+          "mid-way (frame %d) the same %d points with it on and off (its mesh %d): %.0f%% on their way (up to %.2f of "
+          "her height off), %.1f%% still on her and far from their places; off: no copies, Swell Width 0"
+          % (mid38_, len(on38_), len(main38_.data.vertices), 100.0 * (moved38_ > 0.05 * height).mean(),
+             float(moved38_.max()) / height, 100.0 * ((on_her38_ < 0.05 * height) & (moved38_ > 0.2 * height)).mean()))
+    s.become_swell = True
+    mod38_ = our_modifiers(main38_)[0]
+    ids38_ = input_identifiers(mod38_.node_group)
+    swell_done38_ = mod38_[ids38_["Swell Done"]] * effect._object_scale(main38_)
+    then38_ = [body38_(done38_ + k_) if done38_ >= 0 else np.zeros((0, 3)) for k_ in (1, 3)]
+    radius38_ = [effect._scale_curves(s.mask)[0].evaluate(int(done38_ + k_)) for k_ in (1, 3)]
+    end38_ = body38_(s.frame_end + 20)
+    s.become_swell = False
+    then_off38_ = [body38_(done38_ + k_) if done38_ >= 0 else np.zeros((0, 3)) for k_ in (1, 3)]
+    end_off38_ = body38_(s.frame_end + 20)
+    s.become_swell = True
+    again38_ = len(swell38_.copies(s.mask)) == len(meshes38_)
+
+    def apart38_(a_, b_):
+        return float(np.abs(a_ - b_).max()) / height if len(a_) == len(b_) and len(a_) else 1e9
+
+    def off_count38_(a_, b_):
+        return int((np.abs(a_ - b_).max(axis=1) > 1e-4 * height).sum()) if len(a_) == len(b_) and len(a_) else -1
+
+    check(done38_ >= 0 and apart38_(then38_[0], then_off38_[0]) < 1e-4 and apart38_(end38_, end_off38_) < 1e-4
+          and again38_,
+          "by the big moment (frame %.2f, Swell Done %.3f; the mask %.3f and %.3f a frame and three after) every point "
+          "is at its own place (%.6f off, %d points; three frames on %.6f, %d; at the end %.6f); on again: its copies "
+          "again" % (done38_, swell_done38_, radius38_[0], radius38_[1], apart38_(then38_[0], then_off38_[0]),
+                     off_count38_(then38_[0], then_off38_[0]), apart38_(then38_[1], then_off38_[1]),
+                     off_count38_(then38_[1], then_off38_[1]), apart38_(end38_, end_off38_)))
+    check(not draw_panels(bpy.context), "panels draw with the 1.38 options")
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not swell38_.copies(mask38_)
+          and not any(ob_.get(swell38_.P_SWELL) is not None for ob_ in bpy.data.objects)
+          and not any(me_.name.startswith(swell38_.NAME) for me_ in bpy.data.meshes),
+          "1.38: removed, no copies left")
+    arm38_.scale = scale_was38_
+    bpy.context.view_layer.update()
+
+    # Evil Eye Light: a lamp in front of each drawn eye (the classic symbiote), carried by her head bone, dark until
+    # the big moment, then lit in the eyes' colour and throbbing with them
+    s.base, s.target = base_root, target_root
+    presets.apply(s, "VENOM_CLASSIC")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.follow_base, s.venom_evil_color = True, (0.9, 0.1, 0.05)
+    check(s.venom_evil_eyes and abs(s.venom_evil_light - 1.0) < 1e-9 and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+          "1.38: built the classic symbiote, Evil Eyes and their light on by its preset")
+    fps38_ = scene.render.fps / scene.render.fps_base
+    moment38_ = s.mask.get(effect.P_MOMENT, -1)
+    lamps38_ = evil38_.lamps(s.mask)
+    head38_ = next((n_ for n_ in ("頭", "head", "Head") if n_ in base.armature.data.bones), None)
+
+    def lit38_(frame_):
+        scene.frame_set(int(frame_))
+        bpy.context.view_layer.update()
+        return [l_.data.energy for l_ in lamps38_]
+
+    def carried38_(lamp_):
+        """how far the lamp is from its rest point carried by the head bone as the mesh is"""
+        arm_ = lamp_.parent
+        bone_ = arm_.data.bones[lamp_.parent_bone]
+        pb_ = arm_.pose.bones[lamp_.parent_bone]
+        moved_ = arm_.matrix_world @ pb_.matrix @ bone_.matrix_local.inverted() @ arm_.matrix_world.inverted()
+        return (moved_ @ lamp_.matrix_basis.translation - lamp_.matrix_world.translation).length
+
+    if moment38_ >= 0 and len(lamps38_) == 2 and head38_ is not None:
+        start38_ = moment38_ + evil38_.AFTER * fps38_
+        before38_ = lit38_(moment38_ - 3)
+        after38_ = lit38_(start38_ + evil38_.SPREAD * fps38_ + 2)
+        power38_ = evil38_.lamp_power(s)
+        off_bone38_ = max(carried38_(l_) for l_ in lamps38_)
+        face38_ = next((effect._symbiote_eyes(ob_, s) for ob_ in target.meshes
+                        if effect._symbiote_eyes(ob_, s) is not None), None)
+        ahead38_ = -1.0
+        if face38_ is not None:
+            mw_ = next(ob_ for ob_ in target.meshes if effect._symbiote_eyes(ob_, s) is not None).matrix_world
+            eyes_ = sorted((mw_ @ Vector(face38_[0]), mw_ @ Vector(face38_[1])), key=lambda v_: v_.x)
+            rests_ = sorted((l_.matrix_basis.translation for l_ in lamps38_), key=lambda v_: v_.x)
+            apart_ = (eyes_[1] - eyes_[0]).length
+            ahead38_ = max(float(np.linalg.norm(np.array(r_ - e_) - np.array((0.0, -evil38_.LAMP_AHEAD * apart_, 0.0))))
+                           for r_, e_ in zip(rests_, eyes_)) / max(apart_, 1e-9)
+        check(all(l_.parent == base.armature and l_.parent_type == "BONE" and l_.parent_bone == head38_
+                  and np.allclose(tuple(l_.data.color), (0.9, 0.1, 0.05), atol=1e-6) for l_ in lamps38_)
+              and max(before38_) == 0.0 and power38_ > 0.0
+              and all(power38_ * (1 - evil38_.PULSE[0]) - 1e-3 <= e_ <= power38_ * (1 + evil38_.PULSE[0]) + 1e-3
+                      for e_ in after38_)
+              and off_bone38_ < 1e-4 * height and 0.0 <= ahead38_ < 0.05,
+              "a lamp in front of each drawn eye (%.2f eye distances ahead, %.3f off), on her head bone and moving "
+              "with it (%.6f off), dark before the big moment (frame %d), then %.1f W (%.1f W before it throbs)"
+              % (evil38_.LAMP_AHEAD, ahead38_, off_bone38_ / height, moment38_, max(after38_), power38_))
+    else:
+        check(False, "1.38: a big moment (%d), two lamps (%d), a head bone (%s)" % (moment38_, len(lamps38_), head38_))
+    s.venom_evil_light = 0.0
+    no_light38_ = not evil38_.lamps(s.mask)
+    s.venom_evil_light = 1.0
+    back38_ = len(evil38_.lamps(s.mask)) == 2
+    s.venom_evil_eyes = False
+    check(no_light38_ and back38_ and not evil38_.lamps(s.mask),
+          "Evil Eye Light 0: no lamps; 1: two again; Evil Eyes off: none")
+
+    # a new model's own eyes (found in its texture): the lamps ride its head bone
+    s.venom_evil_eyes, s.follow_base, s.use_lock, s.venom_eyes, s.moment_at = True, False, False, False, "FACE"
+    s.become_fit, s.become_rise, s.become_roar = True, 1.3, True
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.38: built the new outfit on its own skeleton, its eyes lit")
+    found38_ = next((evil38_.creature_eyes(ob_)[0] for ob_ in target.meshes if evil38_.creature_eyes(ob_)[0]), [])
+    lamps38_ = evil38_.lamps(s.mask)
+    check(bool(s.mask.get(effect.P_OWN)) and len(lamps38_) == len(found38_) > 0
+          and all(l_.parent == target.armature and l_.parent_type == "BONE" for l_ in lamps38_),
+          "a new model's own eyes (%d found): a lamp in front of each, on its own head bone" % len(found38_))
+    mask_was38_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not evil38_.lamps(mask_was38_)
+          and not any(ob_.get(evil38_.P_LAMP) is not None for ob_ in bpy.data.objects),
+          "1.38: removed, no lamps left")
+    for key_, value_ in saved38_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.38 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature
@@ -6989,9 +7231,10 @@ def run():
         check(bpy.ops.mmd_disperse.apply_preset(preset=key) == {"FINISHED"}, "preset " + key)
         if key == "VENOM_BECOME":  # (1.36)
             check(not s.use_lock and s.become_fit and s.become_roar and abs(s.become_rise - 1.3) < 1e-6
-                  and not s.venom_eyes and not s.mask.get(effect.P_OWN) and s.venom_evil_eyes,
-                  "becoming it preset: nothing of hers kept, fit, rise and roar on (the test models share a skeleton: "
-                  "the new one follows)")
+                  and not s.venom_eyes and not s.mask.get(effect.P_OWN) and s.venom_evil_eyes and s.become_swell
+                  and s.become_swell_width > 0.0,
+                  "becoming it preset: nothing of hers kept, fit, rise, roar and swell on (the test models share a "
+                  "skeleton: the new one follows)")
             s.use_lock = True
         if key == "VENOM":
             check(s.venom_enable and s.layer_style == "GOO" and s.old_surface == "VEINS"

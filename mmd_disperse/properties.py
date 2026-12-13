@@ -1318,6 +1318,10 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                           description="The colour the eyes turn (their middle a little hotter)")
     venom_evil_glow: FloatProperty(name="Evil Eye Glow", default=3.5, min=0.0, soft_max=30.0, update=_sync,
                                    description="How brightly the eyes glow once they have turned")
+    venom_evil_light: FloatProperty(name="Evil Eye Light", default=1.0, min=0.0, soft_max=5.0, update=_sync,
+                                    description="The eyes light what is round them in their colour, her face, the "
+                                                "teeth, the tongue: a small lamp in front of each, throbbing with it "
+                                                "(0: none; 1.38)")
     venom_teeth: BoolProperty(name="Grin of Teeth", default=True, update=_sync,
                               description="With the eyes: a wide grin of white teeth opens under them a moment later")
     venom_fangs: BoolProperty(name="3D Fangs", default=True, update=_sync,
@@ -1343,6 +1347,14 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                               description="At the big moment the new model throws its head back and its tongue "
                                           "lashes, for Roar Time seconds (its own tongue: bones with tongue or 舌 in "
                                           "their names)")
+    become_swell: BoolProperty(name="Swells Out of Her", default=False, update=_sync,
+                               description="The new model comes out of the old one where the front passes: each part "
+                                           "of it starts where the same part of her is, as thick as she is, and "
+                                           "swells out to its own place and size behind the edge (Swell Width), some "
+                                           "parts sooner, a little past it and back; all of it by the big moment (its "
+                                           "bones named as hers, as MMD models' are; 1.38)")
+    become_swell_width: _distance("Swell Width", "How far behind the edge the new model has swollen out to its own "
+                                                 "shape (wide: its body bulks up as the goo climbs it)", 7.0)
     venom_split: BoolProperty(name="Mask Splits Open", default=False, update=_sync,
                               description="With the eyes: the goo mask splits down the middle of her face and shows "
                                           "her own face through the gap (\"We are Venom\"); it closes again when the "

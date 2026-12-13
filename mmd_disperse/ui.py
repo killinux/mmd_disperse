@@ -822,6 +822,7 @@ class MMDDISPERSE_PT_venom(_Panel, bpy.types.Panel):
         evil_sub.active = s.venom_evil_eyes
         evil_sub.prop(s, "venom_evil_color")
         evil_sub.prop(s, "venom_evil_glow")
+        evil_sub.prop(s, "venom_evil_light")
         sub3 = sub.column(align=True)
         sub3.active = s.venom_eyes and s.venom_roar
         sub3.prop(s, "venom_roar_time")
@@ -1148,6 +1149,11 @@ class MMDDISPERSE_PT_become(_Panel, bpy.types.Panel):
         sub = col.column(align=True)
         sub.active = s.become_roar
         sub.prop(s, "venom_roar_time")
+        col = layout.column(align=True)  # (1.38)
+        col.prop(s, "become_swell")
+        sub = col.column(align=True)
+        sub.active = s.become_swell
+        sub.prop(s, "become_swell_width")
         mask = s.mask
         if mask is not None and not mask.get("mmd_disperse_own_skeleton"):
             layout.label(text="The new outfit follows the old skeleton: these do nothing", icon="INFO")

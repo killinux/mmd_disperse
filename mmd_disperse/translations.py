@@ -650,6 +650,17 @@ _ZH = {
     ("*", "At the big moment the new model throws its head back and its tongue lashes, for Roar Time seconds (its own "
           "tongue: bones with tongue or 舌 in their names)"):
         "关键时刻新模型仰头、甩舌头，持续「咆哮时长」秒（用它自己的舌头：名字里带 tongue 或 舌 的骨骼）",
+    ("*", "Swells Out of Her"): "从她身上膨胀出来",
+    ("*", "The new model comes out of the old one where the front passes: each part of it starts where the same part "
+          "of her is, as thick as she is, and swells out to its own place and size behind the edge (Swell Width), some "
+          "parts sooner, a little past it and back; all of it by the big moment (its bones named as hers, as MMD "
+          "models' are; 1.38)"):
+        "前沿经过的地方，新模型从她身上长出来：每个部位先出现在她身上对应的地方、和她一样粗，再在边缘后面鼓胀到它自己的"
+        "位置和大小（膨胀宽度），有的地方先鼓、有的后鼓，略微鼓过头再回来；到关键时刻全部长成（新模型的骨骼名字要和她的一样，"
+        "MMD 模型一般都是；1.38）",
+    ("*", "Swell Width"): "膨胀宽度",
+    ("*", "How far behind the edge the new model has swollen out to its own shape (wide: its body bulks up as the goo "
+          "climbs it)"): "边缘后面多远，新模型已经鼓胀成它自己的形状（宽一点：黏液往上爬时她的身体一路膨胀）",
     ("*", "The new outfit follows the old skeleton: these do nothing"): "新服装跟随旧骨架：这几项不起作用",
     ("*", "Give the new model the same dance (its own skeleton)"): "给新模型也加载同一段舞蹈（它用自己的骨架）",
     ("*", "From the Front"): "迎面吹来",
@@ -841,6 +852,10 @@ _ZH = {
     ("*", "The colour the eyes turn (their middle a little hotter)"): "眼睛变成的颜色（中心会偏热一点）",
     ("*", "Evil Eye Glow"): "邪眼亮度",
     ("*", "How brightly the eyes glow once they have turned"): "眼睛变色后发光的强度",
+    ("*", "Evil Eye Light"): "邪眼照亮",
+    ("*", "The eyes light what is round them in their colour, her face, the teeth, the tongue: a small lamp in front "
+          "of each, throbbing with it (0: none; 1.38)"):
+        "眼睛用自己的颜色照亮周围：脸、牙齿、舌头（每只眼睛前面一盏小灯，跟着一起搏动；0 不照亮；1.38）",
     ("*", "Transformation Slows Too"): "变身也一起慢",
     ("Operator", "Copy the Old Outfit as the New One"): "复制旧服装当新服装",
     ("Operator", "Copy the old outfit's model as the new one (own materials; it follows the old armature and physics)"):

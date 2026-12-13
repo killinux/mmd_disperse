@@ -9079,6 +9079,48 @@ def update_growth_material(bone, glow, eye):
     mat.diffuse_color = tuple(bone) + (1.0,)
 
 
+# --- 1.49, the belt wrapping round her (belt.py)
+BELT_MATERIAL = "MMD Disperse Belt"
+
+
+def ensure_belt_material():
+    """(1.49) The belt: dark metal glowing in the glow colour, the buckle flashing as it closes (ATTR_BELT_FLASH)."""
+    from .node_groups import ATTR_BELT_FLASH
+
+    mat, nt, out = _fresh(BELT_MATERIAL)
+    if mat is None:
+        return bpy.data.materials[BELT_MATERIAL]
+    s = _Nodes(nt)
+    m = s.math
+    flash = s.attribute(ATTR_BELT_FLASH, -900, -300).outputs["Fac"]
+    light = s.node("ShaderNodeRGB", -900, 200)
+    light.name = light.label = "MMDD_Belt"
+    power = s.node("ShaderNodeValue", -900, 0)
+    power.name = power.label = "MMDD_Belt_Glow"
+    bsdf = s.node("ShaderNodeBsdfPrincipled", -300, 300)
+    _set_input(bsdf, ("Base Color",), (0.08, 0.08, 0.09, 1.0))
+    _set_input(bsdf, ("Metallic",), 1.0)
+    _set_input(bsdf, ("Roughness",), 0.3)
+    glow = s.node("ShaderNodeEmission", -300, -100)
+    nt.links.new(light.outputs[0], glow.inputs["Color"])
+    nt.links.new(m("MULTIPLY", power.outputs[0], m("MULTIPLY_ADD", flash, 5.0, 1.0, x=-600, y=-300), x=-500, y=-150),
+                 glow.inputs["Strength"])
+    both = s.node("ShaderNodeAddShader", 0, 100)
+    nt.links.new(bsdf.outputs[0], both.inputs[0])
+    nt.links.new(glow.outputs[0], both.inputs[1])
+    nt.links.new(both.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+def update_belt_material(color, glow):
+    mat = bpy.data.materials.get(BELT_MATERIAL)
+    if mat is None or mat.node_tree is None:
+        return
+    nodes = mat.node_tree.nodes
+    nodes["MMDD_Belt"].outputs[0].default_value = tuple(color)[:3] + (1.0,)
+    nodes["MMDD_Belt_Glow"].outputs[0].default_value = float(glow)
+
+
 # --- 1.47, her shadow changes first (umbra.py)
 UMBRA_MATERIAL = "MMD Disperse Shadow Only"
 WALL_MATERIAL = "MMD Disperse Shadow Wall"

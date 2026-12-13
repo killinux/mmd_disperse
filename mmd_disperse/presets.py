@@ -28,7 +28,7 @@ _OFF = dict(
     old_bulges=0.0, first_limb="NONE", splat_motion="TORNADO", glass_enable=False,
     venom_look="GOO", become_back=False, grow_palm_eye=False, bones_first=False,
     steam_enable=False, become_from="HER", land_moves=False, lock_sparks=0, lock_shake=0.0, cloud_enable=False,
-    wings_enable=False, wings_fall=False, umbra_enable=False,
+    wings_enable=False, wings_fall=False, umbra_enable=False, belt_enable=False, origin_bone="",
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -1183,6 +1183,13 @@ PRESETS = (
                                    "comes back down (吊扇俯拍)",
      dict(_OFF, path="SPHERE", entrance="SWAP", easing="LINEAR", edge_glow=False, cover_style="CEILING",
           shot_enable=True, shot_style="OVERHEAD", shot_length=2.4, glow_color=(1.0, 0.9, 0.8))),
+    # 1.49: the transformation belt
+    ("BELT_WRAP", "Henshin Belt", "A band of light grows out of a buckle at the front of her waist, wraps round her "
+                                  "and closes at her back, the buckle flashes and the suit flows out from her waist "
+                                  "over all of her, dark with glowing lines first (a tokusatsu transformation belt)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", origin_mode="BONE", origin_bone="下半身", belt_enable=True,
+          belt_glow=4.0, layer_enable=True, layer_style="NANO", layer_lines=3.0, edge_glow=True,
+          edge_glow_strength=3.0, impact_enable=True, impact_frames=2, glow_color=(1.0, 0.3, 0.15))),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)

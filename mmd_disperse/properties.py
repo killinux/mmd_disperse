@@ -1332,6 +1332,14 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                         "air)")
     lock_flash: FloatProperty(name="Lock Flash", default=0.0, min=0.0, soft_max=10.0, update=_sync,
                               description="Each piece flashes as it clicks into place, fading fast (0: none)")
+    # 1.49: a belt wrapping round her first
+    belt_enable: BoolProperty(name="Belt Wraps First", default=False, update=_sync,
+                              description="Just before the change sets off a band of light grows out of a buckle at "
+                                          "the front of her waist both ways round her and closes at her back, the "
+                                          "buckle flashes (a transformation belt; start the front at her waist: Start "
+                                          "Point on a bone, the lower body)")
+    belt_glow: FloatProperty(name="Belt Glow", default=4.0, min=0.0, soft_max=30.0, update=_sync,
+                             description="How brightly the belt glows (the glow colour)")
     # 1.44: how the pieces land, sparks and the picture shaking as they lock
     land_moves: BoolProperty(name="Landing Moves", default=False, update=_sync,
                              description="Over the last part of their flight the pieces go on as armour does: those "

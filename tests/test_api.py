@@ -8574,6 +8574,73 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.48 checks")
 
+    # --- 1.49: the belt wrapping round her (腰带缠腰): a ring of points round her waist carried by her armature, growing
+    # out of the buckle both ways round her just before the front sets off, closing at her back, fading once the new
+    # outfit has covered her waist
+    from mmd_disperse import belt as belt49_
+
+    saved49_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    s.base, s.target = base_root, target_was33_
+    presets.apply(s, "BELT_WRAP")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.use_lock, s.follow_base = True, True
+    check(s.belt_enable and bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.49: built the henshin belt")
+    fps49_ = scene.render.fps / scene.render.fps_base
+    first49_ = effect._first_key(s.mask)
+    obs49_ = belt49_.objects(s.mask)
+    bo49_ = obs49_[0] if obs49_ else None
+    mods49_ = [m_.type for m_ in bo49_.modifiers] if bo49_ else []
+    waist49_ = motion.rest_head(base.armature, ("下半身", "lower body"))
+    zs49_ = [v_.co.z for v_ in bo49_.data.vertices] if bo49_ else []
+    level49_ = (max(abs(z_ - waist49_.z) for z_ in zs49_) / height) if zs49_ and waist49_ is not None else 1e9
+    check(len(obs49_) == 1 and len(bo49_.data.vertices) == belt49_.POINTS and mods49_ == ["ARMATURE", "NODES"]
+          and level49_ < 0.05 and first49_ is not None,
+          "one belt: a ring of %d points round her waist (within %.3f h of her waist's height), carried by her armature "
+          "(%s)" % (len(bo49_.data.vertices) if bo49_ else -1, level49_, mods49_))
+
+    def belt_at49_(frame_):
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        ob_ = next(iter(belt49_.objects(s.mask)), None)
+        if ob_ is None:
+            return -1
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        ev_ = ob_.evaluated_get(dg_)
+        m_ = ev_.to_mesh()
+        n_ = len(m_.polygons)
+        ev_.to_mesh_clear()
+        return n_
+
+    if first49_ is not None:
+        wrap_ = belt49_.BELT_TIME * fps49_
+        before49_ = belt_at49_(first49_ - wrap_ - 2)
+        half49_ = belt_at49_(first49_ - 0.5 * wrap_)
+        closed49_ = belt_at49_(first49_ + 1)
+        end49_ = belt_at49_(s.frame_end + 30)
+        check(before49_ == 0 and 0 < half49_ < closed49_ and end49_ == 0,
+              "its faces: %d before it wraps, %d half way round, %d closed as the front sets off (frame %.1f), %d once "
+              "the new outfit has her waist" % (before49_, half49_, closed49_, first49_, end49_))
+    s.belt_enable = False
+    check(not belt49_.objects(s.mask), "belt off: none")
+    check(not draw_panels(bpy.context), "panels draw with the 1.49 options")
+    s.belt_enable = True
+    mask49_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not belt49_.objects(mask49_), "1.49: removed, no belt")
+    was49_ = s.origin_bone
+    presets.apply(s, "MINI_ARMOR")  # (with no effect built: nothing to sync)
+    check(was49_ == "下半身" and s.origin_bone == "",
+          "the next preset starts from its own bone again, not the belt's (%r, then %r)" % (was49_, s.origin_bone))
+    for key_, value_ in saved49_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.49 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

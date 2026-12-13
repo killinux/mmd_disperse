@@ -481,6 +481,10 @@ class MMDDISPERSE_PT_lights(_Panel, bpy.types.Panel):
         col.active = s.cloud_enable
         col.prop(s, "cloud_color")
         col.prop(s, "cloud_light")
+        layout.prop(s, "belt_enable")  # (1.49)
+        row = layout.row()
+        row.active = s.belt_enable
+        row.prop(s, "belt_glow")
 
 
 class MMDDISPERSE_PT_finish(_Panel, bpy.types.Panel):

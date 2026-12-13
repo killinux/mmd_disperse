@@ -1291,6 +1291,16 @@ _ZH = {
         '换装那几秒镜头升到她头顶往下看，越过一台慢慢转的吊扇；叶片扫过她的那一下换好，镜头再回来（吊扇俯拍）',
     ("*", 'Overhead'): '头顶俯拍',
     ("*", 'Ceiling Fan'): '吊扇俯拍',
+    # 1.49: the belt
+    ("*", 'Just before the change sets off a band of light grows out of a buckle at the front of her waist both ways round her and closes at her back, the buckle flashes (a transformation belt; start the front at her waist: Start Point on a bone, the lower body)'):
+        '变化出发前，她腰前的扣子两边长出一圈光带，绕到身后合上，扣子一闪（变身腰带；让前沿从腰出发：起点放在骨骼上，下半身）',
+    ("*", 'How brightly the belt glows (the glow colour)'):
+        '腰带发光有多亮（发光颜色）',
+    ("*", 'A band of light grows out of a buckle at the front of her waist, wraps round her and closes at her back, the buckle flashes and the suit flows out from her waist over all of her, dark with glowing lines first (a tokusatsu transformation belt)'):
+        '她腰前的扣子两边长出一圈光带，绕到身后合上，扣子一闪，战衣从腰向全身流开，先是带发光纹路的深色内衬（特摄的变身腰带）',
+    ("*", 'Belt Wraps First'): '腰带缠腰',
+    ("*", 'Belt Glow'): '腰带发光',
+    ("*", 'Henshin Belt'): '变身腰带',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

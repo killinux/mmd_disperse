@@ -28,6 +28,7 @@ from . import vanish  # noqa: E402  (1.45: the empty clothes falling)
 from . import clouds  # noqa: E402  (1.45: the clouds part over her)
 from . import wings  # noqa: E402  (1.46: wings unfolding from her back)
 from . import umbra  # noqa: E402  (1.47: her shadow changes first)
+from . import belt  # noqa: E402  (1.49: the belt wrapping round her)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, SPLAT_MOTIONS, TARGET_GROUP,
                           ensure_node_groups, input_identifiers)
@@ -681,6 +682,7 @@ def remove_effect(mask):
     growth.remove(mask)  # 1.40
     bones.remove(mask)  # 1.42
     wings.remove(mask)  # 1.46
+    belt.remove(mask)  # 1.49
     umbra.remove(mask, [ob for m in _models(bpy.context.scene.mmd_disperse) for ob in m.meshes])  # 1.47
     compositor.update_shake(bpy.context.scene, None, 0.0, landing.P_SHAKE)  # 1.44
     glass.remove(mask)  # 1.41
@@ -2289,6 +2291,7 @@ def sync(settings):
     umbra.sync(settings, mask, _models(settings), mask.get(P_MOMENT, -1) if mask.get(P_MOMENT, -1) >= 0 else big_frame,
                height, bool(mask.get(P_OWN)))  # 1.47: her shadow changes first
     _update_landing(settings, mask, objects)  # 1.44: how the pieces land, the picture shaking
+    belt.sync(settings, mask, _models(settings), height, _first_key(mask))  # 1.49: the belt wrapping round her
     for ob in objects:  # 1.45: her skin marked on the old outfit for the empty clothes falling
         if ob.type == "MESH" and ob.get(P_ROLE) == "BASE":
             if settings.exit_style == "HUSK" and settings.husk_away == "COLLAPSE":

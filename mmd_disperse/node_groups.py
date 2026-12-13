@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 36  # (1.46: wings)
+VERSION = 37  # (1.49: the belt)
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -53,6 +53,19 @@ PACK_GROUP = "MMDDisperse Pack"  # 1.39 (pack.py): mini armour's case, fruit or 
 GROWTH_GROUP = "MMDDisperse Growth"  # 1.40 (growth.py): horns, blades, plates, eyes, a tail out from under the skin
 BONES_GROUP = "MMDDisperse Bones"  # 1.42 (bones.py): glowing bones forming before the flesh grows over them
 WINGS_GROUP = "MMDDisperse Wings"  # 1.46 (wings.py): wings unfolding from her back
+BELT_GROUP = "MMDDisperse Belt"  # 1.49 (belt.py): the belt wrapping round her waist
+ATTR_BELT = "mmdd_belt"  # on the belt's points: x how far round from the buckle (0 .. 1), y the radius the edge reaches
+# them at, z 1 on the buckle
+ATTR_BELT_FLASH = "mmdd_belt_flash"  # on what is drawn: how brightly it flashes (the buckle as it closes)
+BELT_INPUTS = (
+    ("Mask", "NodeSocketObject", None, None, None, None),
+    ("Wrap From", "NodeSocketFloat", 0.0, -1e9, 1e9, None),
+    ("Wrap Frames", "NodeSocketFloat", 18.0, 0.0, 1e6, None),
+    ("Fade", "NodeSocketFloat", 1.0, 0.0, 1e9, None),
+    ("Thickness", "NodeSocketFloat", 0.2, 0.0, 1e9, None),
+    ("Buckle", "NodeSocketFloat", 0.8, 0.0, 1e9, None),
+    ("Material", "NodeSocketMaterial", None, None, None, None),
+)
 
 ATTR_EDGE = "disperse_edge"
 ATTR_LOCK = "disperse_lock"
@@ -7163,6 +7176,81 @@ def ensure_wings_group():
     if not _is_current(WINGS_GROUP):
         build_wings_group()
     return bpy.data.node_groups[WINGS_GROUP]
+
+
+def build_belt_group():
+    """The belt (belt.py), on its ring of points round her waist (moved by her armature): from Wrap From over Wrap
+    Frames it grows out of the buckle both ways round her (as far round as ATTR_BELT x), meeting at her back; a tube
+    Thickness thick, the buckle a plate Buckle across; it flashes as it closes (ATTR_BELT_FLASH) and fades out as the
+    mask's radius goes on Fade past where the edge reaches each point."""
+    ng = _new_group(BELT_GROUP, is_modifier=True)
+    _add_socket(ng, "Geometry", "INPUT", "NodeSocketGeometry")
+    for spec in BELT_INPUTS:
+        _add_socket(ng, spec[0], "INPUT", *spec[1:])
+    _add_socket(ng, "Geometry", "OUTPUT", "NodeSocketGeometry")
+    b = _Builder(ng)
+    gi = b.node("NodeGroupInput", -1800, 0)
+    go = b.node("NodeGroupOutput", 1800, 0)
+    info = b.node("GeometryNodeObjectInfo", -1600, 600, transform_space="RELATIVE")
+    b.feed(info.inputs["Object"], gi.outputs["Mask"])
+    radius = b.vmath("DOT_PRODUCT", info.outputs["Scale"], (1 / 3, 1 / 3, 1 / 3), x=-1400, y=600)
+    frame = b.node("GeometryNodeInputSceneTime", -1600, 400).outputs["Frame"]
+    n_ = b.math("MAXIMUM", gi.outputs["Wrap Frames"], 1e-3, x=-1400, y=300)
+    wrapped = b.map_range(frame, gi.outputs["Wrap From"], b.math("ADD", gi.outputs["Wrap From"], n_, x=-1200, y=350),
+                          x=-1000, y=400, smooth=True)
+    closed_at = b.math("ADD", gi.outputs["Wrap From"], n_, x=-1200, y=200)
+    flash = b.math("SUBTRACT", 1.0, b.map_range(frame, closed_at, b.math("ADD", closed_at, b.math(
+        "MULTIPLY", n_, 0.8, x=-1200, y=50), x=-1000, y=100), x=-800, y=150), x=-600, y=150)
+    flash = b.math("MULTIPLY", flash, b.compare("GREATER_EQUAL", frame, closed_at, x=-800, y=0), x=-400, y=100)
+    round_, at, is_buckle = b.split_xyz(b.named_attribute(ATTR_BELT, "FLOAT_VECTOR", x=-1600, y=-200)[0], x=-1400,
+                                        y=-200)
+    fade = b.math("SUBTRACT", 1.0, b.map_range(radius, at, b.math("ADD", at, gi.outputs["Fade"], x=-1200, y=-400),
+                                               x=-1000, y=-400, smooth=True), x=-800, y=-400)
+    shown = b.boolean("AND", b.compare("LESS_EQUAL", round_, wrapped, x=-1000, y=-600),
+                      b.compare("GREATER_THAN", b.math("MULTIPLY", wrapped, fade, x=-1000, y=-800), 0.001, x=-800,
+                                y=-800), x=-600, y=-650)
+    geo = b.store(gi.outputs["Geometry"], ATTR_BELT_FLASH, flash, x=-600, y=200)
+    band = b.delete(geo, b.boolean("NOT", shown, x=-400, y=-650), "POINT", x=-200, y=0)
+    curve = b.node("GeometryNodeMeshToCurve", 0, 0)
+    b.feed(curve.inputs["Mesh"], band)
+    thick = b.node("GeometryNodeSetCurveRadius", 200, 0)
+    b.feed(thick.inputs["Curve"], curve.outputs["Curve"])
+    b.feed(thick.inputs["Radius"], b.math("MULTIPLY", gi.outputs["Thickness"], fade, x=0, y=-200))
+    ring = b.node("GeometryNodeCurvePrimitiveCircle", 200, -300, mode="RADIUS")
+    ring.inputs["Resolution"].default_value = 6
+    ring.inputs["Radius"].default_value = 1.0
+    tube = b.curve_to_mesh(thick.outputs["Curve"], ring.outputs["Curve"], x=400, y=0)
+    # the buckle: a small plate at the front point, as soon as the belt starts to grow
+    points = b.node("GeometryNodeMeshToPoints", 0, -600, mode="VERTICES")
+    b.feed(points.inputs["Mesh"], geo)
+    b.feed(points.inputs["Selection"], b.boolean("AND", b.compare("GREATER_THAN", is_buckle, 0.5, x=-200, y=-750),
+                                                 b.compare("GREATER_THAN", b.math("MULTIPLY", wrapped, fade, x=-400,
+                                                                                  y=-900), 0.001, x=-200, y=-900),
+                                                 x=0, y=-800))
+    plate = b.node("GeometryNodeMeshCube", 0, -1100)
+    b.feed(plate.inputs["Size"], (1.0, 0.35, 0.7))
+    size = b.math("MULTIPLY", b.math("MULTIPLY", gi.outputs["Buckle"], fade, x=200, y=-1200), b.math(
+        "MULTIPLY_ADD", flash, 0.4, 1.0, x=200, y=-1350), x=400, y=-1250)
+    put = b.node("GeometryNodeInstanceOnPoints", 400, -600)
+    b.feed(put.inputs["Points"], points.outputs["Points"])
+    b.feed(put.inputs["Instance"], plate.outputs["Mesh"])
+    b.feed(put.inputs["Scale"], b.combine(size, size, size, x=400, y=-1400))
+    real = b.node("GeometryNodeRealizeInstances", 600, -600)
+    b.feed(real.inputs["Geometry"], put.outputs["Instances"])
+    drawn = b.join([tube, real.outputs["Geometry"]], x=800, y=0)
+    shaded = b.node("GeometryNodeSetMaterial", 1000, 0)
+    b.feed(shaded.inputs["Geometry"], drawn)
+    b.feed(shaded.inputs["Material"], gi.outputs["Material"])
+    smooth = b.node("GeometryNodeSetShadeSmooth", 1200, 0)
+    b.feed(smooth.inputs[0], shaded.outputs["Geometry"])
+    b.feed(go.inputs["Geometry"], smooth.outputs[0])
+    return ng
+
+
+def ensure_belt_group():
+    if not _is_current(BELT_GROUP):
+        build_belt_group()
+    return bpy.data.node_groups[BELT_GROUP]
 
 
 def build_mist_group():

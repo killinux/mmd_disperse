@@ -92,7 +92,8 @@ HELPERS = ("mmd_disperse_picture_front", "mmd_disperse_glint", "mmd_disperse_fin
            "mmd_disperse_bones",  # (1.42: the bones that form before the flesh)
            "mmd_disperse_cloud",  # (1.45: the clouds parting over her and their light)
            "mmd_disperse_wings",  # (1.46: wings)
-           "mmd_disperse_umbra")  # (1.47: the shadow twins, the wall and its lamp)
+           "mmd_disperse_umbra",  # (1.47: the shadow twins, the wall and its lamp)
+           "mmd_disperse_belt")  # (1.49: the belt)
 
 
 def resolve(ob):

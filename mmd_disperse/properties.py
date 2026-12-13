@@ -575,6 +575,9 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                         "outfits swap, and lifts away shedding petals (雨伞变装)"),
                ("FAN", "Fan Blades", "The wooden blades of a fan turn in front of the camera; the outfits swap as a "
                                      "blade sweeps over her (风扇变装)"),
+               ("CEILING", "Ceiling Fan", "From above: a ceiling fan's wide blades turn round its lamp between the "
+                                          "camera and her, the outfits swapping as a blade sweeps over her (吊扇俯拍; "
+                                          "with Camera and Time: Overhead)"),
                ("EMOJI", "Emoji", "An emoji on her face pops up over all of her for a few frames while the outfits "
                                   "swap, and shrinks back (表情包转场; a picture of your own below)"),
                ("FRAME", "Picture Frame", "A gilded frame stands in front of her; its canvas turns paper white as the "
@@ -1026,7 +1029,9 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                              "Earth zoom of short videos)"),
                ("PUPIL", "Into the Eye", "The camera flies at her face and into the eye nearer to it, a black iris "
                                          "closing over the picture; the outfits swap in the dark and it comes back "
-                                         "out (Eyes In)")),
+                                         "out (Eyes In)"),
+               ("OVERHEAD", "Overhead", "The camera rises over her head and looks straight down for the change, then "
+                                        "comes back down (the ceiling-fan shot; Move Time)")),
         default="WHIP", update=_sync)
     shot_length: FloatProperty(name="Move Time", default=2.0, min=0.2, soft_max=10.0, update=_sync,
                                description="How long the dolly zoom, the orbit, the cuts and the journeys out to the "

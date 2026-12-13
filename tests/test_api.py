@@ -8506,6 +8506,74 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.47 checks")
 
+    # --- 1.48: the ceiling-fan shot (吊扇俯拍): the riding camera rises over her chest and looks straight down for the
+    # change (Overhead), a ceiling fan's four wide blades round a lamp turning in front of it (Ceiling Fan)
+    from mmd_disperse import cover as cover48_, shots as shots48_
+
+    saved48_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    if scene.camera is None:
+        cam48_ = bpy.data.objects.new("MMDD Test Camera 48", bpy.data.cameras.new("MMDD Test Camera 48"))
+        scene.collection.objects.link(cam48_)
+        cam48_.location = (0.0, -3.0 * height, 0.55 * height)
+        cam48_.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        scene.camera = cam48_
+    s.base, s.target = base_root, target_was33_
+    presets.apply(s, "CEILING_FAN")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.use_lock, s.follow_base = True, True
+    check(s.cover_style == "CEILING" and s.shot_style == "OVERHEAD" and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+          "1.48: built the ceiling-fan shot")
+    big48_ = effect._big_frame(s, s.mask, float(s.mask.get(effect.P_WAVE, 0.0)))
+    rides48_ = [ob_ for ob_ in shots48_.shot_objects(s.mask) if ob_.get(shots48_.P_ROLE) == "RIDE"]
+    fans48_ = [ob_ for ob_ in cover48_.objects(s.mask) if ob_.type == "MESH"]
+    fps48_ = scene.render.fps / scene.render.fps_base
+    focus48_ = effect._focus(s.mask)
+    if big48_ is not None and rides48_ and fans48_ and focus48_ is not None:
+        ride48_ = rides48_[0]
+        half48_ = max(int(round(0.5 * s.shot_length * fps48_)), 4)
+
+        def view48_(frame_):
+            scene.frame_set(int(round(frame_)))
+            bpy.context.view_layer.update()
+            mw_ = ride48_.matrix_world
+            look_ = (mw_.to_3x3() @ Vector((0.0, 0.0, -1.0))).normalized()
+            return mw_.translation.copy(), look_
+
+        at48_, look48_ = view48_(big48_)
+        user48_ = shots48_.user_camera(scene, s.mask)
+        before48_, _look = view48_(big48_ - half48_ - 5)
+        up48_ = (at48_.z - focus48_[2]) / height
+        over48_ = math.hypot(at48_.x - focus48_[0], at48_.y - focus48_[1]) / height
+        on_user48_ = (before48_ - user48_.matrix_world.translation).length / height if user48_ else 1e9
+        fan48_ = fans48_[0]
+        part48_ = fan48_.data.attributes.get("mmdd_part")
+        parts_ = np.zeros(len(fan48_.data.vertices), dtype=np.float32)
+        if part48_ is not None:
+            part48_.data.foreach_get("value", parts_)
+        blades48_ = int((parts_ < 0.5).sum()) // 175  # (each blade: 25 x 7 points)
+        check(abs(up48_ - shots48_.OVERHEAD_UP) < 0.05 and over48_ < 0.05 and look48_.z < -0.99 and on_user48_ < 1e-3
+              and fan48_.parent == ride48_ and blades48_ == cover48_.CEILING_BLADES,
+              "at the big moment (frame %d) the camera %.2f h over her chest (%.3f h aside), looking down (%.3f); "
+              "before it on the scene camera (%.4f h off); a fan of %d blades on it (%s)"
+              % (big48_, up48_, over48_, look48_.z, on_user48_, blades48_, fan48_.parent == ride48_))
+    else:
+        check(False, "1.48: a big moment (%s), the riding camera (%d), the fan (%d)" % (big48_, len(rides48_),
+                                                                                       len(fans48_)))
+    check(not draw_panels(bpy.context), "panels draw with the 1.48 options")
+    mask48_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not shots48_.shot_objects(mask48_)
+          and not cover48_.objects(mask48_), "1.48: removed, no cameras or fan left")
+    for key_, value_ in saved48_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.48 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

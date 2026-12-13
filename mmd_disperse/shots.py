@@ -24,8 +24,10 @@ P_USER = "mmd_disperse_user_camera"  # on the mask: the scene camera the moves r
 P_KEY = "mmd_disperse_shot_key"  # on the mask: the orbit and the cuts as they were set up (redone when it changes)
 ZOOM = "mmdd_zoom"  # on the riding camera: its focal length as a share of the scene camera's (keyed)
 MARKER = "MMD Disperse Shot"  # our timeline markers' names start with it
-STYLES = ("WHIP", "ROLL", "PUNCH", "DOLLY", "ORBIT", "CUTS", "RISE", "EARTH", "PUPIL", "CLOSEUP")
-RIDING = ("WHIP", "ROLL", "PUNCH", "DOLLY", "RISE", "CLOSEUP")
+STYLES = ("WHIP", "ROLL", "PUNCH", "DOLLY", "ORBIT", "CUTS", "RISE", "EARTH", "PUPIL", "CLOSEUP", "OVERHEAD")
+RIDING = ("WHIP", "ROLL", "PUNCH", "DOLLY", "RISE", "CLOSEUP", "OVERHEAD")
+OVERHEAD_UP = 1.7  # (1.48) the overhead shot: this many of her heights over her chest, looking straight down ...
+OVERHEAD_EASE = 0.35  # ... getting up there and back down in this many seconds
 AIM = "MMD Disperse Aim"  # the riding camera's Damped Track at her head for the push-in on her face (1.28)
 CLOSEUP_SHARE = 0.33  # the push-in on her face: her head this share of the picture's height ...
 CLOSEUP_ZOOM = (1.15, 4.0)  # ... within these focal length factors ...
@@ -583,6 +585,24 @@ def _rise(ride, user, rise, focus, height, fps):
     return [(first, ride), (end + back + 1, None)]
 
 
+def _overhead(ride, user, focus, height, frame, half, fps):
+    """(1.48) The overhead shot on the riding camera (the ceiling-fan shot): from the scene camera's place up over her
+    chest (OVERHEAD_UP of her height), looking straight down with her front at the top of the picture, held through the
+    change, and back. Its cuts."""
+    ease = max(int(round(OVERHEAD_EASE * fps)), 2)
+    above = Matrix.LocRotScale(Vector((focus[0], focus[1], focus[2] + OVERHEAD_UP * height)),
+                               Euler((0.0, 0.0, math.pi), "XYZ").to_quaternion(), Vector((1.0, 1.0, 1.0)))
+    loc, rot, _scale = (user.matrix_world.inverted() @ above).decompose()
+    euler = rot.to_euler("XYZ")
+    first, last = frame - half, frame + half
+    for index in range(3):
+        _key(ride, "location", [(first, 0.0), (first + ease, loc[index]), (last - ease, loc[index]), (last, 0.0)],
+             index=index, interpolation="BEZIER")
+        _key(ride, "rotation_euler", [(first, 0.0), (first + ease, euler[index]), (last - ease, euler[index]),
+                                      (last, 0.0)], index=index, interpolation="BEZIER")
+    return [(first, ride), (last + 1, None)]
+
+
 def sync(settings, mask, moment, focus, armature=None, height=1.0, rise=None, hidden=(), meshes=()):
     """Set up the camera move of the panel round the big moment (frame `moment`) at `focus` (a world point, the
     chest): our cameras, their keys, the markers and the compositor's smear; or remove it when it is off. The rising
@@ -627,6 +647,9 @@ def sync(settings, mask, moment, focus, armature=None, height=1.0, rise=None, hi
             cuts = _rise(ride, user, rise, focus, height, fps)
         elif style == "CLOSEUP":
             cuts = _closeup(scene, ride, user, armature, frame, settings.shot_length, focus, height, fps, hidden)
+        elif style == "OVERHEAD":  # (1.48)
+            cuts = _overhead(ride, user, focus, height, frame, max(int(round(0.5 * settings.shot_length * fps)), 4),
+                             fps)
         elif style == "PUNCH":
             before, after = max(int(round(0.07 * fps)), 2), max(int(round(0.15 * fps)), 3)
             _key(ride, '["%s"]' % ZOOM, [(frame - before, 1.0), (frame, PUNCH), (frame + 1, PUNCH),

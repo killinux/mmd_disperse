@@ -1282,6 +1282,15 @@ _ZH = {
     ("*", 'Shadow Lead'): '影子提前',
     ("*", 'Wall and Light'): '墙和硬光',
     ("*", 'Clothes Burst'): '衣服撑破',
+    # 1.48: the ceiling-fan shot
+    ("*", 'The camera rises over her head and looks straight down for the change, then comes back down (the ceiling-fan shot; Move Time)'):
+        '换装时镜头升到她头顶、垂直往下看，换完再回来（吊扇俯拍的机位；时长看「运镜时长」）',
+    ("*", "From above: a ceiling fan's wide blades turn round its lamp between the camera and her, the outfits swapping as a blade sweeps over her (吊扇俯拍; with Camera and Time: Overhead)"):
+        '从上往下看：镜头和她之间一台吊扇的宽叶片绕着灯罩慢慢转，叶片扫过她的那一下换装（吊扇俯拍；配合「镜头和时间」的「头顶俯拍」）',
+    ("*", 'For the change the camera rises over her and looks straight down past a ceiling fan turning slowly; the outfits swap as a blade sweeps over her, and the camera comes back down (吊扇俯拍)'):
+        '换装那几秒镜头升到她头顶往下看，越过一台慢慢转的吊扇；叶片扫过她的那一下换好，镜头再回来（吊扇俯拍）',
+    ("*", 'Overhead'): '头顶俯拍',
+    ("*", 'Ceiling Fan'): '吊扇俯拍',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

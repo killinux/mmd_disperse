@@ -1177,6 +1177,12 @@ PRESETS = (
           become_swell=True, become_swell_width=Height(0.3), exit_style="CHUNKS", chunk_force=Height(0.35),
           piece_size=Height(0.06), old_bulges=1.5, bulge_size=Height(0.07), edge_glow=False, impact_enable=True,
           impact_frames=3, shockwave=True)),
+    # 1.48: the ceiling-fan shot
+    ("CEILING_FAN", "Ceiling Fan", "For the change the camera rises over her and looks straight down past a ceiling "
+                                   "fan turning slowly; the outfits swap as a blade sweeps over her, and the camera "
+                                   "comes back down (吊扇俯拍)",
+     dict(_OFF, path="SPHERE", entrance="SWAP", easing="LINEAR", edge_glow=False, cover_style="CEILING",
+          shot_enable=True, shot_style="OVERHEAD", shot_length=2.4, glow_color=(1.0, 0.9, 0.8))),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)

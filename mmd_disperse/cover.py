@@ -37,9 +37,12 @@ from mathutils import Matrix, Vector
 
 from . import materials, motion, sampling, shots
 
+CEILING_BLADES = 4  # (1.48) the ceiling fan: this many wide blades ...
+CEILING_HUB = (0.16, 0.5)  # ... round a lamp this big (a share of a blade's length), its hub this far across and up
+# the picture from the middle (picture units: shares of the picture's height; she is in the middle from overhead)
 STYLES = ("NONE", "SHATTER", "CLOTH", "UMBRELLA", "FAN", "EMOJI", "FRAME", "CONFETTI", "BALLOONS", "FEATHERS",
-          "CURTAIN", "SLOT", "POLAROID")
-LENS = ("SHATTER", "CLOTH", "UMBRELLA", "FAN", "EMOJI", "POLAROID")  # the covers in front of the camera
+          "CURTAIN", "SLOT", "POLAROID", "CEILING")
+LENS = ("SHATTER", "CLOTH", "UMBRELLA", "FAN", "EMOJI", "POLAROID", "CEILING")  # the covers in front of the camera
 MOVABLE = ("BALLOONS", "FEATHERS")  # the covers the moment moves for, to where they cover most of her
 P_COVER = "mmd_disperse_cover"  # on our objects: the mask of their effect ...
 P_KIND = "mmd_disperse_cover_kind"  # ... GLASS, CLOTH, UMBRELLA, PETALS, FAN, EMOJI, FRAME, CANVAS, FEATHERS_BURST,
@@ -869,7 +872,7 @@ def _drive_points_time(ob, moment):
 
 # --------------------------------------------------------------------------- the fan (风扇叶片)
 
-def _blade_mesh(width, blades=FAN_BLADES):
+def _blade_mesh(width, blades=FAN_BLADES, lamp=0.06):
     """The fan's blades round a hub at the origin in the XY plane: each a long rounded blade along its own direction,
     length 1 and `width` across at its widest; mmdd_uv x along (0 .. 1), y across (-1 .. 1); the hub (mmdd_part 1)."""
     verts, faces, uvs, part = [], [], [], []
@@ -898,10 +901,10 @@ def _blade_mesh(width, blades=FAN_BLADES):
     sides = 16
     for k in range(sides):
         a = 2.0 * math.pi * k / sides
-        verts.append((0.06 * math.cos(a), 0.06 * math.sin(a), 0.01))
+        verts.append((lamp * math.cos(a), lamp * math.sin(a), 0.01))
         uvs.append((0.0, 0.0, 0.0))
         part.append(1.0)
-    verts.append((0.0, 0.0, 0.02))
+    verts.append((0.0, 0.0, 0.02 + 0.3 * lamp))  # (a ceiling fan's lamp: a dome)
     uvs.append((0.0, 0.0, 0.0))
     part.append(1.0)
     for k in range(sides):
@@ -909,16 +912,19 @@ def _blade_mesh(width, blades=FAN_BLADES):
     return _mesh(NAME + " Fan", verts, faces, (("mmdd_uv", "FLOAT_VECTOR", uvs), ("mmdd_part", "FLOAT", part)))
 
 
-def _fan(settings, mask, here, moment, camera, collection, fps, aspect, cuts=()):
+def _fan(settings, mask, here, moment, camera, collection, fps, aspect, cuts=(), ceiling=False):
     """The fan's blades turning in front of the camera, a blade over the dancer at the moment (and at each of `cuts`,
-    the outfit chain's: as near as the turning allows)."""
+    the outfit chain's: as near as the turning allows). With `ceiling` (1.48) a ceiling fan seen from above: wide
+    blades round a lamp off to the side of her, the camera looking down past it (the overhead shot)."""
     scene = settings.id_data
     m = float(moment)
     depth = _near_depth(camera)
     centre, width, tall = _plane(scene, camera, depth)
     # the hub below the bottom left corner of the picture; the blades reach past the far corner
-    hub = (-0.62 * aspect, -0.72)
+    hub = (-0.62 * aspect, -0.72) if not ceiling else (-CEILING_HUB[0] * aspect * 2.0, CEILING_HUB[1])
     box = here["box"] if here is not None and _finite(here["box"]) else (-0.15, 0.15, -0.4, 0.4)
+    if ceiling:  # (seen from overhead she is in the middle of the picture, small: not where the scene camera saw her)
+        box = (-0.12, 0.12, -0.12, 0.12)
     her = (0.5 * (box[0] + box[1]), 0.5 * (box[2] + box[3]))
     toward_her = math.atan2(her[1] - hub[1], her[0] - hub[0])
     length = math.hypot(aspect + 0.62 * aspect, 1.72) * 1.05
@@ -928,7 +934,9 @@ def _fan(settings, mask, here, moment, camera, collection, fps, aspect, cuts=())
     spread = [(-diry) * (cx - her[0]) + dirx * (cy - her[1]) for cx, cy in corners]
     blade_w = min(max(1.25 * (max(spread) - min(spread)), 0.45), 0.9)
     share = round(blade_w / length, 3)  # (the blade's width as a share of its length)
-    fan = _piece(mask, "FAN", collection, "fan:%.3f" % share, lambda: _blade_mesh(share), parent=camera)
+    blades, lamp = (CEILING_BLADES, CEILING_HUB[0]) if ceiling else (FAN_BLADES, 0.06)
+    fan = _piece(mask, "FAN", collection, "fan:%.3f:%d" % (share, blades), lambda: _blade_mesh(share, blades, lamp),
+                 parent=camera)
     if not fan.data.materials:
         fan.data.materials.append(materials.ensure_cover_material("FAN"))
     fan.location = Vector((centre.x + hub[0] / aspect * width, centre.y + hub[1] * tall, -depth))
@@ -1382,6 +1390,7 @@ def _curtain(settings, mask, seen, moment, camera, collection, fps, aspect, heig
 # --------------------------------------------------------------------------- the panel -> the scene
 
 KINDS = {"SHATTER": ("GLASS",), "CLOTH": ("CLOTH",), "UMBRELLA": ("UMBRELLA", "PETALS"), "FAN": ("FAN",),
+         "CEILING": ("FAN",),
          "EMOJI": ("EMOJI",), "FRAME": ("FRAME", "CANVAS", "FEATHERS_BURST"),
          "CONFETTI": ("CONFETTI", "CANNON_0", "CANNON_1", "CANNON_2", "CANNON_3"), "BALLOONS": ("BALLOONS",),
          "FEATHERS": ("FAN_L", "FAN_R"), "CURTAIN": ("CURTAIN",),
@@ -1419,8 +1428,8 @@ def sync(settings, mask, models, moment):
         _cloth(settings, mask, seen, moment, camera, collection, fps, aspect, height)
     elif style == "UMBRELLA":
         _umbrella(settings, mask, here, moment, camera, collection, fps, aspect, height)
-    elif style == "FAN":
-        _fan(settings, mask, here, moment, camera, collection, fps, aspect)
+    elif style in ("FAN", "CEILING"):
+        _fan(settings, mask, here, moment, camera, collection, fps, aspect, ceiling=style == "CEILING")
     elif style == "EMOJI":
         _emoji(settings, mask, seen, moment, camera, collection, fps, aspect, height, armature)
     elif style == "FRAME":

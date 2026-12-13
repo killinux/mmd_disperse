@@ -18,6 +18,7 @@ from . import swallow  # noqa: E402  (1.34: the goo swallows her hair)
 from . import become  # noqa: E402  (1.36: the new outfit is another creature with its own skeleton)
 from . import evil  # noqa: E402  (1.37: the eyes turning evil)
 from . import swell  # noqa: E402  (1.38: the new creature swells out of her)
+from . import growth  # noqa: E402  (1.40: horns, blades, plates, eyes, a tail out from under the skin)
 from . import pack  # noqa: E402  (1.39: mini armour's pack)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, TARGET_GROUP, ensure_node_groups,
@@ -126,6 +127,8 @@ SIZE_RATIOS = {
     "trail_width": 0.035,
     "spray_reach": 0.35,
     "pack_size": 0.15,  # (1.39)
+    "bulge_size": 0.08,  # (1.40)
+    "grow_ahead": 0.1,
     "seam_depth": 0.002,
 }
 LOCK_TIME = 0.03  # (1.39) a piece's flash fades as the front moves this share of the model height on
@@ -652,6 +655,7 @@ def remove_effect(mask):
     become.remove(mask)  # 1.36
     swell.remove(mask)  # 1.38
     pack.remove(mask)  # 1.39
+    growth.remove(mask)  # 1.40
     evil.remove_lamps(mask)  # 1.38
     clock.remove(mask)  # 1.30
     inertia.forget()
@@ -1036,6 +1040,7 @@ def _face_guess(ob):
 
 
 BECOME_OVER = 0.12  # (1.36) all of the old model is gone this far (a share of her height) past her head bone
+BULGE_REACH = 0.3  # (1.40) the lumps under her skin start this far (a share of her height) ahead of the edge
 
 
 def _head_arrival(model, values):
@@ -2086,6 +2091,9 @@ def sync(settings):
             "Stand Material": materials.ensure_stand_material() if settings.husk_away == "FIGURINE" else None,
             # the husk is the old outfit at one moment: all of it goes then, none of it a little before or after
             "Clamp Jitter": 0.0 if settings.exit_style == "HUSK" else 0.04,
+            "Bulges": settings.old_bulges,  # 1.40
+            "Bulge Size": settings.bulge_size,
+            "Bulge Reach": BULGE_REACH * height,
         }),
     }
     reach = float(mask.get(P_REACH, 0.0)) or 1e6
@@ -2101,6 +2109,7 @@ def sync(settings):
     swell_done = reach  # (1.38) the mask's radius at the big moment, by which the creature has swollen out of her
     # 1.39: mini armour's pack, carried by the old model (or the new one alone)
     packed = pack.sync(settings, mask, next(iter(_models(settings)), None), wave, reach, height)
+    growth.sync(settings, mask, _models(settings), height)  # 1.40: what grows out from under the skin
     materials.update_plain_glow(materials.SEAM_MATERIAL, settings.seam_color, settings.seam_glow)
     moment_frame = mask.get(P_MOMENT, -1)
     curves = _scale_curves(mask) if swollen and moment_frame is not None and moment_frame >= 0 else []
@@ -2551,6 +2560,9 @@ def build(context, settings):
                                              target.armature, roles[:count], keys[:count], settings.garment_order)
                 old_values = arrival.compute(base.meshes, path, seeds, height, frame, settings.spiral_pitch,
                                              base.armature, roles[count:], keys[count:], settings.garment_order)
+                if settings.first_limb != "NONE":  # (1.40) one arm first on each body
+                    new_values = arrival.limb_first(target.meshes, new_values, settings.first_limb[0], height)
+                    old_values = arrival.limb_first(base.meshes, old_values, settings.first_limb[0], height)
                 pace = _pace(base, old_values, target, new_values)
                 # (and nothing of hers left once the front is over her head: her hair's tips, a halo, props floating
                 # round her are reached long after it along the body)
@@ -2563,6 +2575,8 @@ def build(context, settings):
                 values = arrival.compute(meshes, path, seeds, height, frame, settings.spiral_pitch, owner.armature,
                                          roles, keys,
                                          settings.part_order if path == "PARTS" else settings.garment_order)
+                if settings.first_limb != "NONE":  # (1.40) one arm first, then the rest of her
+                    values = arrival.limb_first(meshes, values, settings.first_limb[0], height)
             if path == "PRINT":  # 1.14: the sweep up in whole layers, each coming at once (printer.py)
                 values = printer.layered(values, printer.layer_height(settings, height))
         values = [v + lead for v in values]

@@ -231,12 +231,12 @@
 <header class="hero">
   <div class="wrap">
     <h1>MMD 变身效果展示</h1>
-    <p>mmd_disperse 1.39：用 Blender 几何节点给 MMD 模型做换装变身。下面一百八十六段视频都是插件生成的
+    <p>mmd_disperse 1.40：用 Blender 几何节点给 MMD 模型做换装变身。下面一百九十二段视频都是插件生成的
       （Tifa Gantz 18：镂空款 V2 变成全包款 V1）。每段都附了在插件面板里手动做出同样效果的步骤；同一种效果的静止、跳舞、转圈几个版本并排放在一起。</p>
     <div class="stats">
-      <span><b>186</b> 段演示</span>
-      <span><b>46</b> 组效果</span>
-      <span><b>176</b> 个一键预设</span>
+      <span><b>192</b> 段演示</span>
+      <span><b>47</b> 组效果</span>
+      <span><b>184</b> 个一键预设</span>
       <span><b>24700</b> 种基本组合</span>
       <span>Blender <b>3.6 / 4.5 / 5.1</b></span>
     </div>
@@ -1353,6 +1353,136 @@
                 魔法少女变身（BowlRoll 224246）的人会冲向一个固定相机做特写、腿的 IK 是关着的，和插件自己的推镜配不上。</li>
             </ol>
             <p class="cmd">演示参数：<code>--preset VENOM_BECOME --vmd 1号変身.vmd --wave 160:320 --target-vmd --view 1.9 --aim 0.8 --target-blend "venom_clean.blend" --target-root "Venom MarvelRivals Fouetty" --base-root "Pc A08 Hd Full 穿G05衣服 V2" --physics-reach 5 --anim 20:390</code>（打开 inase_a08_g05.blend；1号変身.vmd 来自 BowlRoll 263966）</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="family card" id="fam-monster">
+      <div class="family-head">
+        <h3>怪物先兆</h3>
+        <p>1.40：变成怪物之前先从她身上长出来的东西：角、骨刃、电锯、背鳍、眼睛、尾巴，皮下鼓包，一只手先变。</p>
+        <button type="button" class="together">▶ 一起播放</button>
+      </div>
+      <div class="variants">
+        <article class="effect variant" id="demon-horns">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/demon_horns.jpg">
+              <source src="../test_output/demo_v31/tifa_demon_horns_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.40</span><span class="tag">沿体表流动</span><span class="tag">长角</span><span class="tag">皮下鼓包</span><span class="tag">黑色血管（暗红）</span><span class="tag">前奏</span><span class="tag">冲击帧</span><span class="tag">VMD 变身动作</span></div>
+            <h3>鬼化觉醒（长角）</h3>
+            <p class="lead">暗红的血管先在皮下一跳一跳，前沿到来之前皮下有鼓包蠕动，头顶冒出两只往后弯的角；新衣服盖上来以后，角还留在头上（新衣服用的是她的骨架）。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">鬼化觉醒</span>。</li>
+              <li>新面板 <span class="ui">怪物先兆</span>：<span class="ui">长角</span> 勾选，<span class="ui">长在</span> <span class="v">先长在她身上</span>，<span class="ui">提前长出</span> 默认身高的 0.1。</li>
+              <li><span class="ui">皮下鼓包</span> <span class="v">1</span>；<span class="ui">旧服装表面</span> <span class="v">黑色血管</span>（暗红），<span class="ui">前奏</span> 1.2 秒。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset DEMON_HORNS --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.3</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="atomic-plates">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/atomic_plates.jpg">
+              <source src="../test_output/demo_v31/tifa_atomic_plates_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声） · 从背后看</span><span class="ver">1.40</span><span class="tag">从下往上扫</span><span class="tag">背鳍</span><span class="tag">尾巴</span><span class="tag">冲击帧</span><span class="tag">白光</span><span class="tag">VMD 变身动作</span></div>
+            <h3>原子背鳍（从背后看）</h3>
+            <p class="lead">前沿从脚往上扫，她背上沿着脊椎一片接一片长出背鳍，边缘发出一跳一跳的蓝光，腰后垂下一条左右摆动的尾巴，最后画面闪白（哥斯拉 -1.0 的原子吐息）。镜头转到她背后。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">原子背鳍</span>。</li>
+              <li><span class="ui">怪物先兆</span>：<span class="ui">背鳍</span>、<span class="ui">尾巴</span> 勾选，<span class="ui">长出物发光</span> <span class="v">2.5</span>，<span class="ui">角的颜色</span> 深灰，<span class="ui">发光颜色</span> 蓝色。</li>
+              <li>背鳍九片，从腰往上一片接一片，每片晚身高的 0.02。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset ATOMIC --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.3 --angle 160</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="hundred-eyes">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/hundred_eyes.jpg">
+              <source src="../test_output/demo_v31/tifa_hundred_eyes_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.40</span><span class="tag">沿体表流动</span><span class="tag">眼睛</span><span class="tag">黑色血管（暗紫）</span><span class="tag">VMD 变身动作</span></div>
+            <h3>百眼</h3>
+            <p class="lead">前沿到来之前，她全身和四肢的皮肤上一只只睁开眼睛，金色的虹膜发光、黑色的瞳孔朝外；眼睛只长在露在外面的皮肤上，新衣服盖上来以后还留着（黑神话：悟空的百眼魔君）。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">百眼</span>。</li>
+              <li><span class="ui">怪物先兆</span>：<span class="ui">眼睛</span> <span class="v">60</span>，<span class="ui">眼睛颜色</span> 金色，<span class="ui">长出物发光</span> <span class="v">5</span>。</li>
+              <li><span class="ui">旧服装表面</span> <span class="v">黑色血管</span>（暗紫）。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset HUNDRED_EYES --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.3</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="chainsaw">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/chainsaw.jpg">
+              <source src="../test_output/demo_v31/tifa_chainsaw_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.40</span><span class="tag">沿体表流动</span><span class="tag">电锯</span><span class="tag">火花</span><span class="tag">碎片</span><span class="tag">冲击帧</span><span class="tag">速度线</span><span class="tag">冲击波</span><span class="tag">VMD 变身动作</span></div>
+            <h3>电锯恶魔</h3>
+            <p class="lead">电锯从她两只前臂和额头冲出来，锯链沿着锯片转动；旧衣服碎成红色火花和碎片飞走，冲击帧和冲击波（电锯人）。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">电锯恶魔</span>。</li>
+              <li><span class="ui">怪物先兆</span>：<span class="ui">前臂长出</span> <span class="v">电锯</span>（额头也会长一把）。</li>
+              <li><span class="ui">退场方式</span> <span class="v">碎片</span>，<span class="ui">粒子</span> <span class="v">火星</span>（红色），冲击帧、速度线、冲击波。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset CHAINSAW --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.3</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="parasyte">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/parasyte.jpg">
+              <source src="../test_output/demo_v31/tifa_parasyte_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.40</span><span class="tag">沿体表流动</span><span class="tag">一只手先变</span><span class="tag">皮下鼓包</span><span class="tag">黑色血管（暗红）</span><span class="tag">VMD 变身动作</span></div>
+            <h3>寄生兽（右手先变）</h3>
+            <p class="lead">她的右臂先从指尖往肩膀变，皮下鼓包在爬，身体其余部分停着不动；停一下以后，变化才从手脚爬上全身（寄生兽的小右）。这段动作里右手先变只在开头一秒看得清（第 150～160 帧），之后她转身，右臂被身体挡住。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">寄生兽</span>。</li>
+              <li><span class="ui">怪物先兆</span>：<span class="ui">一只手先变</span> <span class="v">右手</span>（生成时生效：右臂的点按离肩膀多远倒排，其余部分往后挪，中间停身高的 0.3）。</li>
+              <li><span class="ui">皮下鼓包</span> <span class="v">1.2</span>，<span class="ui">旧服装表面</span> <span class="v">黑色血管</span>（暗红）。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset PARASYTE --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.3</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
+          </div>
+        </article>
+        <article class="effect variant" id="ghoul">
+          <figure class="clip">
+            <video controls loop muted playsinline preload="metadata" poster="../test_output/posters/ghoul.jpg">
+              <source src="../test_output/demo_v31/tifa_ghoul_hd.mp4" type="video/mp4">
+            </video>
+            <figcaption>本地还没有这段视频（<code>test_output/</code> 不进 git），用 README 里的命令先渲染。</figcaption>
+          </figure>
+          <div class="info">
+            <div class="meta"><span class="mode">假面骑士 1 号的变身动作（无声）</span><span class="ver">1.40</span><span class="tag">沿体表流动</span><span class="tag">骨刃</span><span class="tag">尾巴</span><span class="tag">黑色血管</span><span class="tag">碎片</span><span class="tag">冲击帧</span><span class="tag">VMD 变身动作</span></div>
+            <h3>喰种赫子</h3>
+            <p class="lead">黑色的血管在皮下流动，血红的骨刃从她两只前臂撕出来，腰后长出一条血红的尾巴；旧衣服碎成发光的碎片飘走（东京喰种的赫子）。</p>
+            <h4>手动操作</h4>
+            <ol class="steps">
+              <li><span class="ui">预设</span> 选 <span class="v">喰种赫子</span>。</li>
+              <li><span class="ui">怪物先兆</span>：<span class="ui">前臂长出</span> <span class="v">骨刃</span>，<span class="ui">尾巴</span> 勾选，<span class="ui">角的颜色</span> 血红，<span class="ui">长出物发光</span> <span class="v">4</span>。</li>
+              <li><span class="ui">退场方式</span> <span class="v">碎片</span>，<span class="ui">碎片发光</span> 勾选。</li>
+            </ol>
+            <p class="cmd">演示参数：<code>--preset GHOUL --vmd "1号変身.vmd" --wave 140:260 --anim 100:300 --target-blend "Tifa Lockhart Remake 18 V2.blend" --target-root "Tifa Lockhart Remake 18 V2" --view 1.3</code>（打开 Tifa Gantz 18 V1.blend：旧衣服是全身紧身衣；动作是 BowlRoll 263966「仮面ライダー変身モーションセット」的 1 号变身，不随插件分发）</p>
           </div>
         </article>
       </div>
@@ -5043,6 +5173,14 @@
           <tr><td>闪身步变装</td><td>（闪身步触发）</td><td>瞬间换装</td><td>收缩消失</td><td>冲击帧、速度线、冲击波、白光</td></tr>
           <tr><td>手指比枪</td><td>球形扩散（比枪触发，从指尖）</td><td>边缘生长</td><td>碎片飞散</td><td>火花粒子、冲击推镜、冲击帧、速度线</td></tr>
           <tr><td>拉皮带变装</td><td>（拉皮带触发）</td><td>瞬间换装</td><td>碎片飞散</td><td>星星粒子、白光</td></tr>
+          <tr><td>鬼化觉醒</td><td>沿体表流动（只从起点）</td><td>边缘生长</td><td>收缩消失</td><td>头上长两只角、皮下鼓包、暗红血管（前奏 1.2 秒）、冲击帧</td></tr>
+          <tr><td>喰种赫子</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>碎片飞散</td><td>前臂血红骨刃、尾巴、黑色血管、冲击帧</td></tr>
+          <tr><td>电锯恶魔</td><td>沿体表流动（只从起点）</td><td>边缘生长</td><td>碎片飞散</td><td>前臂和额头的电锯（锯链在转）、红色火花、冲击帧、冲击波</td></tr>
+          <tr><td>原子背鳍</td><td>从下往上扫</td><td>边缘生长</td><td>收缩消失</td><td>背上一片片发蓝光的背鳍、尾巴、冲击帧、结尾白光</td></tr>
+          <tr><td>百眼</td><td>沿体表流动（只从手脚）</td><td>边缘生长</td><td>收缩消失</td><td>全身睁开 60 只金色虹膜的眼睛、暗紫血管</td></tr>
+          <tr><td>寄生兽</td><td>沿体表流动（只从手脚，右臂先变）</td><td>边缘生长</td><td>收缩消失</td><td>右臂先从指尖变、停一下；皮下鼓包、暗红血管</td></tr>
+          <tr><td>皮下鼓包</td><td>沿体表流动（只从起点）</td><td>边缘生长</td><td>收缩消失</td><td>旧衣服下鼓包蠕动（前奏 1.5 秒）、暗红血管</td></tr>
+          <tr><td>闪电巨人</td><td>（不看路径）</td><td>烟雾一闪</td><td>（换装那一刻）</td><td>闪电劈下、变高变壮、冲击帧、冲击波、白光；配「变成另一个模型」时升到一倍半高、咆哮</td></tr>
         </tbody>
       </table>
     </div>

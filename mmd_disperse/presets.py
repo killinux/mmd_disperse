@@ -24,6 +24,8 @@ _OFF = dict(
     after_enable=False, crown_enable=False, venom_eyes=False, venom_split=False, layer_stay=False,
     become_fit=False, become_rise=1.0, become_roar=False, venom_evil_eyes=False, become_swell=False,
     venom_evil_light=1.0, fly_from="AROUND", lock_flash=0.0, plate_awaken=False, seam_glow=0.0,
+    grow_horns=False, grow_blades="NONE", grow_plates=False, grow_eyes=0, grow_tail=False, grow_on="OLD",
+    old_bulges=0.0, first_limb="NONE",
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -977,11 +979,52 @@ PRESETS = (
      dict(_OFF, entrance="SWAP", trigger="BELT", easing="LINEAR", exit_style="FRAGMENTS", frag_glow=True,
           particles="STAR", particle_count=350, finale=True, finale_white=0.9, particle_color=(1.0, 0.9, 0.7),
           particle_glow=4.0, glow_color=(1.0, 0.85, 0.6))),
+    # 1.40: the monster's first signs, what breaks out of her
+    ("DEMON_HORNS", "Demon Awakening", "Lumps crawl under her skin and dark red veins throb as two horns grow out of "
+                                       "her head ahead of the change, and stay (a demon awakening, 鬼化)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", grow_horns=True, old_bulges=1.0, old_surface="VEINS",
+          surface_color=(0.3, 0.0, 0.02), surface_width=Height(0.2), surface_prelude=1.2,
+          grow_color=(0.92, 0.88, 0.8), glow_color=(1.0, 0.12, 0.08), impact_enable=True)),
+    ("GHOUL", "Ghoul", "Blood-red blades of bone tear out of her forearms and a tail out of her lower back as black "
+                       "veins run under her skin (Tokyo Ghoul's kagune)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", grow_blades="BLADE", grow_tail=True, grow_color=(0.5, 0.04, 0.04),
+          grow_glow=4.0, glow_color=(1.0, 0.1, 0.05), old_surface="VEINS", surface_color=(0.02, 0.0, 0.0),
+          surface_width=Height(0.18), exit_style="FRAGMENTS", frag_glow=True, impact_enable=True)),
+    ("CHAINSAW", "Chainsaw Devil", "Chainsaws burst out of her forearms and forehead, their chains running, in a "
+                                   "spray of red sparks with impact frames (Chainsaw Man)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", grow_blades="SAW", grow_color=(0.85, 0.82, 0.78),
+          exit_style="FRAGMENTS", frag_glow=True, particles="EMBER", particle_count=500,
+          particle_color=(1.0, 0.12, 0.05), particle_glow=4.0, impact_enable=True, speed_lines=True,
+          shockwave=True, glow_color=(1.0, 0.15, 0.1), frag_wind_dir=(0.0, 0.2, 1.0))),
+    ("ATOMIC", "Atomic Plates", "Plates come up her back one after another, glowing blue up the spine, a tail grows "
+                                "out, and at the end the picture flashes white (Godzilla Minus One's atomic breath)",
+     dict(_OFF, path="UP", grow_plates=True, grow_tail=True, grow_glow=2.5, grow_color=(0.08, 0.085, 0.09),
+          glow_color=(0.3, 0.65, 1.0), finale=True, finale_white=0.9, impact_enable=True)),
+    ("HUNDRED_EYES", "Hundred Eyes", "Eyes open all over her body ahead of the change, their irises glowing gold "
+                                     "(Black Myth's Hundred-Eyed Daoist)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", grow_eyes=60, grow_eye_color=(1.0, 0.72, 0.12), grow_glow=5.0,
+          old_surface="VEINS", surface_color=(0.06, 0.0, 0.08), surface_width=Height(0.15),
+          glow_color=(1.0, 0.7, 0.2))),
+    ("PARASYTE", "Parasyte", "Her right arm changes first, from the fingertips up, lumps crawling under its skin, "
+                             "while the rest of her waits; then the change takes the rest of her (Parasyte's Migi)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", first_limb="RIGHT", old_bulges=1.2, old_surface="VEINS",
+          surface_color=(0.25, 0.02, 0.05), surface_width=Height(0.15), glow_color=(1.0, 0.3, 0.3))),
+    ("UNDER_SKIN", "Lumps Under the Skin", "Lumps crawl and swell under the old outfit, more and bigger as the change "
+                                           "comes near, before the new one comes out (The Substance, The Howling)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", old_bulges=1.5, bulge_size=Height(0.07), old_surface="VEINS",
+          surface_color=(0.3, 0.05, 0.08), surface_width=Height(0.25), surface_prelude=1.5,
+          glow_color=(1.0, 0.35, 0.3))),
+    ("TITAN", "Lightning Titan", "Lightning strikes her and she bursts out of a cloud of steam taller and broader, "
+                                 "with impact frames and a shockwave (Attack on Titan; with Becomes Another Model the "
+                                 "creature rises to half again her height and roars)",
+     dict(_OFF, entrance="POOF", smoke_style="WHITE", arc_enable=True, arc_strike=True, body_grow=2.0,
+          impact_enable=True, speed_lines=True, shockwave=True, finale=True, finale_white=0.9,
+          glow_color=(1.0, 0.75, 0.4), become_fit=True, become_rise=1.5, become_rise_time=0.6, become_roar=True)),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)
 BUILD_TIME = {"path", "seeds", "entrance", "exit_style", "particles", "spiral_pitch", "trigger", "garment_order",
-              "use_lock", "part_order",
+              "use_lock", "part_order", "first_limb",
               "picture_front", "picture_angle", "picture_follow", "picture_brush", "spot_side", "spray_reach",
               "motion_amount", "cover_style", "origins_style", "origins_count", "print_layers", "print_supports"}
 WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPARKLE_SPIRAL", "BROOCH", "MARK50",
@@ -992,7 +1035,8 @@ WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPAR
                "POWER_UP", "DIMENSION_BEATS", "SLOT_MACHINE", "TOTEM", "MARIONETTE", "SHADOW_PLAY", "PAINTING", "MIRROR_FIRST", "POLAROID",
                "WORLD_FOLD", "MULTI_EXPOSURE", "DREAM_WORLD", "BIG_TITLE", "AB_SIDE", "TOUCH_CHANGE",
                "CHEST_BEAT", "FUMBLE", "SANDEVISTAN", "TERASTAL", "MINI_ARMOR", "FRUIT_ARMOR", "SAINT_CLOTH", "GARO",
-               "BABYLON", "SYMPHOGEAR", "AWAKENING", "FLASH_STEP", "FINGER_GUN", "BELT_PULL"}
+               "BABYLON", "SYMPHOGEAR", "AWAKENING", "FLASH_STEP", "FINGER_GUN", "BELT_PULL", "CHAINSAW",
+               "ATOMIC", "TITAN"}
 REFRACTION = {"ICE", "OPTICAL_CAMO"}  # presets with clear ice or optical camouflage: EEVEE's raytracing (screen
 # space refraction before 4.2) goes on
 

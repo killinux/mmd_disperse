@@ -1185,6 +1185,40 @@ class MMDDISPERSE_PT_become(_Panel, bpy.types.Panel):
             layout.label(text="Give the new model the same dance (its own skeleton)", icon="INFO")
 
 
+class MMDDISPERSE_PT_monster(_Panel, bpy.types.Panel):
+    bl_label = "Monster Signs"
+    bl_parent_id = "MMDDISPERSE_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        s = context.scene.mmd_disperse
+        col = layout.column(align=True)
+        col.prop(s, "grow_horns")
+        col.prop(s, "grow_blades")
+        col.prop(s, "grow_plates")
+        col.prop(s, "grow_eyes")
+        col.prop(s, "grow_tail")
+        col = layout.column(align=True)
+        col.active = s.grow_horns or s.grow_blades != "NONE" or s.grow_plates or s.grow_eyes > 0 or s.grow_tail
+        col.prop(s, "grow_on")
+        col.prop(s, "grow_size")
+        sub = col.column(align=True)
+        sub.active = s.grow_on == "OLD"
+        sub.prop(s, "grow_ahead")
+        col.prop(s, "grow_color")
+        col.prop(s, "grow_eye_color")
+        col.prop(s, "grow_glow")
+        col = layout.column(align=True)
+        col.prop(s, "old_bulges")
+        sub = col.column(align=True)
+        sub.active = s.old_bulges > 0.0
+        sub.prop(s, "bulge_size")
+        layout.prop(s, "first_limb")
+
+
 class MMDDISPERSE_PT_wind(_Panel, bpy.types.Panel):
     bl_label = "Wind at the Change"
     bl_parent_id = "MMDDISPERSE_PT_main"
@@ -1637,6 +1671,7 @@ classes = (
     MMDDISPERSE_PT_morph,
     MMDDISPERSE_PT_wind,
     MMDDISPERSE_PT_become,
+    MMDDISPERSE_PT_monster,
     MMDDISPERSE_PT_hologram,
     MMDDISPERSE_PT_glitch,
     MMDDISPERSE_PT_beats,

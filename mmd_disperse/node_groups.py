@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 29  # (1.39: mini armour's Pack inputs, the plates' awakening, the pack group)
+VERSION = 30  # (1.40: the growth group; the old outfit's bulges)
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -50,6 +50,7 @@ SLIME_GROUP = "MMDDisperse Slime"  # 1.31 (roar.py): strands of slime between it
 FANGS_GROUP = "MMDDisperse Fangs"  # 1.33 (roar.py): the symbiote's 3D fangs
 SWALLOW_GROUP = "MMDDisperse Swallow"  # 1.34 (swallow.py): the goo swallows her hair
 PACK_GROUP = "MMDDisperse Pack"  # 1.39 (pack.py): mini armour's case, fruit or egg, or its glowing rings
+GROWTH_GROUP = "MMDDisperse Growth"  # 1.40 (growth.py): horns, blades, plates, eyes, a tail out from under the skin
 
 ATTR_EDGE = "disperse_edge"
 ATTR_LOCK = "disperse_lock"
@@ -458,6 +459,10 @@ BASE_INPUTS = FIELD_INPUTS + (
     ("Figurine Offset", "NodeSocketVector", (4.0, -2.0, 0.0), None, None, "TRANSLATION"),
     ("Stand Material", "NodeSocketMaterial", None, None, None, None),
     ("Clamp Jitter", "NodeSocketFloat", 0.04, 0.0, 1.0, None),
+    # 1.40: lumps crawling under the old outfit ahead of the edge
+    ("Bulges", "NodeSocketFloat", 0.0, 0.0, 100.0, None),
+    ("Bulge Size", "NodeSocketFloat", 1.6, 0.0, 1e9, "DISTANCE"),
+    ("Bulge Reach", "NodeSocketFloat", 6.0, 0.0, 1e9, "DISTANCE"),
 ) + VENOM_INPUTS + SCALE_INPUTS + TIMELINE_INPUTS + EXTRA_INPUTS + SPIRIT_INPUTS
 
 # The probe takes these from the modifier it stands in for (the new outfit's finale and fly-in settings are
@@ -4009,6 +4014,30 @@ def build_base_group(field_group, venom_group):
     swollen = b.set_position(geometry, b.vmath("SCALE", normal, scale=puff, x=-600, y=-3150), x=-600, y=-2900)
     geometry = b.switch("GEOMETRY", b.compare("NOT_EQUAL", gi.outputs["Swell"], 0.0, x=-600, y=-2700), geometry,
                         swollen, x=-400, y=-2800)
+    # (1.40) Skin bulges: lumps crawl under the old outfit ahead of the edge (a 4D noise on the rest shape, moving on
+    # with the frame), more and bigger the nearer the edge comes; none where it has passed, none on locked parts
+    bulge_size = b.math("MAXIMUM", gi.outputs["Bulge Size"], 1e-4, x=-1000, y=-5000)
+    b_reach = b.math("MINIMUM", gi.outputs["Bulge Reach"], b.math("MULTIPLY", b.math("MAXIMUM", radius, 0.0, x=-1200,
+                                                                                    y=-5200), 2.0, x=-1000, y=-5200),
+                     x=-800, y=-5150)
+    near = b.map_range(wave_d, b.math("ADD", radius, b_reach, x=-600, y=-5150), radius, x=-400, y=-5150, smooth=True)
+    near = b.math("MULTIPLY", near, b.compare("GREATER_THAN", wave_d, radius, x=-400, y=-5350), x=-200, y=-5200)
+    b_noise = b.node("ShaderNodeTexNoise", -600, -5500, noise_dimensions="4D")
+    b.feed(b_noise.inputs["Vector"], b.vmath("DIVIDE", anchor, b.combine(bulge_size, bulge_size, bulge_size,
+                                                                         x=-1000, y=-5600), x=-800, y=-5500))
+    b.feed(b_noise.inputs["W"], b.math("MULTIPLY", b.node("GeometryNodeInputSceneTime", -1000, -5800)
+                                       .outputs["Frame"], 0.05, x=-800, y=-5800))
+    b_noise.inputs["Scale"].default_value = 1.0
+    b_noise.inputs["Detail"].default_value = 0.0
+    lump = b.map_range(b_noise.outputs["Fac"], b.math("MULTIPLY_ADD", near, -0.14, 0.62, x=-400, y=-5650),
+                       b.math("MULTIPLY_ADD", near, -0.1, 0.75, x=-400, y=-5800), x=-200, y=-5600, smooth=True)
+    lift = b.math("MULTIPLY", b.math("MULTIPLY", lump, b.math("POWER", near, 0.7, x=-200, y=-5850), x=0, y=-5700),
+                  b.math("MULTIPLY", b.math("MULTIPLY", gi.outputs["Bulges"], bulge_size, x=0, y=-5950), 0.35, x=200,
+                         y=-5950), x=200, y=-5750)
+    lift = b.math("MULTIPLY", lift, b.switch("FLOAT", free, 0.0, 1.0, x=200, y=-6100), x=400, y=-5800)
+    bulged = b.set_position(geometry, b.vmath("SCALE", normal, scale=lift, x=600, y=-5800), x=600, y=-5500)
+    geometry = b.switch("GEOMETRY", b.compare("GREATER_THAN", gi.outputs["Bulges"], 0.0, x=600, y=-5300), geometry,
+                        bulged, x=800, y=-5400)
     # Leave behind: flakes, chunks and particles start from where the body was when they broke off (recorded
     # in world space at build time, see launch.py) instead of riding along with the dancing body.
     space, has_space = _launch_space(b, gi, -1700, -1500)
@@ -5572,6 +5601,28 @@ PACK_GROUP_INPUTS = (
 )
 ATTR_PACK = "mmdd_pack"  # on what the pack draws: x how brightly it glows, y how far it has burst open, z the frame
 
+# (1.40, growth.py) what grows out from under the skin: on the spots' mesh three points each (its root, its tip, a point
+# the way it bends), carried by the model's armature; GROWTH_KINDS by index
+GROWTH_KINDS = ("HORN", "BLADE", "SAW", "PLATE", "EYE", "TAIL")
+ATTR_GROW_KIND = "mmdd_grow_kind"  # on the spots: which kind
+ATTR_GROW_SIZE = "mmdd_grow_size"  # ... how long (world units)
+ATTR_GROW_AT = "mmdd_grow_at"  # ... the mask's radius the edge reaches it at
+ATTR_GROW_END = "mmdd_grow_end"  # ... 0 its root, 1 its tip, 2 the point it bends towards
+ATTR_GROW_ORDER = "mmdd_grow_order"  # ... how-manieth in a row (the plates up the spine)
+ATTR_GROW_WAY = "mmdd_grow_way"  # scratch, on the roots: the way it grows ...
+ATTR_GROW_SIDE = "mmdd_grow_side"  # ... and the way it bends
+ATTR_GROW = "mmdd_grow"  # on what is drawn: x the kind, y how brightly it glows, z how far it has grown out
+ATTR_GROW_LOCAL = "mmdd_grow_local"  # ... where on its shape (along it z 0 .. 1; the eye's front is +z)
+GROWTH_INPUTS = (
+    ("Mask", "NodeSocketObject", None, None, None, None),
+    ("Lead", "NodeSocketFloat", 1.0, -1e9, 1e9, None),
+    ("Span", "NodeSocketFloat", 1.0, 0.0, 1e9, None),
+    ("Linger", "NodeSocketFloat", 1e9, 0.0, 1e9, None),
+    ("Size", "NodeSocketFloat", 1.0, 0.0, 100.0, None),
+    ("Glow", "NodeSocketFloat", 1.0, 0.0, 1e6, None),
+    ("Material", "NodeSocketMaterial", None, None, None, None),
+)
+
 
 def build_pack_group():
     """Mini armour's pack (pack.py), drawn about the pack object's origin:
@@ -5809,6 +5860,254 @@ def ensure_pack_group():
     if not _is_current(PACK_GROUP):
         build_pack_group()
     return bpy.data.node_groups[PACK_GROUP]
+
+
+def build_growth_group():
+    """What grows out from under the skin (growth.py), on the spots' mesh (three points a spot: root, tip, the way it
+    bends; moved by the model's armature): each spot grows out of its root towards its tip as the mask's radius goes
+    from its At - Lead - Span to At - Lead, a little past and back (as the swell), and is gone once the radius is
+    Linger past At (the old model swallowed there). Its shape (GROWTH_KINDS):
+
+    * HORN: a cone curving back; BLADE: a flat blade of bone; SAW: a chainsaw's bar, its teeth running round it;
+    * PLATE: a flat triangular plate (Godzilla's dorsal plates), glowing; EYE: an eyeball under a lid that opens;
+    * TAIL: a tapering tail swaying from side to side.
+
+    ATTR_GROW on what is drawn: (kind, glow, how far grown); ATTR_GROW_LOCAL: where on its shape."""
+    ng = _new_group(GROWTH_GROUP, is_modifier=True)
+    _add_socket(ng, "Geometry", "INPUT", "NodeSocketGeometry")
+    for spec in GROWTH_INPUTS:
+        _add_socket(ng, spec[0], "INPUT", *spec[1:])
+    _add_socket(ng, "Geometry", "OUTPUT", "NodeSocketGeometry")
+    b = _Builder(ng)
+    gi = b.node("NodeGroupInput", -3400, 0)
+    go = b.node("NodeGroupOutput", 5200, 0)
+    info = b.node("GeometryNodeObjectInfo", -3200, 600, transform_space="RELATIVE")
+    b.feed(info.inputs["Object"], gi.outputs["Mask"])
+    radius = b.vmath("DOT_PRODUCT", info.outputs["Scale"], (1 / 3, 1 / 3, 1 / 3), x=-3000, y=600)
+    frame = b.node("GeometryNodeInputSceneTime", -3200, 400).outputs["Frame"]
+    geo = gi.outputs["Geometry"]
+    pos = b.node("GeometryNodeInputPosition", -3200, 0).outputs[0]
+    index = b.node("GeometryNodeInputIndex", -3200, -150).outputs[0]
+
+    def at_index(offset, y):
+        n = b.node("GeometryNodeSampleIndex", -2800, y, data_type="FLOAT_VECTOR", domain="POINT")
+        b.feed(n.inputs["Geometry"], geo)
+        b.feed(_enabled(n.inputs, "Value")[0], pos)
+        b.feed(n.inputs["Index"], b.math("ADD", index, float(offset), x=-3000, y=y - 100))
+        return _enabled(n.outputs, "Value")[0]
+
+    # (the way each grows and bends, worked out on the spots' mesh as it is numbered before the tips go: kept on the
+    # roots, which are numbered afresh after)
+    way = b.vmath("NORMALIZE", b.vmath("SUBTRACT", at_index(1, -300), pos, x=-2600, y=-300), x=-2400, y=-300)
+    side = b.vmath("NORMALIZE", b.vmath("SUBTRACT", at_index(2, -600), pos, x=-2600, y=-600), x=-2400, y=-600)
+    kept = b.store(b.store(geo, ATTR_GROW_WAY, way, "FLOAT_VECTOR", x=-2400, y=200), ATTR_GROW_SIDE, side,
+                   "FLOAT_VECTOR", x=-2300, y=200)
+    end = b.named_attribute(ATTR_GROW_END, "FLOAT", x=-2800, y=-900)[0]
+    roots = b.delete(kept, b.compare("GREATER_THAN", end, 0.5, x=-2600, y=-900), "POINT", x=-2200, y=0)
+    way = b.named_attribute(ATTR_GROW_WAY, "FLOAT_VECTOR", x=-2400, y=-400)[0]
+    side = b.named_attribute(ATTR_GROW_SIDE, "FLOAT_VECTOR", x=-2400, y=-700)[0]
+    kind = b.named_attribute(ATTR_GROW_KIND, "FLOAT", x=-2400, y=-1100)[0]
+    size = b.named_attribute(ATTR_GROW_SIZE, "FLOAT", x=-2400, y=-1250)[0]
+    at = b.named_attribute(ATTR_GROW_AT, "FLOAT", x=-2400, y=-1400)[0]
+    order = b.named_attribute(ATTR_GROW_ORDER, "FLOAT", x=-2400, y=-1550)[0]
+    # how far it has grown: over Span of the radius before At - Lead, a little past and back
+    full = b.math("SUBTRACT", at, gi.outputs["Lead"], x=-2200, y=-1400)
+    g = b.map_range(radius, b.math("SUBTRACT", full, b.math("MAXIMUM", gi.outputs["Span"], 1e-4, x=-2200, y=-1700),
+                                   x=-2000, y=-1600), full, x=-1800, y=-1500)
+    grown = b.math("MULTIPLY", b.math("MULTIPLY", g, g, x=-1600, y=-1500), b.math(
+        "SUBTRACT", 3.0 + 4.0 * SWELL_PAST, b.math("MULTIPLY", g, 2.0 + 4.0 * SWELL_PAST, x=-1800, y=-1700),
+        x=-1600, y=-1700), x=-1400, y=-1550)
+    # (and back in over Span once the radius is Linger past At: swallowed with the rest of her)
+    gone_at = b.math("ADD", at, gi.outputs["Linger"], x=-1600, y=-1800)
+    going = b.map_range(radius, b.math("SUBTRACT", gone_at, gi.outputs["Span"], x=-1400, y=-1850), gone_at,
+                        x=-1200, y=-1800, smooth=True)
+    grown = b.math("MULTIPLY", grown, b.math("SUBTRACT", 1.0, going, x=-1000, y=-1800), x=-1000, y=-1550)
+    there = b.boolean("AND", b.boolean("AND", b.compare("GREATER_THAN", radius, 0.0, x=-1600, y=-1900),
+                                       b.compare("GREATER_THAN", g, 0.0, x=-1600, y=-2050), x=-1400, y=-1950),
+                      b.compare("LESS_THAN", radius, b.math("ADD", at, gi.outputs["Linger"], x=-1600, y=-2200),
+                                x=-1400, y=-2150), x=-1200, y=-2000)
+    # (the plates glow one after another up the spine, throbbing; the eyes' irises glow once open)
+    throb = b.math("MULTIPLY_ADD", b.math("SINE", b.math("SUBTRACT", b.math("MULTIPLY", frame, 0.25, x=-1600, y=-2400),
+                                                        b.math("MULTIPLY", order, 0.7, x=-1600, y=-2550), x=-1400,
+                                                        y=-2450), x=-1200, y=-2450), 0.3, 0.7, x=-1000, y=-2450)
+    glow = b.math("MULTIPLY", b.math("MULTIPLY", gi.outputs["Glow"], g, x=-1000, y=-2250), throb, x=-800, y=-2300)
+    roots = b.store(roots, ATTR_GROW, b.combine(kind, glow, grown, x=-800, y=-1100), "FLOAT_VECTOR", x=-1800, y=0)
+    rot = b.node("FunctionNodeAlignEulerToVector", -1000, -600, axis="Z")
+    b.feed(rot.inputs["Vector"], way)
+    rot2 = b.node("FunctionNodeAlignEulerToVector", -800, -600, axis="Y", pivot_axis="Z")
+    b.feed(rot2.inputs["Rotation"], rot.outputs["Rotation"])
+    b.feed(rot2.inputs["Vector"], side)
+    scale = b.math("MULTIPLY", b.math("MULTIPLY", size, gi.outputs["Size"], x=-1000, y=-900), grown, x=-800, y=-900)
+
+    def local(geometry, x, y):
+        return b.store(geometry, ATTR_GROW_LOCAL, b.node("GeometryNodeInputPosition", x - 200, y - 150).outputs[0],
+                       "FLOAT_VECTOR", x=x, y=y)
+
+    def lifted(geometry, x, y):
+        """`geometry` (made about its middle) moved up so that it starts at the origin, length 1 along z."""
+        n = b.node("GeometryNodeTransform", x, y)
+        b.feed(n.inputs["Geometry"], geometry)
+        b.feed(n.inputs["Translation"], (0.0, 0.0, 0.5))
+        return n.outputs["Geometry"]
+
+    def bent(geometry, amount, x, y):
+        """Curving towards +y (the way it bends) the more the further out along z."""
+        p_ = b.node("GeometryNodeInputPosition", x - 400, y - 200).outputs[0]
+        _px, _py, pz = b.split_xyz(p_, x=x - 200, y=y - 200)
+        return b.set_position(geometry, b.combine(0.0, b.math("MULTIPLY", b.math("MULTIPLY", pz, pz, x=x - 200,
+                                                                                 y=y - 350), amount, x=x, y=y - 350),
+                                                  0.0, x=x, y=y - 250), x=x + 200, y=y)
+
+    shapes = []
+    # horn: a cone curving back
+    cone = b.node("GeometryNodeMeshCone", 0, 400)
+    cone.inputs["Vertices"].default_value = 16
+    cone.inputs["Side Segments"].default_value = 8
+    cone.inputs["Radius Top"].default_value = 0.0
+    cone.inputs["Radius Bottom"].default_value = 0.16
+    cone.inputs["Depth"].default_value = 1.0
+    shapes.append(bent(local(lifted(cone.outputs["Mesh"], 200, 400), 400, 400), 0.35, 800, 400))
+    # blade: a flat blade of bone
+    blade = b.node("GeometryNodeMeshCone", 0, 0)
+    blade.inputs["Vertices"].default_value = 4
+    blade.inputs["Side Segments"].default_value = 4
+    blade.inputs["Radius Top"].default_value = 0.0
+    blade.inputs["Radius Bottom"].default_value = 0.2
+    blade.inputs["Depth"].default_value = 1.0
+    flat = b.node("GeometryNodeTransform", 200, 0)
+    b.feed(flat.inputs["Geometry"], blade.outputs["Mesh"])
+    b.feed(flat.inputs["Scale"], (0.18, 1.0, 1.0))
+    shapes.append(bent(local(lifted(flat.outputs["Geometry"], 400, 0), 600, 0), 0.12, 1000, 0))
+    # saw: a bar, teeth running round its edge
+    bar = b.node("GeometryNodeMeshCube", 0, -400)
+    b.feed(bar.inputs["Size"], (0.07, 0.24, 1.0))
+    teeth_at = b.node("GeometryNodeMeshLine", 0, -700, mode="OFFSET")
+    teeth_at.inputs["Count"].default_value = 22
+    b.feed(teeth_at.inputs["Start Location"], (0.0, 0.0, 0.0))
+    b.feed(teeth_at.inputs["Offset"], (0.0, 0.0, 1.0 / 21.0))
+    run = b.math("MULTIPLY", b.math("FRACT", b.math("MULTIPLY", frame, 0.5, x=-200, y=-900), x=0, y=-900),
+                 1.0 / 21.0, x=200, y=-900)
+    teeth_pos = b.node("GeometryNodeInputPosition", 0, -1000).outputs[0]
+    _tx, _ty, tz = b.split_xyz(teeth_pos, x=200, y=-1000)
+    # (the chain runs out along one edge and back along the other)
+    teeth_lines = [b.set_position(teeth_at.outputs["Mesh"], position=b.combine(0.0, 0.0, b.math(
+        "FRACT", b.math("ADD", tz, b.math("MULTIPLY", run, sign, x=400, y=-1100 - 100 * k_), x=400,
+                        y=-950 - 100 * k_), x=600, y=-950 - 100 * k_), x=800, y=-950 - 100 * k_), x=800,
+        y=-700 - 100 * k_) for k_, sign in enumerate((1.0, -1.0))]
+    tooth = b.node("GeometryNodeMeshCone", 400, -1200)
+    tooth.inputs["Vertices"].default_value = 3
+    tooth.inputs["Radius Top"].default_value = 0.0
+    tooth.inputs["Radius Bottom"].default_value = 0.03
+    tooth.inputs["Depth"].default_value = 0.07
+    toothed = []
+    for k_, (sign, y_) in enumerate(((1.0, -1400), (-1.0, -1600))):
+        put = b.node("GeometryNodeInstanceOnPoints", 1000, y_)
+        b.feed(put.inputs["Points"], b.set_position(teeth_lines[k_], (0.0, 0.13 * sign, 0.0), x=900, y=y_))
+        b.feed(put.inputs["Instance"], tooth.outputs["Mesh"])
+        b.feed(put.inputs["Rotation"], (-sign * 0.5 * math.pi, 0.0, 0.0))
+        real = b.node("GeometryNodeRealizeInstances", 1200, y_)
+        b.feed(real.inputs["Geometry"], put.outputs["Instances"])
+        toothed.append(real.outputs["Geometry"])
+    saw = b.join([lifted(bar.outputs["Mesh"], 200, -400)] + toothed, x=1400, y=-400)
+    shapes.append(local(saw, 1600, -400))
+    # plate: a flat triangle
+    plate = b.node("GeometryNodeMeshCone", 0, -1900)
+    plate.inputs["Vertices"].default_value = 3
+    plate.inputs["Radius Top"].default_value = 0.0
+    plate.inputs["Radius Bottom"].default_value = 0.5
+    plate.inputs["Depth"].default_value = 1.0
+    flat_p = b.node("GeometryNodeTransform", 200, -1900)
+    b.feed(flat_p.inputs["Geometry"], plate.outputs["Mesh"])
+    b.feed(flat_p.inputs["Scale"], (0.1, 1.0, 1.0))
+    shapes.append(bent(local(lifted(flat_p.outputs["Geometry"], 400, -1900), 600, -1900), 0.15, 1000, -1900))
+    # eye: an eyeball half in the skin (its front +z) under a lid that opens from the front as it grows (made per
+    # instance below: the lid needs the eye's own opening)
+    ball = b.node("GeometryNodeMeshUVSphere", 0, -2400)
+    ball.inputs["Segments"].default_value = 20
+    ball.inputs["Rings"].default_value = 12
+    ball.inputs["Radius"].default_value = 0.5
+    eyeball = b.node("GeometryNodeTransform", 200, -2400)
+    b.feed(eyeball.inputs["Geometry"], ball.outputs["Mesh"])
+    b.feed(eyeball.inputs["Translation"], (0.0, 0.0, 0.2))
+    shapes.append(local(eyeball.outputs["Geometry"], 400, -2400))
+    # tail: a tapering curve swaying from side to side, curling back
+    line = b.node("GeometryNodeCurvePrimitiveLine", 0, -2900)
+    b.feed(line.inputs["Start"], (0.0, 0.0, 0.0))
+    b.feed(line.inputs["End"], (0.0, 0.0, 1.0))
+    many = b.node("GeometryNodeResampleCurve", 200, -2900)
+    b.feed(many.inputs["Curve"], line.outputs["Curve"])
+    many.inputs["Count"].default_value = 24
+    t_pos = b.node("GeometryNodeInputPosition", 200, -3100).outputs[0]
+    _cx, _cy, cz = b.split_xyz(t_pos, x=400, y=-3100)
+    sway = b.math("MULTIPLY", b.math("MULTIPLY", b.math("SINE", b.math("SUBTRACT", b.math(
+        "MULTIPLY", cz, 4.0, x=400, y=-3300), b.math("MULTIPLY", frame, 0.12, x=400, y=-3450), x=600, y=-3350),
+        x=800, y=-3350), cz, x=1000, y=-3350), 0.22, x=1200, y=-3300)
+    swayed = b.set_position(many.outputs["Curve"], position=b.combine(sway, b.math(
+        "MULTIPLY", b.math("MULTIPLY", cz, cz, x=800, y=-3600), 0.3, x=1000, y=-3600), cz, x=1400, y=-3400),
+        x=1400, y=-2900)
+    thick = b.node("GeometryNodeSetCurveRadius", 1600, -2900)
+    b.feed(thick.inputs["Curve"], swayed)
+    b.feed(thick.inputs["Radius"], b.math("MULTIPLY_ADD", b.math("SUBTRACT", 1.0, cz, x=1400, y=-3700), 0.09, 0.008,
+                                          x=1600, y=-3700))
+    ring = b.node("GeometryNodeCurvePrimitiveCircle", 1600, -3200, mode="RADIUS")
+    ring.inputs["Resolution"].default_value = 10
+    ring.inputs["Radius"].default_value = 1.0
+    tail = b.curve_to_mesh(thick.outputs["Curve"], ring.outputs["Curve"], x=1800, y=-2900)
+    shapes.append(local(tail, 2000, -2900))
+
+    drawn = []
+    for k_, shape in enumerate(shapes):
+        put = b.node("GeometryNodeInstanceOnPoints", 2600, -500 * k_)
+        b.feed(put.inputs["Points"], roots)
+        b.feed(put.inputs["Selection"], b.boolean("AND", there, b.compare("EQUAL", kind, float(k_), x=2400,
+                                                                          y=-500 * k_ - 150), x=2400, y=-500 * k_))
+        b.feed(put.inputs["Instance"], shape)
+        b.feed(put.inputs["Rotation"], rot2.outputs["Rotation"])
+        b.feed(put.inputs["Scale"], scale)
+        real = b.node("GeometryNodeRealizeInstances", 2800, -500 * k_)
+        b.feed(real.inputs["Geometry"], put.outputs["Instances"])
+        drawn.append(real.outputs["Geometry"])
+    # the eyes' lids: a dark shell over each eye, cut away from the front as it opens
+    lid_ball = b.node("GeometryNodeMeshUVSphere", 2000, -3800)
+    lid_ball.inputs["Segments"].default_value = 20
+    lid_ball.inputs["Rings"].default_value = 12
+    lid_ball.inputs["Radius"].default_value = 0.56
+    lid = b.node("GeometryNodeTransform", 2200, -3800)
+    b.feed(lid.inputs["Geometry"], lid_ball.outputs["Mesh"])
+    b.feed(lid.inputs["Translation"], (0.0, 0.0, 0.2))
+    put = b.node("GeometryNodeInstanceOnPoints", 2600, -3800)
+    b.feed(put.inputs["Points"], roots)
+    b.feed(put.inputs["Selection"], b.boolean("AND", there, b.compare("EQUAL", kind, 4.0, x=2400, y=-3950),
+                                              x=2400, y=-3800))
+    b.feed(put.inputs["Instance"], local(lid.outputs["Geometry"], 2400, -3800))
+    b.feed(put.inputs["Rotation"], rot2.outputs["Rotation"])
+    b.feed(put.inputs["Scale"], scale)
+    real = b.node("GeometryNodeRealizeInstances", 2800, -3800)
+    b.feed(real.inputs["Geometry"], put.outputs["Instances"])
+    lp = b.named_attribute(ATTR_GROW_LOCAL, "FLOAT_VECTOR", x=2800, y=-4100)[0]
+    _lx, _ly, lz = b.split_xyz(lp, x=3000, y=-4100)
+    opened = b.split_xyz(b.named_attribute(ATTR_GROW, "FLOAT_VECTOR", x=2800, y=-4300)[0], x=3000, y=-4300)[2]
+    # (the front of the lid, z over 0.2 + 0.56 (1 - 1.6 opened), is cut away: closed it covers the eye)
+    cut = b.compare("GREATER_THAN", lz, b.math("ADD", 0.2, b.math("MULTIPLY", 0.56, b.math(
+        "SUBTRACT", 1.0, b.math("MULTIPLY", opened, 1.6, x=3000, y=-4500), x=3200, y=-4500), x=3400, y=-4500),
+        x=3600, y=-4450), x=3800, y=-4200)
+    lids = b.delete(real.outputs["Geometry"], cut, "POINT", x=4000, y=-3800)
+    lids = b.store(lids, ATTR_GROW, b.combine(-1.0, 0.0, 1.0, x=4000, y=-4100), "FLOAT_VECTOR", x=4200, y=-3800)
+    drawn.append(lids)
+    all_ = b.join(drawn, x=4200, y=0)
+    shaded = b.node("GeometryNodeSetMaterial", 4400, 0)
+    b.feed(shaded.inputs["Geometry"], all_)
+    b.feed(shaded.inputs["Material"], gi.outputs["Material"])
+    smooth = b.node("GeometryNodeSetShadeSmooth", 4600, 0)
+    b.feed(smooth.inputs[0], shaded.outputs["Geometry"])
+    b.feed(go.inputs["Geometry"], smooth.outputs[0])
+    return ng
+
+
+def ensure_growth_group():
+    if not _is_current(GROWTH_GROUP):
+        build_growth_group()
+    return bpy.data.node_groups[GROWTH_GROUP]
 
 
 def build_mist_group():

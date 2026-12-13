@@ -974,6 +974,78 @@ _ZH = {
     ("*", "Symphogear"): "战姬",
     ("*", "Flash Step Change"): "闪身步变装",
     ("*", "Belt Pull"): "拉皮带变装",
+    # 1.40: the monster's first signs
+    ("*", 'Two horns grow out of her head, curving back (a demon, Nezuko awakened)'):
+        '她头上长出两只往后弯的角（鬼、祢豆子鬼化）',
+    ("*", 'Nothing out of the forearms'):
+        '前臂不长东西',
+    ("*", 'A blade of bone out of each forearm (Tokyo Ghoul)'):
+        '两只前臂各长出一片骨刃（东京喰种的赫子）',
+    ("*", 'A chainsaw out of each forearm, its teeth running, and one out of the forehead (Chainsaw Man)'):
+        '两只前臂各长出一把电锯、额头也长出一把，锯链在转（电锯人）',
+    ("*", "Plates come up out of her back one after another up the spine, glowing in the glow colour and throbbing (Godzilla Minus One's atomic breath)"):
+        '背上沿着脊椎一片接一片长出背鳍，用发光颜色发光、一下一下地跳（哥斯拉 -1.0 的原子吐息）',
+    ("*", "Eyes opening all over her body and limbs, their irises glowing (Black Myth's Hundred-Eyed Daoist; 0: none)"):
+        '她全身和四肢上睁开很多只眼睛，虹膜发光（黑神话：悟空的百眼魔君；0 没有）',
+    ("*", 'A tail grows out of her lower back, swaying'):
+        '腰后长出一条尾巴，左右摆动',
+    ("*", 'They grow out of her a little ahead of the edge and go with her (the first signs of the monster)'):
+        '在前沿到之前从她身上长出来，跟着她（怪物的先兆）',
+    ("*", 'They grow out of the new outfit as the edge passes and stay'):
+        '前沿经过时从新衣服上长出来，一直留着',
+    ("*", 'How big what grows out is'):
+        '长出来的东西多大',
+    ("*", 'How far ahead of the edge they have grown out (on her)'):
+        '前沿还差多远时它们已经长好（长在她身上时）',
+    ("*", 'Colour of the horns, blades, plates and tail (bone)'):
+        '角、骨刃、背鳍和尾巴的颜色（骨头）',
+    ("*", "Colour of the eyes' glowing irises"):
+        '眼睛发光的虹膜的颜色',
+    ("*", 'How brightly the plates and the irises glow'):
+        '背鳍和虹膜有多亮',
+    ("*", 'Lumps move under the old outfit ahead of the edge, more and bigger the nearer it comes, before she swells (The Substance, The Howling; 0: none)'):
+        '前沿到来之前旧衣服下面有鼓包在蠕动，越近越多越大，然后她才膨胀开（某种物质、破胆三次；0 没有）',
+    ("*", 'How big the lumps under the skin are'):
+        '皮下鼓包多大',
+    ("*", 'One arm changes first and stays changed while the rest of her waits (building time; not with Sphere Growth)'):
+        '一只手臂先变，变完停着，身体其余部分等一下再变（建造时生效；球形扩散时没有用）',
+    ("*", "All of her in the edge's turn"):
+        '全身按前沿的顺序一起变',
+    ("*", 'Her left arm changes first, then a pause, then the rest of her (Parasyte)'):
+        '她的左臂先变，停一下，再变其余部分（寄生兽）',
+    ("*", 'Her right arm changes first, then a pause, then the rest of her'):
+        '她的右臂先变，停一下，再变其余部分',
+    ("*", 'Monster Signs'): '怪物先兆',
+    ("*", 'Horns'): '长角',
+    ("*", 'Out of the Forearms'): '前臂长出',
+    ("*", 'Nothing'): '无',
+    ("*", 'Bone Blades'): '骨刃',
+    ("*", 'Chainsaws'): '电锯',
+    ("*", 'Dorsal Plates'): '背鳍',
+    ("*", 'Eyes'): '眼睛',
+    ("*", 'Grow a Tail'): '尾巴',
+    ("*", 'Grow On'): '长在',
+    ("*", 'On Her First'): '先长在她身上',
+    ("*", 'On the New Outfit'): '长在新衣服上',
+    ("*", 'Growth Size'): '长出物大小',
+    ("*", 'Grow Ahead'): '提前长出',
+    ("*", 'Horn Color'): '角的颜色',
+    ("*", 'Eye Color'): '眼睛颜色',
+    ("*", 'Growth Glow'): '长出物发光',
+    ("*", 'Skin Bulges'): '皮下鼓包',
+    ("*", 'Bulge Size'): '鼓包大小',
+    ("*", 'One Arm First'): '一只手先变',
+    ("*", 'No'): '否',
+    ("*", 'Left Arm'): '左手',
+    ("*", 'Right Arm'): '右手',
+    ("*", 'Demon Awakening'): '鬼化觉醒',
+    ("*", 'Ghoul'): '喰种赫子',
+    ("*", 'Chainsaw Devil'): '电锯恶魔',
+    ("*", 'Atomic Plates'): '原子背鳍',
+    ("*", 'Hundred Eyes'): '百眼',
+    ("*", 'Parasyte'): '寄生兽',
+    ("*", 'Lumps Under the Skin'): '皮下鼓包',
+    ("*", 'Lightning Titan'): '闪电巨人',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

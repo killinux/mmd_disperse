@@ -575,6 +575,93 @@ def part_distances(meshes, height, order="UP"):
     return out
 
 
+# (1.40) One Arm First: her arm (hand, forearm, upper arm, on that side) in the front's first stretch, from the
+# fingertips to the shoulder, then the rest of her after a pause (Parasyte's Migi)
+ARM_PARTS = ("HANDS", "FOREARMS", "UPPER_ARMS")
+ARM_ROOTS = (("腕.L", "左腕", "arm.L", "Arm_L", "LeftArm", "J_Bip_L_UpperArm", "upper_arm.L", "UpperArm_L"),
+             ("腕.R", "右腕", "arm.R", "Arm_R", "RightArm", "J_Bip_R_UpperArm", "upper_arm.R", "UpperArm_R"))
+LIMB_PAUSE = 0.3  # the rest of her waits this share of the model height of the front's way
+
+
+def bone_side(name):
+    """"L" or "R" from a bone's name (.L, _R, 左, Right ..., J_Bip_L_...), None when it says neither."""
+    n = name.strip()
+    if n.endswith((".L", "_L", ".l", "_l")) or n.startswith(("左", "Left", "left", "L_")) or "_L_" in n:
+        return "L"
+    if n.endswith((".R", "_R", ".r", "_r")) or n.startswith(("右", "Right", "right", "R_")) or "_R_" in n:
+        return "R"
+    return None
+
+
+def _bone_sides(armature):
+    """{bone name: "L" / "R" / None}, a bone whose name says neither taking its nearest parent's."""
+    out = {}
+    if armature is None:
+        return out
+    for bone in armature.data.bones:
+        b, side = bone, None
+        while b is not None and side is None:
+            side = bone_side(b.name)
+            b = b.parent
+        out[bone.name] = side
+    return out
+
+
+def vertex_bones(ob):
+    """The deforming bone that weighs most on each vertex of mesh `ob` (None for a vertex no bone moves)."""
+    arm = ob.find_armature()
+    names = [g.name for g in ob.vertex_groups]
+    deform = {b.name for b in arm.data.bones if b.use_deform} if arm is not None else set()
+    usable = [n if n in deform else None for n in names]
+    out = [None] * len(ob.data.vertices)
+    for v in ob.data.vertices:
+        best, name = 0.0, None
+        for g in v.groups:
+            if g.weight > best and g.group < len(usable) and usable[g.group] is not None:
+                best, name = g.weight, usable[g.group]
+        out[v.index] = name
+    return out
+
+
+def limb_first(meshes, values, side, height):
+    """One Arm First (1.40): the points of the arm on `side` ("L" / "R": the hand, forearm and upper arm, sleeves and
+    all, by the bone that weighs on each most) in the front's first stretch, from the fingertips to the shoulder (by
+    how far each is from the shoulder at rest); the rest of her after a pause of LIMB_PAUSE of the model height, in the
+    order `values` had them. `values`: the arrival distances, one array per mesh (world units); returned remapped
+    (unchanged when no arm is found)."""
+    points = [rest_points_world(ob) for ob in meshes]
+    picks, shoulders = [], []
+    for ob in meshes:
+        arm = ob.find_armature()
+        parts, sides = _bone_parts(arm), _bone_sides(arm)
+        picks.append(np.array([b is not None and parts.get(b) in ARM_PARTS and sides.get(b) == side
+                               for b in vertex_bones(ob)], dtype=bool))
+        root = None
+        if arm is not None:
+            names = ARM_ROOTS[0 if side == "L" else 1]
+            bone = next((arm.data.bones[n] for n in names if n in arm.data.bones), None)
+            if bone is not None:
+                root = np.asarray(arm.matrix_world @ bone.head_local, dtype=np.float64)
+        shoulders.append(root)
+    if not any(pk.any() for pk in picks):
+        return values
+    # (a mesh whose armature has no such bone: the arm's highest point)
+    for i, (pk, p) in enumerate(zip(picks, points)):
+        if shoulders[i] is None and pk.any():
+            shoulders[i] = p[pk][np.argmax(p[pk][:, 2])]
+    reach = [np.linalg.norm(p - sh, axis=1) if sh is not None else np.zeros(len(p))
+             for p, sh in zip(points, shoulders)]
+    far = max(float(r[pk].max()) for r, pk in zip(reach, picks) if pk.any())
+    rest_low = min((float(v[~pk].min()) for v, pk in zip(values, picks) if (~pk).any()), default=0.0)
+    span = far + LIMB_PAUSE * max(height, 1e-6)
+    out = []
+    for v, r, pk in zip(values, reach, picks):
+        nv = np.asarray(v, dtype=np.float64) - rest_low + span
+        nv[pk] = far - r[pk]
+        out.append(nv)
+    return out
+
+
 def compute(meshes, path, seeds, height, frame=None, pitch=1.0, armature=None, roles=None, keys=None,
             order="DOWN"):
     """Arrival distance of every vertex (rest pose, world units): one array per mesh. `frame` is the model's rotation

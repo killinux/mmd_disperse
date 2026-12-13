@@ -7205,6 +7205,193 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.39 checks")
 
+    # --- 1.40: the monster's first signs: horns, blades or chainsaws, dorsal plates, eyes and a tail grow out from under
+    # her skin ahead of the edge (or out of the new outfit behind it), lumps crawl under the old outfit, one arm first
+    from mmd_disperse import growth as growth40_, model as mdl40_
+
+    saved40_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    sided40_ = {"腕.L": "L", "右ひじ": "R", "左手首": "L", "J_Bip_R_LowerArm": "R", "Arm_L": "L", "上半身": None,
+                "RightHand": "R", "hand.r": "R", "頭": None}
+    wrong40_ = {k_: arrival.bone_side(k_) for k_, v_ in sided40_.items() if arrival.bone_side(k_) != v_}
+    check(not wrong40_, "bone sides by name: %s" % (wrong40_ or "all right"))
+
+    def grown40_(ob_):
+        """{kind index: evaluated points} of what is drawn on our growth object now (-1: the eyes' lids)."""
+        deps_ = bpy.context.evaluated_depsgraph_get()
+        ev_ = ob_.evaluated_get(deps_)
+        me_ = ev_.to_mesh()
+        try:
+            attr_ = me_.attributes.get("mmdd_grow")
+            if attr_ is None or not len(me_.vertices):
+                return {}
+            v_ = np.zeros(len(attr_.data) * 3, dtype=np.float32)
+            attr_.data.foreach_get("vector", v_)
+            kinds_ = np.round(v_.reshape(-1, 3)[:, 0]).astype(int)
+            return {int(k_): int((kinds_ == k_).sum()) for k_ in np.unique(kinds_)}
+        finally:
+            ev_.to_mesh_clear()
+
+    s.path, s.seeds, s.entrance, s.exit_style, s.easing = "SURFACE", "ORIGIN", "GROW", "SHRINK", "LINEAR"
+    s.grow_horns, s.grow_blades, s.grow_plates, s.grow_eyes, s.grow_tail = True, "SAW", True, 20, True
+    s.grow_on, s.grow_size = "OLD", 1.0
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.40: built with everything growing out of her")
+    gobs40_ = growth40_.objects(s.mask)
+    check(len(gobs40_) == 1 and gobs40_[0].modifiers[-1].type == "NODES"
+          and gobs40_[0].modifiers[0].type == "ARMATURE" and gobs40_[0].modifiers[0].object == base.armature,
+          "one growth object, carried by her armature")
+    go40_ = gobs40_[0]
+    count40_ = len(go40_.data.vertices) // 3
+    kinds40_ = np.zeros(3 * count40_, dtype=np.float32)
+    go40_.data.attributes["mmdd_grow_kind"].data.foreach_get("value", kinds40_)
+    ats40_ = np.zeros(3 * count40_, dtype=np.float32)
+    go40_.data.attributes["mmdd_grow_at"].data.foreach_get("value", ats40_)
+    tally40_ = {growth40_.GROWTH_KINDS[int(k_)]: int((kinds40_[::3] == k_).sum()) for k_ in np.unique(kinds40_)}
+    check(tally40_.get("HORN") == 2 and tally40_.get("SAW") == 3 and 5 <= tally40_.get("PLATE", 0) <= 9
+          and 10 <= tally40_.get("EYE", 0) <= 20 and tally40_.get("TAIL") == 1,
+          "two horns, three chainsaws (forearms and forehead), plates up the spine, eyes, a tail: %s" % tally40_)
+    roots40_ = np.array([v_.co[:] for v_ in go40_.data.vertices])[::3]
+    skin40_ = np.concatenate([mdl40_.rest_points_world(ob_) for ob_ in base.meshes])
+    tree40_ = KDTree(len(skin40_))
+    for i_, p_ in enumerate(skin40_):
+        tree40_.insert(p_, i_)
+    tree40_.balance()
+    off40_ = max(tree40_.find(p_)[2] for p_ in roots40_)
+    check(off40_ < 0.02 * height, "every root on her skin at rest (%.4f h off at most)" % (off40_ / height))
+    plates40_ = ats40_[::3][kinds40_[::3] == growth40_.GROWTH_KINDS.index("PLATE")]
+    check(np.all(np.diff(plates40_) > 0.0), "the plates come one after another up the spine")
+    horn_at40_ = float(ats40_[::3][kinds40_[::3] == 0].min())
+    scene.frame_set(s.frame_start)
+    check(not grown40_(go40_), "nothing has grown at the start")
+    ahead40_ = s.grow_ahead
+    f_grown40_ = effect._frame_at(s.mask, horn_at40_ - ahead40_)
+    f_before40_ = effect._frame_at(s.mask, horn_at40_ - ahead40_ - growth40_.SPAN * height - 0.02 * height)
+    if f_grown40_ is not None and f_before40_ is not None:
+        scene.frame_set(int(math.ceil(f_grown40_)))
+        now40_ = grown40_(go40_)
+        scene.frame_set(int(math.floor(f_before40_)))
+        before40_ = grown40_(go40_)
+        check(now40_.get(0, 0) > 0 and before40_.get(0, 0) == 0,
+              "the horns have grown out a little ahead of the edge (%d points), not before (%d)"
+              % (now40_.get(0, 0), before40_.get(0, 0)))
+    scene.frame_set(s.frame_end)
+    end40_ = grown40_(go40_)
+    check(all(end40_.get(k_, 0) > 0 for k_ in (0, 2, 3, 4, 5)) and end40_.get(1, 0) == 0 and end40_.get(-1, 0) > 0,
+          "at the end the horns, saws, plates, eyes and tail are there (no bone blades: saws asked for), the eyes' "
+          "lids open round them (same skeleton: they stay): %s" % end40_)
+    s.grow_on = "NEW"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.40: built growing out of the new outfit")
+    go40_ = growth40_.objects(s.mask)[0]
+    check(go40_.modifiers[0].object == target.armature or target.armature == base.armature,
+          "on the new outfit, carried by its armature")
+    scene.frame_set(s.frame_start)
+    check(not grown40_(go40_), "out of the new outfit: nothing at the start")
+    scene.frame_set(s.frame_end)
+    check(len(grown40_(go40_)) >= 6, "out of the new outfit: all there at the end (five kinds and the lids)")
+    s.grow_on = "OLD"
+    s.grow_horns, s.grow_blades, s.grow_plates, s.grow_eyes, s.grow_tail = False, "NONE", False, 0, False
+    mask40_ = s.mask
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"} and not growth40_.objects(s.mask)
+          and not growth40_.objects(mask40_), "nothing growing: no growth object")
+
+    # the lumps under the old outfit
+    def aged40_(ob_):
+        """(evaluated positions, how far the edge is past each (radius - its distance; object units) or None)."""
+        deps_ = bpy.context.evaluated_depsgraph_get()
+        ev_ = ob_.evaluated_get(deps_)
+        me_ = ev_.to_mesh()
+        try:
+            co_ = np.zeros(len(me_.vertices) * 3, dtype=np.float32)
+            me_.vertices.foreach_get("co", co_)
+            attr_ = me_.attributes.get(node_groups.ATTR_AGE)
+            age_ = None
+            if attr_ is not None and attr_.domain == "POINT":
+                age_ = np.zeros(len(attr_.data), dtype=np.float32)
+                attr_.data.foreach_get("value", age_)
+            return co_.reshape(-1, 3), age_
+        finally:
+            ev_.to_mesh_clear()
+
+    def lumps40_(frame_):
+        """How far (world units, at most) the lumps move the old outfit at `frame_`."""
+        s.old_bulges = 0.0
+        scene.frame_set(frame_ + 1)
+        scene.frame_set(frame_)
+        plain_ = [aged40_(ob_)[0] for ob_ in base.meshes]
+        s.old_bulges = 2.0
+        scene.frame_set(frame_ + 1)
+        scene.frame_set(frame_)
+        moved_ = 0.0
+        for ob_, a_ in zip(base.meshes, plain_):
+            b_ = aged40_(ob_)[0]
+            if a_.shape == b_.shape and len(a_):
+                moved_ = max(moved_, float(np.linalg.norm(a_ - b_, axis=1).max()) * ob_.matrix_world.to_scale().x)
+        return moved_
+
+    s.old_bulges = 0.0
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.40: built without lumps")
+    moved40_ = lumps40_(int(round(0.5 * (s.frame_start + s.frame_end))))
+    early40_ = lumps40_(s.frame_start)
+    limit40_ = 0.35 * 2.0 * s.bulge_size * 1.01
+    check(0.002 * height < moved40_ <= limit40_ and early40_ < 1e-4 * height,
+          "lumps move the old outfit half way through (%.4f h, at most %.4f h), none before the edge sets off "
+          "(%.5f h)" % (moved40_ / height, limit40_ / height, early40_ / height))
+    s.old_bulges = 0.0
+
+    # one arm first
+    def arm40_(ob_, side_):
+        arm_ = ob_.find_armature()
+        parts_, sides_ = arrival._bone_parts(arm_), arrival._bone_sides(arm_)
+        return np.array([b_ is not None and parts_.get(b_) in arrival.ARM_PARTS and sides_.get(b_) == side_
+                         for b_ in arrival.vertex_bones(ob_)], dtype=bool)
+
+    for side_, key_ in (("R", "RIGHT"), ("L", "LEFT")):
+        s.first_limb = key_
+        check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.40: built with the %s arm first" % key_.lower())
+        arm_v_, rest_v_ = [], []
+        for ob_ in base.meshes + target.meshes:
+            pick_ = arm40_(ob_, side_)
+            values_ = arrival_values(ob_) * ob_.matrix_world.to_scale().x
+            arm_v_.extend(values_[pick_].tolist())
+            rest_v_.extend(values_[~pick_].tolist())
+        check(arm_v_ and rest_v_ and max(arm_v_) + 0.25 * height < min(rest_v_),
+              "the %s arm (%d points) all before the rest of her, a pause between (%.3f h)"
+              % (key_.lower(), len(arm_v_), (min(rest_v_) - max(arm_v_)) / height if arm_v_ and rest_v_ else -1))
+    hand40_ = next((ob_ for ob_ in base.meshes if arm40_(ob_, "L").any()), None)
+    if hand40_ is not None:
+        pick_ = arm40_(hand40_, "L")
+        pts_ = mdl40_.rest_points_world(hand40_)[pick_]
+        vals_ = (arrival_values(hand40_) * hand40_.matrix_world.to_scale().x)[pick_]
+        shoulder_ = motion.rest_head(base.armature, arrival.ARM_ROOTS[0])
+        if shoulder_ is not None:
+            r_ = np.linalg.norm(pts_ - np.asarray(shoulder_), axis=1)
+            check(vals_[np.argmax(r_)] < vals_[np.argmin(r_)], "the arm changes from the fingertips to the shoulder")
+    s.first_limb = "NONE"
+
+    for key_, test_ in (("DEMON_HORNS", lambda: s.grow_horns and s.old_bulges > 0.0),
+                        ("GHOUL", lambda: s.grow_blades == "BLADE" and s.grow_tail),
+                        ("CHAINSAW", lambda: s.grow_blades == "SAW"),
+                        ("ATOMIC", lambda: s.grow_plates and s.grow_tail and s.path == "UP"),
+                        ("HUNDRED_EYES", lambda: s.grow_eyes >= 30),
+                        ("PARASYTE", lambda: s.first_limb == "RIGHT" and s.old_bulges > 0.0),
+                        ("UNDER_SKIN", lambda: s.old_bulges >= 1.5 and s.surface_prelude > 0.0),
+                        ("TITAN", lambda: s.arc_strike and s.body_grow > 0.0 and s.entrance == "POOF")):
+        check(bpy.ops.mmd_disperse.apply_preset(preset=key_) == {"FINISHED"} and test_(),
+              "1.40 preset %s sets what it says" % key_)
+    mask_was40_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not growth40_.objects(mask_was40_)
+          and not any(ob_.get(growth40_.P_GROWTH) is not None for ob_ in bpy.data.objects),
+          "1.40: removed, no growth object left")
+    for key_, value_ in saved40_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.40 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature
@@ -7446,6 +7633,9 @@ def run():
                   and len(pack_presets_.objects(s.mask)) == 1, "%s preset: part by part out of a pack" % key)
         if key == "AWAKENING":
             check(s.plates and s.plate_awaken and s.seam_glow > 0.0, "awakening preset: plates, awake, seam light")
+        if key in ("DEMON_HORNS", "GHOUL", "CHAINSAW", "ATOMIC", "HUNDRED_EYES"):  # (1.40)
+            from mmd_disperse import growth as growth_presets_
+            check(len(growth_presets_.objects(s.mask)) == 1, "%s preset: something grows out of her" % key)
         if key == "VENOM":
             check(s.venom_enable and s.layer_style == "GOO" and s.old_surface == "VEINS"
                   and venom.skeleton(base.meshes[0]) is not None, "symbiote preset: tendrils traced, veins, goo")

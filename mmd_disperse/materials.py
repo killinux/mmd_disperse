@@ -8827,3 +8827,74 @@ def update_plain_glow(name, color, strength):
     nodes["MMDD_Color"].outputs[0].default_value = tuple(color) + (1.0,)
     nodes["MMDD_Strength"].outputs[0].default_value = strength
     mat.diffuse_color = tuple(color) + (1.0,)
+
+
+# --- 1.40, what grows out from under the skin (growth.py)
+GROWTH_MATERIAL = "MMD Disperse Growth"
+
+
+def ensure_growth_material():
+    """What grows out from under the skin (growth.py), by its kind (ATTR_GROW x: GROWTH_KINDS by index, -1 an eye's
+    lid): horns, blades and the tail in the horn colour (bone: waxy, a little sheen), the chainsaws' steel, the dorsal
+    plates glowing from their edges in the glow colour (ATTR_GROW y), the eyes white with a glowing iris (the eye
+    colour) and a black pupil facing out (ATTR_GROW_LOCAL: +z from its middle at z 0.2), the lids dark skin."""
+    from .node_groups import ATTR_GROW, ATTR_GROW_LOCAL
+
+    mat, nt, out = _fresh(GROWTH_MATERIAL)
+    if mat is None:
+        return bpy.data.materials[GROWTH_MATERIAL]
+    s = _Nodes(nt)
+    m = s.math
+    kind, glow, _grown = s.split(s.attribute(ATTR_GROW, -2400, 0).outputs["Vector"], -2200, 0)
+    lp = s.attribute(ATTR_GROW_LOCAL, -2400, -400).outputs["Vector"]
+    bone = s.node("ShaderNodeRGB", -1200, 900)
+    bone.name = bone.label = "MMDD_Bone"
+    tint = s.node("ShaderNodeRGB", -1200, 700)
+    tint.name = tint.label = "MMDD_Glow"
+    iris_c = s.node("ShaderNodeRGB", -1200, 500)
+    iris_c.name = iris_c.label = "MMDD_Eye"
+
+    def is_kind(k, y):
+        return m("COMPARE", kind, float(k), 0.5 if k < 0 else 0.1, x=-1800, y=y)
+
+    saw, plate, eye, lid = is_kind(2, 300), is_kind(3, 150), is_kind(4, 0), is_kind(-1, -150)
+    # the eye: from its middle (z 0.2) the way it faces
+    ex, ey, ez = s.split(lp, -2200, -400)
+    look = s.vmath("NORMALIZE", s.combine(ex, ey, m("SUBTRACT", ez, 0.2, x=-2000, y=-550), -1800, -450), x=-1600,
+                   y=-450)
+    _lx, _ly, front = s.split(look, -1400, -450)
+    iris = s.smooth(front, 0.82, 0.86, -1200, -400)
+    pupil = s.smooth(front, 0.95, 0.965, -1200, -600)
+    eye_color = s.lerp(s.lerp((0.95, 0.93, 0.88), iris_c.outputs[0], iris, -1000, -350), (0.0, 0.0, 0.0), pupil,
+                       -800, -400)
+    color = s.lerp(bone.outputs[0], (0.32, 0.33, 0.35), saw, -1000, 300)
+    color = s.lerp(color, eye_color, eye, -600, 200)
+    color = s.lerp(color, (0.05, 0.04, 0.04), lid, -400, 100)
+    metallic = m("MULTIPLY", saw, 0.9, x=-600, y=-800)
+    roughness = m("SUBTRACT", 0.45, m("ADD", m("MULTIPLY", saw, 0.15, x=-800, y=-950),
+                                      m("MULTIPLY", eye, 0.3, x=-800, y=-1100), x=-600, y=-1000), x=-400, y=-1000)
+    # the plates glow towards their edges (the outline as the camera sees it), the irises glow
+    facing = s.node("ShaderNodeLayerWeight", -1600, 800)
+    facing.inputs["Blend"].default_value = 0.35
+    rim = m("POWER", facing.outputs["Facing"], 1.5, x=-1400, y=800)
+    plate_light = m("MULTIPLY", plate, m("MULTIPLY", glow, m("MULTIPLY_ADD", rim, 1.5, 0.35, x=-1000, y=800),
+                                         x=-800, y=800), x=-600, y=800)
+    eye_light = m("MULTIPLY", eye, m("MULTIPLY", glow, m("SUBTRACT", iris, pupil, x=-1000, y=-250), x=-800, y=-200),
+                  x=-600, y=-200)
+    emit_color = s.lerp(tint.outputs[0], iris_c.outputs[0], eye, -400, 600)
+    shader = s.principled(200, 0, color=color, roughness=roughness, metallic=metallic, emission=emit_color,
+                          strength=m("ADD", plate_light, eye_light, x=0, y=400))
+    nt.links.new(shader, out.inputs["Surface"])
+    mat.diffuse_color = (0.82, 0.77, 0.66, 1.0)
+    return mat
+
+
+def update_growth_material(bone, glow, eye):
+    mat = bpy.data.materials.get(GROWTH_MATERIAL)
+    if mat is None or mat.node_tree is None:
+        return
+    nodes = mat.node_tree.nodes
+    nodes["MMDD_Bone"].outputs[0].default_value = tuple(bone) + (1.0,)
+    nodes["MMDD_Glow"].outputs[0].default_value = tuple(glow) + (1.0,)
+    nodes["MMDD_Eye"].outputs[0].default_value = tuple(eye) + (1.0,)
+    mat.diffuse_color = tuple(bone) + (1.0,)

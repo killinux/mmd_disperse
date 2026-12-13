@@ -1429,6 +1429,53 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                            "bones named as hers, as MMD models' are; 1.38)")
     become_swell_width: _distance("Swell Width", "How far behind the edge the new model has swollen out to its own "
                                                  "shape (wide: its body bulks up as the goo climbs it)", 7.0)
+    # 1.40: what grows out from under the skin before she changes (growth.py), lumps moving under her skin
+    grow_horns: BoolProperty(name="Horns", default=False, update=_sync,
+                             description="Two horns grow out of her head, curving back (a demon, Nezuko awakened)")
+    grow_blades: EnumProperty(
+        name="Out of the Forearms",
+        items=(("NONE", "Nothing", "Nothing out of the forearms"),
+               ("BLADE", "Bone Blades", "A blade of bone out of each forearm (Tokyo Ghoul)"),
+               ("SAW", "Chainsaws", "A chainsaw out of each forearm, its teeth running, and one out of the forehead "
+                                    "(Chainsaw Man)")),
+        default="NONE", update=_sync)
+    grow_plates: BoolProperty(name="Dorsal Plates", default=False, update=_sync,
+                              description="Plates come up out of her back one after another up the spine, glowing in "
+                                          "the glow colour and throbbing (Godzilla Minus One's atomic breath)")
+    grow_eyes: IntProperty(name="Eyes", default=0, min=0, max=120, update=_sync,
+                           description="Eyes opening all over her body and limbs, their irises glowing (Black Myth's "
+                                       "Hundred-Eyed Daoist; 0: none)")
+    grow_tail: BoolProperty(name="Grow a Tail", default=False, update=_sync,
+                            description="A tail grows out of her lower back, swaying")
+    grow_on: EnumProperty(
+        name="Grow On",
+        items=(("OLD", "On Her First", "They grow out of her a little ahead of the edge and go with her (the first "
+                                       "signs of the monster)"),
+               ("NEW", "On the New Outfit", "They grow out of the new outfit as the edge passes and stay")),
+        default="OLD", update=_sync)
+    grow_size: FloatProperty(name="Growth Size", default=1.0, min=0.2, soft_max=3.0, update=_sync,
+                             description="How big what grows out is")
+    grow_ahead: _distance("Grow Ahead", "How far ahead of the edge they have grown out (on her)", 2.0)
+    grow_color: FloatVectorProperty(name="Horn Color", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                    default=(0.82, 0.77, 0.66), update=_sync,
+                                    description="Colour of the horns, blades, plates and tail (bone)")
+    grow_eye_color: FloatVectorProperty(name="Eye Color", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                        default=(1.0, 0.72, 0.12), update=_sync,
+                                        description="Colour of the eyes' glowing irises")
+    grow_glow: FloatProperty(name="Growth Glow", default=3.0, min=0.0, soft_max=30.0, update=_sync,
+                             description="How brightly the plates and the irises glow")
+    old_bulges: FloatProperty(name="Skin Bulges", default=0.0, min=0.0, soft_max=3.0, update=_sync,
+                              description="Lumps move under the old outfit ahead of the edge, more and bigger the "
+                                          "nearer it comes, before she swells (The Substance, The Howling; 0: none)")
+    bulge_size: _distance("Bulge Size", "How big the lumps under the skin are", 1.6)
+    first_limb: EnumProperty(
+        name="One Arm First",
+        items=(("NONE", "No", "All of her in the edge's turn"),
+               ("LEFT", "Left Arm", "Her left arm changes first, then a pause, then the rest of her (Parasyte)"),
+               ("RIGHT", "Right Arm", "Her right arm changes first, then a pause, then the rest of her")),
+        default="NONE",
+        description="One arm changes first and stays changed while the rest of her waits (building time; not with "
+                    "Sphere Growth)")
     venom_split: BoolProperty(name="Mask Splits Open", default=False, update=_sync,
                               description="With the eyes: the goo mask splits down the middle of her face and shows "
                                           "her own face through the gap (\"We are Venom\"); it closes again when the "

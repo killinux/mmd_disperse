@@ -88,7 +88,7 @@ HELPERS = ("mmd_disperse_picture_front", "mmd_disperse_glint", "mmd_disperse_fin
            "mmd_disperse_peel", "mmd_disperse_fumble", "mmd_disperse_talisman",
            "mmd_disperse_plumage", "mmd_disperse_after", "mmd_disperse_crown",  # (twins of ours that render)
            "mmd_disperse_swell", "mmd_disperse_evil_light",  # (1.38: the copies a creature swells from; eye lamps)
-           "mmd_disperse_pack")  # (1.39: mini armour's pack)
+           "mmd_disperse_pack", "mmd_disperse_growth")  # (1.39: mini armour's pack; 1.40)
 
 
 def resolve(ob):

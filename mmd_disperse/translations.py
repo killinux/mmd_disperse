@@ -1267,6 +1267,21 @@ _ZH = {
     ("*", 'Fallen Angel'): '堕天',
     ("*", 'Wings of Light'): '光之翼',
     ("*", 'Gilded Wings'): '鎏金翅膀',
+    # 1.47: her shadow changes first, clothes bursting
+    ("*", "For a few seconds before the big moment the shadow she throws is already the new model's while she still dances as herself (Werewolf by Night; a new model with a skeleton of its own and the same dance)"):
+        '大时刻前几秒，她投出的影子已经是新模型的，她本人还在照常跳舞（暗夜狼人；新模型要有自己的骨架、跳同一段舞）',
+    ("*", 'Seconds before the big moment her shadow changes'):
+        '大时刻前几秒她的影子先变',
+    ("*", 'A wall behind her and a hard spot light in front of her, so the shadows fall on the wall'):
+        '在她身后放一面墙、身前放一盏硬光聚光灯，让影子落在墙上',
+    ("*", "A hard light throws her shadow on a wall behind her; for a few seconds the shadow is already the creature's while she dances as herself, then she changes too (Werewolf by Night; give her another model with the same dance)"):
+        '一盏硬光把她的影子打在身后的墙上；有几秒钟影子已经是怪物的，她本人还在照常跳，然后她也变了（暗夜狼人；新衣服用另一个模型，给它同一段舞）',
+    ("*", 'Lumps crawl under her clothes, then the creature swells out of her and her clothes burst into pieces thrown off all round, impact frames (the Hulk; give her another model with the same dance)'):
+        '她的衣服下面鼓包蠕动，接着怪物从她身上膨胀出来，衣服撑破成碎块向四周甩飞，冲击帧（绿巨人；新衣服用另一个模型，给它同一段舞）',
+    ("*", 'Shadow Changes First'): '影子先变',
+    ("*", 'Shadow Lead'): '影子提前',
+    ("*", 'Wall and Light'): '墙和硬光',
+    ("*", 'Clothes Burst'): '衣服撑破',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

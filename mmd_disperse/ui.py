@@ -1189,6 +1189,12 @@ class MMDDISPERSE_PT_become(_Panel, bpy.types.Panel):
         sub = col.column(align=True)
         sub.active = s.become_swell
         sub.prop(s, "become_swell_width")
+        col = layout.column(align=True)  # (1.47)
+        col.prop(s, "umbra_enable")
+        sub = col.column(align=True)
+        sub.active = s.umbra_enable
+        sub.prop(s, "umbra_lead")
+        sub.prop(s, "umbra_wall")
         col = layout.column(align=True)  # (1.43)
         col.prop(s, "become_from")
         sub = col.column(align=True)

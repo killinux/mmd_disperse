@@ -28,7 +28,7 @@ _OFF = dict(
     old_bulges=0.0, first_limb="NONE", splat_motion="TORNADO", glass_enable=False,
     venom_look="GOO", become_back=False, grow_palm_eye=False, bones_first=False,
     steam_enable=False, become_from="HER", land_moves=False, lock_sparks=0, lock_shake=0.0, cloud_enable=False,
-    wings_enable=False, wings_fall=False,
+    wings_enable=False, wings_fall=False, umbra_enable=False,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -1161,6 +1161,22 @@ PRESETS = (
           wings_fall=True,
           wings_glow=0.8, grow_horns=True, grow_tail=True, grow_on="NEW", grow_color=(0.08, 0.02, 0.03),
           impact_enable=True, impact_frames=2, glow_color=(1.0, 0.2, 0.25))),
+    # 1.47: her shadow changes first; her clothes bursting as the creature swells out of her
+    ("SHADOW_FIRST", "Shadow Changes First", "A hard light throws her shadow on a wall behind her; for a few seconds "
+                                             "the shadow is already the creature's while she dances as herself, then "
+                                             "she changes too (Werewolf by Night; give her another model with the "
+                                             "same dance)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", use_lock=False, become_fit=True, become_rise=1.2, become_roar=True,
+          become_swell=True, become_swell_width=Height(0.35), umbra_enable=True, umbra_lead=2.5, umbra_wall=True,
+          old_surface="VEINS", surface_color=(0.08, 0.0, 0.0), surface_width=Height(0.2), impact_enable=True,
+          impact_frames=2)),
+    ("CLOTHES_BURST", "Clothes Burst", "Lumps crawl under her clothes, then the creature swells out of her and her "
+                                       "clothes burst into pieces thrown off all round, impact frames (the Hulk; give "
+                                       "her another model with the same dance)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", use_lock=False, become_fit=True, become_rise=1.3, become_roar=True,
+          become_swell=True, become_swell_width=Height(0.3), exit_style="CHUNKS", chunk_force=Height(0.35),
+          piece_size=Height(0.06), old_bulges=1.5, bulge_size=Height(0.07), edge_glow=False, impact_enable=True,
+          impact_frames=3, shockwave=True)),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)

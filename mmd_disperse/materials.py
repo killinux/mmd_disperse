@@ -74,6 +74,8 @@ PAINT = "MMDD Paint"
 P_PAINT = "mmd_disperse_paint"
 P_REFRACT = "mmd_disperse_refract"  # material settings to put back once the clear ice is gone
 SHADOW = "MMDD Shadow"
+UMBRA = "MMDD Umbra"  # 1.47 (umbra.py): her shadow changes first - shadow rays let through her in a window of frames
+P_UMBRA = "mmd_disperse_umbra"  # (on a material: the shadow mode to put back)
 P_SHADOW = "mmd_disperse_shadow"
 HUSK = "MMDD Husk"
 P_HUSK = "mmd_disperse_husk"
@@ -118,7 +120,7 @@ P_GHOST_BLEND = "mmd_disperse_ghost_blend"  # blend mode to put back once the gh
 _CHAIN = ((REAL + " Cel Mix", 1), (REAL + " Mix", 1), (PORCELAIN + " Mix", 1), (LEATHER + " Mix", 1), (OIL + " Mix", 1), (SURFACE + " Mix", 1), (EVIL + " Mix", 1), (LAYER + " Mix", 1), (SWALLOW + " Mix", 1), (PAINT + " Mix", 1), (TINT + " Mix", 1),
           (INNER + " Mix", 1), (HOLO + " Mix", 1),
           (HUSK + " Mix", 1), (GLOW + " Add", 0), (PRINT + " Add", 0), (SWEAT + " Add", 0), (LINING + " Mix", 1), (GHOST + " Mix", 1),
-          (SHADOW + " Mix", 1))
+          (SHADOW + " Mix", 1), (UMBRA + " Mix", 1))
 
 
 def _set_input(node, names, value):
@@ -9075,6 +9077,120 @@ def update_growth_material(bone, glow, eye):
     nodes["MMDD_Glow"].outputs[0].default_value = tuple(glow) + (1.0,)
     nodes["MMDD_Eye"].outputs[0].default_value = tuple(eye) + (1.0,)
     mat.diffuse_color = tuple(bone) + (1.0,)
+
+
+# --- 1.47, her shadow changes first (umbra.py)
+UMBRA_MATERIAL = "MMD Disperse Shadow Only"
+WALL_MATERIAL = "MMD Disperse Shadow Wall"
+
+
+def _hashed_shadows(mat):
+    """Make `mat` throw shadows by its see-through-ness (legacy EEVEE: hashed shadows; EEVEE Next: transparent ones),
+    returning what to put back."""
+    if hasattr(mat, "shadow_method"):
+        was = mat.shadow_method
+        mat.shadow_method = "HASHED"
+        return was
+    if hasattr(mat, "use_transparent_shadow"):
+        was = mat.use_transparent_shadow
+        mat.use_transparent_shadow = True
+        return was
+    return None
+
+
+def _put_back_shadows(mat, was):
+    if was is None:
+        return
+    if hasattr(mat, "shadow_method") and isinstance(was, str):
+        mat.shadow_method = was
+    elif hasattr(mat, "use_transparent_shadow"):
+        mat.use_transparent_shadow = bool(was)
+
+
+def ensure_umbra_material():
+    """(1.47) Seen by shadow rays only: clear to the camera (and everything else), solid where shadows are cast."""
+    mat, nt, out = _fresh(UMBRA_MATERIAL)
+    if mat is None:
+        return bpy.data.materials[UMBRA_MATERIAL]
+    s = _Nodes(nt)
+    path = s.node("ShaderNodeLightPath", -600, 200)
+    clear = s.node("ShaderNodeBsdfTransparent", -400, 0)
+    solid = s.node("ShaderNodeBsdfDiffuse", -400, -200)
+    mix = s.node("ShaderNodeMixShader", -100, 0)
+    nt.links.new(path.outputs["Is Shadow Ray"], mix.inputs[0])
+    nt.links.new(clear.outputs[0], mix.inputs[1])
+    nt.links.new(solid.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
+    if hasattr(mat, "blend_method"):
+        mat.blend_method = "HASHED"
+    elif hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "DITHERED"
+    _hashed_shadows(mat)
+    mat.diffuse_color = (0.0, 0.0, 0.0, 0.0)
+    return mat
+
+
+def ensure_wall_material():
+    """(1.47) The wall the shadows fall on: plain matte off-white."""
+    mat, nt, out = _fresh(WALL_MATERIAL)
+    if mat is None:
+        return bpy.data.materials[WALL_MATERIAL]
+    s = _Nodes(nt)
+    bsdf = s.node("ShaderNodeBsdfPrincipled", -300, 0)
+    _set_input(bsdf, ("Base Color",), (0.78, 0.76, 0.72, 1.0))
+    _set_input(bsdf, ("Roughness",), 0.9)
+    _set_input(bsdf, ("Specular IOR Level", "Specular"), 0.1)
+    nt.links.new(bsdf.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+def add_umbra(mat, start, end):
+    """(1.47) Let shadow rays through `mat` from frame `start` to frame `end` (spliced last before its outputs; its
+    shadows hashed meanwhile, put back by remove_umbra)."""
+    nt = mat.node_tree
+    if nt is None:
+        return
+    if mat.get(P_UMBRA) is None:
+        outputs = _outputs(nt)
+        if not outputs:
+            return
+        x = min(n.location.x for n in outputs) - 250
+        y = min(n.location.y for n in outputs) - 1600
+        path = _new(nt, "ShaderNodeLightPath", UMBRA + " Path", x - 600, y)
+        window = _new(nt, "ShaderNodeValue", UMBRA + " Window", x - 600, y - 300)
+        through = _new(nt, "ShaderNodeMath", UMBRA + " Through", x - 400, y - 100, operation="MULTIPLY")
+        nt.links.new(path.outputs["Is Shadow Ray"], through.inputs[0])
+        nt.links.new(window.outputs[0], through.inputs[1])
+        clear = _new(nt, "ShaderNodeBsdfTransparent", UMBRA + " Clear", x - 200, y - 300)
+        for i, out in enumerate(outputs):
+            mix = _new(nt, "ShaderNodeMixShader", "%s Mix %d" % (UMBRA, i), out.location.x - 180, out.location.y + 300)
+            nt.links.new(through.outputs[0], mix.inputs[0])
+            nt.links.new(clear.outputs[0], mix.inputs[2])
+            _splice(nt, out, mix)
+        was = _hashed_shadows(mat)
+        mat[P_UMBRA] = "" if was is None else (was if isinstance(was, str) else int(bool(was)))
+    window = nt.nodes.get(UMBRA + " Window")
+    if window is not None:
+        sock = window.outputs[0]
+        sock.driver_remove("default_value")
+        driver = sock.driver_add("default_value").driver
+        driver.type = "SCRIPTED"
+        driver.expression = "(frame >= %.2f) * (frame < %.2f)" % (start, end)
+
+
+def remove_umbra(mat):
+    nt = mat.node_tree
+    if nt is None or mat.get(P_UMBRA) is None:
+        return
+    _unsplice(nt, UMBRA + " Mix")
+    for node in [n for n in nt.nodes if n.name.startswith(UMBRA)]:
+        if node.bl_idname == "ShaderNodeValue":
+            node.outputs[0].driver_remove("default_value")
+        nt.nodes.remove(node)
+    was = mat[P_UMBRA]
+    del mat[P_UMBRA]
+    if was != "":
+        _put_back_shadows(mat, was if isinstance(was, str) else bool(was))
 
 
 # --- 1.46, wings (wings.py)

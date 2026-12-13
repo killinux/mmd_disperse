@@ -8404,6 +8404,108 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.46 checks")
 
+    # --- 1.47: her shadow changes first (影子先变): a shadow-only twin of the creature's meshes from Shadow Lead before
+    # the big moment to it, her materials letting shadow rays through then (hashed shadows), a wall and a hard light
+    from mmd_disperse import umbra as umbra47_
+
+    saved47_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    arm47_ = target.armature
+    scale_was47_ = tuple(arm47_.scale)
+    arm47_.scale = tuple(v_ * 1.25 for v_ in scale_was47_)
+    bpy.context.view_layer.update()
+    s.base, s.target = base_root, target_root
+    s.trigger, s.finale, s.beat_sync, s.time_warp, s.warp_effect = "NONE", False, False, "NONE", False
+    s.path, s.seeds, s.entrance, s.exit_style, s.easing = "SURFACE", "LIMBS", "GROW", "SHRINK", "LINEAR"
+    s.frame_start, s.frame_end, s.use_lock, s.follow_base, s.moment_at = 40, 160, False, False, "FACE"
+    s.venom_enable, s.layer_enable, s.old_surface, s.edge_glow, s.become_from = False, False, "NONE", False, "HER"
+    s.become_fit, s.become_rise, s.become_roar, s.become_swell, s.become_back = True, 1.0, False, False, False
+    s.umbra_enable, s.umbra_lead, s.umbra_wall = True, 1.0, True
+    shadows_were47_ = {sl_.material.name: getattr(sl_.material, "shadow_method", None)
+                       for ob_ in base.meshes for sl_ in ob_.material_slots if sl_.material is not None}
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.47: built a creature whose shadow comes first")
+    fps47_ = scene.render.fps / scene.render.fps_base
+    moment47_ = s.mask.get(effect.P_MOMENT, -1)
+    meshes47_ = [ob_ for ob_ in target.meshes if any(m_.type == "ARMATURE" and m_.object == arm47_
+                                                     for m_ in ob_.modifiers)]
+    obs47_ = umbra47_.objects(s.mask)
+    twins47_ = [ob_ for ob_ in obs47_ if ob_.get("mmd_disperse_umbra_twin")]
+    walls47_ = [ob_ for ob_ in obs47_ if ob_.type == "MESH" and not ob_.get("mmd_disperse_umbra_twin")]
+    lamps47_ = [ob_ for ob_ in obs47_ if ob_.type == "LIGHT"]
+    shared47_ = sorted(t_.data.name for t_ in twins47_) == sorted(ob_.data.name for ob_ in meshes47_)
+    dressed47_ = all(sl_.link == "OBJECT" and sl_.material is not None
+                     and sl_.material.name == materials.UMBRA_MATERIAL for t_ in twins47_ for sl_ in t_.material_slots)
+    window47_ = (moment47_ - s.umbra_lead * fps47_, float(moment47_))
+
+    def window_of47_(ob_):
+        mod_ = ob_.modifiers.get("MMD Disperse Window")
+        if mod_ is None or mod_.node_group is None:
+            return None
+        items_ = (mod_.node_group.interface.items_tree if hasattr(mod_.node_group, "interface")
+                  else mod_.node_group.inputs)
+        ids_ = {i_.name: i_.identifier for i_ in items_ if getattr(i_, "in_out", "INPUT") == "INPUT"}
+        return mod_[ids_["From"]], mod_[ids_["Until"]]
+
+    timed47_ = all(window_of47_(t_) is not None and abs(window_of47_(t_)[0] - window47_[0]) < 1e-3
+                   and abs(window_of47_(t_)[1] - window47_[1]) < 1e-3 for t_ in twins47_)
+    her_mats47_ = {sl_.material for ob_ in base.meshes for sl_ in ob_.material_slots if sl_.material is not None}
+    cut47_ = all(m_.get(materials.P_UMBRA) is not None and m_.node_tree.nodes.get(materials.UMBRA + " Window")
+                 is not None and getattr(m_, "shadow_method", "HASHED") == "HASHED" for m_ in her_mats47_)
+    check(moment47_ is not None and moment47_ >= 0 and len(twins47_) == len(meshes47_) > 0 and shared47_
+          and dressed47_ and timed47_ and len(walls47_) == 1 and len(lamps47_) == 1 and cut47_,
+          "a shadow twin for each of its %d meshes on the same mesh (%s), all in the shadow-only material (%s), shown "
+          "from frame %.1f to the big moment (%d) (%s); a wall and a lamp; her %d materials cut for shadow rays, "
+          "hashed (%s)" % (len(meshes47_), shared47_, dressed47_, window47_[0], moment47_, timed47_,
+                           len(her_mats47_), cut47_))
+
+    def twin_faces47_(frame_):
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        total_ = 0
+        for t_ in umbra47_.objects(s.mask):
+            if t_.get("mmd_disperse_umbra_twin"):
+                ev_ = t_.evaluated_get(dg_)
+                m_ = ev_.to_mesh()
+                total_ += len(m_.polygons)
+                ev_.to_mesh_clear()
+        some_ = next(iter(her_mats47_), None)
+        node_ = some_.node_tree.nodes.get(materials.UMBRA + " Window") if some_ is not None else None
+        return total_, (node_.outputs[0].default_value if node_ is not None else -1.0)
+
+    before47_ = twin_faces47_(window47_[0] - 2)
+    inside47_ = twin_faces47_(window47_[0] + 2)
+    after47_ = twin_faces47_(window47_[1] + 2)
+    check(before47_ == (0, 0.0) and inside47_[0] > 0 and inside47_[1] == 1.0 and after47_ == (0, 0.0),
+          "the twin's faces and her shadow cut: %s before, %s inside the window, %s after" % (before47_, inside47_,
+                                                                                            after47_))
+    s.umbra_enable = False
+    back47_ = all(m_.get(materials.P_UMBRA) is None and getattr(m_, "shadow_method", None)
+                  == shadows_were47_.get(m_.name) for m_ in her_mats47_)
+    check(not umbra47_.objects(s.mask) and back47_, "off: no twins, wall or lamp; her materials as they were (%s)"
+          % back47_)
+    s.umbra_enable = True
+    check(not draw_panels(bpy.context), "panels draw with the 1.47 options")
+    mask47_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not umbra47_.objects(mask47_)
+          and all(m_.get(materials.P_UMBRA) is None for m_ in her_mats47_), "1.47: removed, nothing left")
+    arm47_.scale = scale_was47_
+    bpy.context.view_layer.update()
+    presets.apply(s, "SHADOW_FIRST")
+    shadow47_ = s.umbra_enable and s.umbra_wall and s.become_fit
+    presets.apply(s, "CLOTHES_BURST")
+    burst47_ = s.exit_style == "CHUNKS" and s.become_swell and s.old_bulges > 0.0
+    check(shadow47_ and burst47_, "the presets: shadow first (%s), clothes burst (%s)" % (shadow47_, burst47_))
+    for key_, value_ in saved47_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.47 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

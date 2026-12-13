@@ -1467,6 +1467,16 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                            "bones named as hers, as MMD models' are; 1.38)")
     become_swell_width: _distance("Swell Width", "How far behind the edge the new model has swollen out to its own "
                                                  "shape (wide: its body bulks up as the goo climbs it)", 7.0)
+    # 1.47: her shadow changes first
+    umbra_enable: BoolProperty(name="Shadow Changes First", default=False, update=_sync,
+                               description="For a few seconds before the big moment the shadow she throws is already "
+                                           "the new model's while she still dances as herself (Werewolf by Night; a "
+                                           "new model with a skeleton of its own and the same dance)")
+    umbra_lead: FloatProperty(name="Shadow Lead", default=2.5, min=0.1, soft_max=10.0, update=_sync,
+                              description="Seconds before the big moment her shadow changes")
+    umbra_wall: BoolProperty(name="Wall and Light", default=False, update=_sync,
+                             description="A wall behind her and a hard spot light in front of her, so the shadows fall "
+                                         "on the wall")
     # 1.43: it drops from the sky
     become_from: EnumProperty(
         name="Comes",

@@ -8021,6 +8021,175 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.43 checks")
 
+    # --- 1.44: the pieces flying in land as armour goes on (Landing Moves: marked on the new outfit's points by body
+    # part, the way along each limb), sparks fly as they lock, the picture shakes as they land (keyed on the mask, a
+    # Translate node in the compositor), and panels flip on about an edge instead of flying (Fly From: Flip On)
+    from mmd_disperse import compositor as compositor44_, landing as landing44_, model as mdl44_
+
+    saved44_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+
+    def values44_(ob_, names_):
+        mod_ = our_modifiers(ob_)[0]
+        ids_ = input_identifiers(mod_.node_group)
+        return [mod_[ids_[n_]] if n_ in ids_ else None for n_ in names_]
+
+    def points44_(ob_, frame_):
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        dg_ = bpy.context.evaluated_depsgraph_get()
+        ev_ = ob_.evaluated_get(dg_)
+        m_ = ev_.to_mesh()
+        co_ = np.empty(len(m_.vertices) * 3)
+        m_.vertices.foreach_get("co", co_)
+        w_ = np.array(ob_.matrix_world)
+        out_ = co_.reshape(-1, 3) @ w_[:3, :3].T + w_[:3, 3]
+        ev_.to_mesh_clear()
+        return out_
+
+    def instances44_(obs_, frame_):
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        deps_ = bpy.context.evaluated_depsgraph_get()
+        names_ = {ob_.name for ob_ in obs_}
+        return sum(1 for inst_ in deps_.object_instances
+                   if inst_.is_instance and inst_.parent is not None and inst_.parent.original.name in names_)
+
+    s.base, s.target = base_root, target_was33_
+    presets.apply(s, "ARMOR_CLICK")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.use_lock, s.follow_base, s.finale = True, True, False
+    check(s.land_moves and s.lock_sparks == 4 and s.lock_shake > 0.0 and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+          "1.44: built the armour that clicks on")
+    main44_ = max(target.meshes, key=lambda ob_: len(ob_.data.vertices))
+    mv44_ = main44_.data.attributes.get(landing44_.ATTR_MOVE)
+    way44_ = main44_.data.attributes.get(landing44_.ATTR_LIMB_WAY)
+    moves44_ = np.zeros(len(main44_.data.vertices), dtype=np.float32)
+    ways44_ = np.zeros(len(main44_.data.vertices) * 3, dtype=np.float32)
+    if mv44_ is not None and way44_ is not None:
+        mv44_.data.foreach_get("value", moves44_)
+        way44_.data.foreach_get("vector", ways44_)
+    ways44_ = ways44_.reshape(-1, 3)
+    tally44_ = {int(k_): int((moves44_ == k_).sum()) for k_ in np.unique(moves44_)}
+    # the forearms' points: their way along the forearm, from the elbow to the wrist
+    parts44_ = arrival.vertex_parts(main44_)
+    fore44_ = np.array([p_ == "FOREARMS" for p_ in parts44_])
+    along44_ = []
+    for side_ in range(2):
+        e_ = motion.rest_head(target.armature, ("ひじ.L", "左ひじ") if side_ == 0 else ("ひじ.R", "右ひじ"))
+        w_ = motion.rest_head(target.armature, motion.WRISTS[side_])
+        if e_ is not None and w_ is not None:
+            along44_.append(np.array(main44_.matrix_world.inverted().to_3x3() @ (w_ - e_).normalized()))
+    lined44_ = 0.0
+    if fore44_.any() and len(along44_) == 2:
+        ok_ = [max(float(np.dot(ways44_[i_], a_)) for a_ in along44_) for i_ in np.nonzero(fore44_)[0][::23]]
+        lined44_ = float(np.mean(np.array(ok_) > 0.8))
+    given44_ = all(bool(v_[0]) and not v_[1] and abs(v_[2] - 4.0) < 1e-6 and v_[3] > 0.0
+                   for v_ in (values44_(ob_, ("Land Moves", "Hinge", "Lock Sparks", "Land Reach"))
+                              for ob_ in target.meshes))
+    check(mv44_ is not None and way44_ is not None and all(tally44_.get(k_, 0) > 0 for k_ in (0, 1, 2))
+          and lined44_ > 0.8 and given44_,
+          "the new outfit's points marked: %s (closing in, sliding on, clicking down); %.0f%% of the forearms' ways run "
+          "elbow to wrist; the inputs given (%s)" % (tally44_, 100.0 * lined44_, given44_))
+    # the shake: keyed on the mask, the busiest frames 1, a Translate node driven by it
+    fc44_ = next((fc_ for fc_ in (s.mask.animation_data.action.fcurves if s.mask.animation_data else ())
+                  if fc_.data_path == '["%s"]' % landing44_.P_SHAKE), None)
+    keys44_ = [k_.co[1] for k_ in fc44_.keyframe_points] if fc44_ is not None else []
+    tree44_ = compositor44_._existing_tree(scene)
+    node44_ = tree44_.nodes.get(compositor44_.SHAKE) if tree44_ is not None else None
+    driven44_ = node44_ is not None and all(
+        any(d_.data_path == 'nodes["%s"].inputs[%d].default_value' % (compositor44_.SHAKE, i_)
+            for d_ in (tree44_.animation_data.drivers if tree44_.animation_data else ())) for i_ in (1, 2))
+    check(len(keys44_) > 10 and abs(max(keys44_) - 1.0) < 1e-6 and min(keys44_) >= 0.0 and node44_ is not None
+          and driven44_,
+          "the shake keyed on the mask (%d keys, up to %.2f), a Translate node driven by it (%s, %s)"
+          % (len(keys44_), max(keys44_) if keys44_ else -1.0, node44_ is not None, driven44_))
+    # mid-way some pieces land along their moves (off: straight in), at the end all of them in place; sparks
+    mid44_ = (s.frame_start + s.frame_end) // 2
+    on_mid44_ = points44_(main44_, mid44_)
+    on_end44_ = points44_(main44_, s.frame_end + 20)
+    sparks44_ = max(instances44_(target.meshes, f_) for f_ in (mid44_ - 10, mid44_, mid44_ + 10))
+    s.land_moves, s.lock_sparks = False, 0
+    unmarked44_ = main44_.data.attributes.get(landing44_.ATTR_MOVE) is None
+    off_mid44_ = points44_(main44_, mid44_)
+    off_end44_ = points44_(main44_, s.frame_end + 20)
+    no_sparks44_ = instances44_(target.meshes, mid44_)
+    same44_ = len(on_mid44_) == len(off_mid44_) > 0 and len(on_end44_) == len(off_end44_)
+    moved44_ = np.linalg.norm(on_mid44_ - off_mid44_, axis=1) if same44_ else np.zeros(1)
+    end44_ = float(np.abs(on_end44_ - off_end44_).max()) / height if same44_ and len(on_end44_) else 1e9
+    check(same44_ and float((moved44_ > 0.01 * height).mean()) > 0.001 and end44_ < 1e-4 and unmarked44_
+          and sparks44_ > 0 and no_sparks44_ == 0,
+          "mid-way %.1f%% of the points on a landing move (up to %.2f h off), at the end all in place (%.6f h off); "
+          "off: marks gone (%s); sparks %d, %d without" % (100.0 * float((moved44_ > 0.01 * height).mean()),
+                                                         float(moved44_.max()) / height, end44_, unmarked44_,
+                                                         sparks44_, no_sparks44_))
+    # a time effect that puts the mask's keys into a strip of its own (rewind and replay here) keeps them: the shake's
+    # keys go into that same action (an action of their own took the radius keys' place); two syncs later the radius
+    # keys and the big moment are still there, and with the time effect off the mask's action holds both again
+    from mmd_disperse import timewarp as timewarp44_
+
+    s.moment_at, s.use_lock = "FACE", False
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.44: rebuilt with the big moment at her face")
+    s.time_warp, s.warp_length = "REWIND", 2.0
+    effect.sync(s)
+    effect.sync(s)
+    shake_path44_ = '["%s"]' % landing44_.P_SHAKE
+    act44_ = timewarp44_.strip_action(s.mask)[0]
+    paths44_ = sorted({fc_.data_path for fc_ in act44_.fcurves}) if act44_ is not None else []
+    warped44_ = bool(timewarp44_._warped(s.mask)) and s.mask.animation_data.action is None
+    moment44_ = int(s.mask.get(effect.P_MOMENT, -1))
+    own44_ = [a_.name for a_ in bpy.data.actions if a_.name.endswith(" Shake")]
+    s.time_warp = "NONE"
+    act44_ = s.mask.animation_data.action if s.mask.animation_data else None
+    back44_ = sorted({fc_.data_path for fc_ in act44_.fcurves}) if act44_ is not None else []
+    check(warped44_ and "scale" in paths44_ and shake_path44_ in paths44_ and moment44_ >= 0 and not own44_
+          and "scale" in back44_ and shake_path44_ in back44_,
+          "rewind and replay: the shake's keys in the warped radius action (%s, %s), the big moment kept (%d), no "
+          "action of their own (%s); time effect off: the mask's action holds both again (%s)"
+          % (warped44_, paths44_, moment44_, own44_, back44_))
+    s.moment_at, s.use_lock = saved44_["moment_at"], True
+    s.lock_shake = 0.0
+    tree44_ = compositor44_._existing_tree(scene)
+    check((tree44_ is None or tree44_.nodes.get(compositor44_.SHAKE) is None)
+          and landing44_.P_SHAKE not in s.mask, "shake off: no node, no keys")
+    # panels flipping on: nothing flies far, all in place at the end
+    presets.apply(s, "HINGE_FLIP")
+    s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = 40, 160, "NONE", "NONE", False
+    s.use_lock, s.follow_base = True, True
+    check(s.fly_from == "HINGE" and bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.44: built the panels flipping on")
+    hinge_in44_ = all(bool(values44_(ob_, ("Hinge",))[0]) and not values44_(ob_, ("Land Moves",))[0]
+                      for ob_ in target.meshes)
+    lo44_, hi44_ = mdl44_.rest_bounds(target.meshes)
+    far44_ = -1.0
+    if lo44_ is not None:
+        pts_ = points44_(main44_, (s.frame_start + s.frame_end) // 2)
+        lo_, hi_ = np.array(lo44_), np.array(hi44_)
+        out_ = np.maximum(np.maximum(lo_ - pts_, pts_ - hi_), 0.0)
+        far44_ = float(np.linalg.norm(out_, axis=1).max()) / height if len(pts_) else 0.0
+    end_pts44_ = points44_(main44_, s.frame_end + 20)
+    s.fly_from = "AROUND"
+    around_end44_ = points44_(main44_, s.frame_end + 20)
+    s.fly_from = "HINGE"
+    settled44_ = (float(np.abs(end_pts44_ - around_end44_).max()) / height
+                  if len(end_pts44_) == len(around_end44_) and len(end_pts44_) else 1e9)
+    check(hinge_in44_ and 0.0 <= far44_ < 0.35 and settled44_ < 1e-4,
+          "hinged: no flight (%s); mid-way nothing more than %.2f h outside her body's box; at the end all in place "
+          "(%.6f h off flying in)" % (hinge_in44_, far44_, settled44_))
+    check(not draw_panels(bpy.context), "panels draw with the 1.44 options")
+    mask44_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"}
+          and all(ob_.data.attributes.get(landing44_.ATTR_MOVE) is None for ob_ in target.meshes),
+          "1.44: removed, no marks left")
+    for key_, value_ in saved44_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.44 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

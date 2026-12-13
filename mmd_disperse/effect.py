@@ -23,6 +23,7 @@ from . import colors as rgb  # noqa: E402  (1.41: the outfits' face colours, for
 from . import glass  # noqa: E402  (1.41: the liquid glass lens)
 from . import pack  # noqa: E402  (1.39: mini armour's pack)
 from . import bones  # noqa: E402  (1.42: bones first, then the flesh)
+from . import landing  # noqa: E402  (1.44: how the pieces land, the picture shaking)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, SPLAT_MOTIONS, TARGET_GROUP,
                           ensure_node_groups, input_identifiers)
@@ -586,6 +587,7 @@ def _cleanup_mesh(ob):
         launch.remove(ob)
         rgb.remove(ob)  # (1.41)
         bones.clear(ob)  # (1.42)
+        landing.clear(ob)  # (1.44)
         venom.remove(ob)
         spirit.remove_limbs(ob)
     for key in (P_MASK, P_ROLE, P_REST, P_ARM):
@@ -671,6 +673,7 @@ def remove_effect(mask):
     pack.remove(mask)  # 1.39
     growth.remove(mask)  # 1.40
     bones.remove(mask)  # 1.42
+    compositor.update_shake(bpy.context.scene, None, 0.0, landing.P_SHAKE)  # 1.44
     glass.remove(mask)  # 1.41
     evil.remove_lamps(mask)  # 1.38
     clock.remove(mask)  # 1.30
@@ -881,6 +884,29 @@ def _steam_frames(settings, mask, back, big=None):
 
 
 STEAM_AFTER = 0.3  # (1.43) seconds the steam goes on after the creature has turned back into her
+LAND_REACH = 0.3  # (1.44) a landing piece slides or closes in from this share of her height away ...
+LAND_TILT = 0.44  # ... or clicks down from this tilt (radians, 25 degrees)
+SPARK_REACH = 0.06  # ... and its sparks fly this share of her height
+
+
+def _update_landing(settings, mask, objects):
+    """(1.44) Mark the new outfit's points with how their pieces land (Landing Moves; none otherwise) and key the
+    picture's shake as they lock on (Lock Shake)."""
+    pieces = settings.entrance == "ASSEMBLE"
+    targets = [ob for ob in objects if ob.type == "MESH" and ob.get(P_ROLE) == "TARGET"]
+    for ob in targets:
+        if pieces and settings.land_moves and settings.fly_from != "HINGE":
+            landing.mark(ob)
+        else:
+            landing.clear(ob)
+    scene = settings.id_data
+    shake = pieces and settings.lock_shake > 0.0
+    curves = _scale_curves(mask) if shake else []
+    keys = curves[0].keyframe_points if curves else []
+    values = landing.shake_values(mask, targets, curves[0], keys[0].co[0], keys[-1].co[0]) if len(keys) >= 2 else {}
+    landing.key_shake(mask, values)
+    compositor.update_shake(scene, mask if values else None, settings.lock_shake if values else 0.0,
+                            landing.P_SHAKE)
 STEAM_RISE = 0.25  # ... how far a puff rises in its life (a share of her height)
 
 
@@ -1878,7 +1904,8 @@ def sync(settings):
     if settings.old_surface == "FROST" and settings.ice_crystals > 0:
         crystal = particles.ensure_asset("CRYSTAL", settings.id_data)
     sparkle = None
-    if settings.finale and settings.finale_sparkles > 0:
+    if (settings.finale and settings.finale_sparkles > 0) or (settings.entrance == "ASSEMBLE"
+                                                              and settings.lock_sparks > 0):  # (1.44: lock sparks)
         sparkle = particles.ensure_asset("STAR", settings.id_data)
     materials.update_particle_material(settings)
     materials.update_outline_material(settings.ink_color)
@@ -2151,6 +2178,13 @@ def sync(settings):
             "Poof": settings.entrance == "POOF",
             # 1.39: mini armour (the pack object itself: below, per object), the awakening
             "Pack": pack.wanted(settings),
+            # 1.44: how the pieces land, the hinge, sparks as they lock
+            "Land Moves": settings.land_moves and settings.fly_from != "HINGE",
+            "Land Reach": LAND_REACH * height,
+            "Land Tilt": LAND_TILT,
+            "Hinge": settings.fly_from == "HINGE",
+            "Lock Sparks": float(settings.lock_sparks),
+            "Spark Reach": SPARK_REACH * height,
             "Pack Ring": settings.fly_from == "RING",
             "Pack Scale": settings.pack_scale,
             "Pack Fold": settings.pack_fold,
@@ -2237,6 +2271,7 @@ def sync(settings):
     packed = pack.sync(settings, mask, next(iter(_models(settings)), None), wave, reach, height)
     growth.sync(settings, mask, _models(settings), height)  # 1.40: what grows out from under the skin
     bone_object = bones.sync(settings, mask, _models(settings), height)  # 1.42: bones first, then the flesh
+    _update_landing(settings, mask, objects)  # 1.44: how the pieces land, the picture shaking
     glass.sync(settings, mask, height, wave)  # 1.41: the liquid glass lens on a sweeping edge
     materials.update_plain_glow(materials.SEAM_MATERIAL, settings.seam_color, settings.seam_glow)
     moment_frame = mask.get(P_MOMENT, -1)

@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 33  # (1.43: steam off the new model, the creature dropping from the sky)
+VERSION = 34  # (1.44: the pieces' landing moves, the hinge flip, sparks as they lock)
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -348,6 +348,25 @@ STEAM_INPUTS = (
     ("Whole From", "NodeSocketFloat", 1e9, -1e9, 1e9, None),
 )
 STEAM_LIFE = 0.45  # a puff lives this share of the steam's time (at least STEAM_SHORTEST frames)
+# 1.44 (landing.py): the pieces flying in land as armour goes on (Land Moves: each point marked ATTR_MOVE 0 closing in
+# from her side, 1 sliding on along its limb from Land Reach beyond (ATTR_LIMB_WAY), 2 clicking down from Land Tilt)
+# over the last LAND_SHARE of their flight; or swing on about an edge (Hinge); Lock Sparks sparks fly as each locks,
+# Spark Reach far
+LANDING_INPUTS = (
+    ("Land Moves", "NodeSocketBool", False, None, None, None),
+    ("Land Reach", "NodeSocketFloat", 3.0, 0.0, 1e9, "DISTANCE"),
+    ("Land Tilt", "NodeSocketFloat", 0.44, -10.0, 10.0, None),
+    ("Hinge", "NodeSocketBool", False, None, None, None),
+    ("Lock Sparks", "NodeSocketFloat", 0.0, 0.0, 64.0, None),
+    ("Spark Reach", "NodeSocketFloat", 1.0, 0.0, 1e9, "DISTANCE"),
+)
+ATTR_MOVE = "mmdd_move"  # (landing.py writes them)
+ATTR_LIMB_WAY = "mmdd_limb_way"
+LAND_SHARE = 0.3  # the landing move takes the last this share of a piece's flight ...
+LAND_BLEND = 0.15  # ... blending in from its flight over this share before
+HINGE_ANGLE = math.radians(120.0)  # a hinged piece swings on from this far over ...
+HINGE_EDGE = 0.5  # ... about its edge this many Piece Sizes from its middle, where the front comes from
+SPARK_LIFE = 3.0  # sparks fly while the front moves this many Lock Times on
 STEAM_SHORTEST = 8.0
 
 # 1.39 (pack.py): mini armour (迷你装甲展开). With Pack the fly-in pieces come out of a pack (Pack Object: where it is,
@@ -461,7 +480,7 @@ TARGET_INPUTS = FIELD_INPUTS + (
     ("Smoke Size", "NodeSocketFloat", 1.0, 0.0, 1e9, "DISTANCE"),
     ("Smoke Material", "NodeSocketMaterial", None, None, None, None),
 ) + VENOM_INPUTS + SCALE_INPUTS + TIMELINE_INPUTS + EXTRA_INPUTS + SPIRIT_INPUTS + RIDGE_INPUTS + SWELL_INPUTS + \
-    PACK_INPUTS + DOT_INPUTS + FLESH_INPUTS + STEAM_INPUTS
+    PACK_INPUTS + DOT_INPUTS + FLESH_INPUTS + STEAM_INPUTS + LANDING_INPUTS
 
 BASE_INPUTS = FIELD_INPUTS + (
     ("Shrink", "NodeSocketFloat", 0.08, -10000.0, 10000.0, "DISTANCE"),
@@ -2153,6 +2172,7 @@ def build_target_group(field_group, venom_group):
                                                                    x=5800, y=-3000), x=6000, y=-2000)
     away = b.vmath("SCALE", b.vmath("SUBTRACT", start, center, x=4000, y=1100),
                    scale=b.math("MULTIPLY", flying, flying, x=2400, y=1100), x=4200, y=1000)
+    away = b.switch("VECTOR", gi.outputs["Hinge"], away, (0.0, 0.0, 0.0), x=4300, y=1050)  # (1.44: hinged: no flight)
     turn = b.math("MULTIPLY", b.math("MULTIPLY", gi.outputs["Spin"], flying, x=2600, y=750),
                   b.math("MULTIPLY_ADD", rnd, 2.0, -1.0, x=2600, y=600), x=2800, y=700)
     # (out of a pack or a ring a piece folds up as it takes off and unfolds again just before it lands: none while
@@ -2161,6 +2181,7 @@ def build_target_group(field_group, venom_group):
                   x=3000, y=-200)
     turn = b.switch("FLOAT", gi.outputs["Pack"], turn, b.math("MULTIPLY", gi.outputs["Pack Fold"], fold, x=3000,
                                                               y=-300), x=3200, y=-100)
+    turn = b.switch("FLOAT", gi.outputs["Hinge"], turn, 0.0, x=3300, y=-100)
     # Leave behind: in the air a piece keeps the shape and the orientation it had in the world when it took off (the
     # recorded spots, brought into object space the way the object has moved since), so it does not bend and turn with
     # a dancing, turning body; over the last part of its flight it takes on the body's current shape.
@@ -2181,9 +2202,66 @@ def build_target_group(field_group, venom_group):
         x=3200, y=-450)
     grow = b.switch("FLOAT", gi.outputs["Pack"], grow, b.switch("FLOAT", gi.outputs["Pack Ring"], pack_grow, 1.0,
                                                                 x=3400, y=-450), x=3600, y=-350)
+    grow = b.switch("FLOAT", gi.outputs["Hinge"], grow, 1.0, x=3700, y=-350)
     placed = b.vmath("ADD", center, b.vmath("SCALE", b.vmath("SUBTRACT", turned, center, x=3200, y=650),
                                             scale=grow, x=3400, y=650), x=3600, y=650)
-    pieces = b.set_position(pieces, position=b.vmath("ADD", placed, away, x=3800, y=800), x=4000, y=1500)
+    # (1.44) Hinge (Transformers): each piece swings onto her about its edge nearest where the front comes from, from
+    # HINGE_ANGLE out; the way the front crosses it is the slope of the distance over it (least squares), laid flat on it
+    slope = b.accumulate(b.vmath("SCALE", b.vmath("SUBTRACT", position, center, x=4400, y=-4400), scale=b.math(
+        "SUBTRACT", d, piece_d, x=4400, y=-4550), x=4600, y=-4450), island, "FLOAT_VECTOR", x=4800, y=-4450)
+    flat = b.vmath("NORMALIZE", b.vmath("SUBTRACT", slope, b.vmath("SCALE", piece_normal, scale=b.vmath(
+        "DOT_PRODUCT", slope, piece_normal, x=5000, y=-4600), x=5200, y=-4550), x=5400, y=-4500), x=5600, y=-4500)
+    pivot = b.vmath("SUBTRACT", center, b.vmath("SCALE", flat, scale=b.math("MULTIPLY", gi.outputs["Piece Size"],
+                                                                         HINGE_EDGE, x=5600, y=-4700),
+                                                 x=5800, y=-4650), x=6000, y=-4600)
+    swing = b.math("MULTIPLY", b.math("SUBTRACT", 1.0, b.map_range(landed, 0.0, 1.0, x=5600, y=-4850, smooth=True),
+                                      x=5800, y=-4850), HINGE_ANGLE, x=6000, y=-4850)
+    hinged = b.rotate(position, pivot, b.vmath("NORMALIZE", b.vmath("CROSS_PRODUCT", flat, piece_normal, x=5800,
+                                                                     y=-4750), x=6000, y=-4750), swing, x=6200,
+                      y=-4600)
+    placed = b.switch("VECTOR", gi.outputs["Hinge"], placed, hinged, x=6400, y=-4500)
+    # (1.44) Land Moves: over the last LAND_SHARE of its flight a piece of her chest, belly or hips closes in from her
+    # side, one of a limb slides on along it from Land Reach beyond its far end, one of her head or neck clicks down
+    # from Land Tilt about its top edge (blending in from its flight over LAND_BLEND before)
+    mv, mv_has = b.named_attribute(ATTR_MOVE, "FLOAT", x=4400, y=-5200)
+    piece_mv = b.math("ROUND", b.math("DIVIDE", b.accumulate(mv, island, x=4600, y=-5200), count, x=4800, y=-5200),
+                      x=5000, y=-5200)
+    piece_way = b.vmath("NORMALIZE", b.accumulate(b.named_attribute(ATTR_LIMB_WAY, "FLOAT_VECTOR", x=4400,
+                                                                    y=-5400)[0], island, "FLOAT_VECTOR", x=4600,
+                                                  y=-5400), x=4800, y=-5400)
+    s_land = b.map_range(landed, 1.0 - LAND_SHARE, 1.0, x=4600, y=-5600, smooth=True)
+    blend = b.map_range(landed, 1.0 - LAND_SHARE - LAND_BLEND, 1.0 - LAND_SHARE, x=4600, y=-5800, smooth=True)
+    left = b.math("MULTIPLY", gi.outputs["Land Reach"], b.math("SUBTRACT", 1.0, s_land, x=4800, y=-5650), x=5000,
+                  y=-5650)
+    mid_stat = b.node("GeometryNodeAttributeStatistic", 4400, -6000, data_type="FLOAT", domain="POINT")
+    b.feed(mid_stat.inputs["Geometry"], geo)
+    b.feed(_enabled(mid_stat.inputs, "Attribute")[0], b.split_xyz(anchor, x=4200, y=-6100)[0])
+    side = b.math("SIGN", b.math("SUBTRACT", b.split_xyz(rest_center, x=4400, y=-6250)[0],
+                                 _enabled(mid_stat.outputs, "Mean")[0], x=4600, y=-6200), x=4800, y=-6200)
+    side = b.switch("FLOAT", b.compare("EQUAL", side, 0.0, x=5000, y=-6300), side, 1.0, x=5200, y=-6250)
+    wrap_off = b.combine(b.math("MULTIPLY", side, left, x=5400, y=-6200), 0.0, 0.0, x=5600, y=-6200)
+    slide_off = b.vmath("SCALE", piece_way, scale=left, x=5400, y=-5400)
+    is_wrap = b.compare("LESS_THAN", piece_mv, 0.5, x=5200, y=-5100)
+    is_clip = b.compare("GREATER_THAN", piece_mv, 1.5, x=5200, y=-5000)
+    off = b.switch("VECTOR", is_wrap, b.switch("VECTOR", is_clip, slide_off, (0.0, 0.0, 0.0), x=5600, y=-5300),
+                   wrap_off, x=5800, y=-5300)
+    up_obj = (0.0, 0.0, 1.0)
+    clip_axis = b.vmath("NORMALIZE", b.vmath("CROSS_PRODUCT", piece_normal, up_obj, x=5400, y=-6500), x=5600, y=-6500)
+    clip_pivot = b.vmath("ADD", center, b.vmath("SCALE", up_obj, scale=b.math(
+        "MULTIPLY", gi.outputs["Piece Size"], 0.5, x=5400, y=-6700), x=5600, y=-6650), x=5800, y=-6600)
+    tilt = b.math("MULTIPLY", b.math("MULTIPLY", gi.outputs["Land Tilt"], b.math("SUBTRACT", 1.0, s_land, x=5600,
+                                                                                 y=-6850), x=5800, y=-6850),
+                  is_clip, x=6000, y=-6800)
+    clipped = b.rotate(placed, clip_pivot, clip_axis, tilt, x=6200, y=-6600)
+    landing = b.vmath("ADD", clipped, off, x=6400, y=-6000)
+    land_on = b.boolean("AND", gi.outputs["Land Moves"], mv_has, x=6200, y=-5800)
+    blend = b.math("MULTIPLY", blend, land_on, x=6400, y=-5800)
+    moved_to = b.vmath("ADD", b.vmath("ADD", placed, b.vmath("SCALE", b.vmath("SUBTRACT", landing, placed, x=6600,
+                                                                              y=-6000), scale=blend, x=6800, y=-6000),
+                                      x=7000, y=-5950),
+                       b.vmath("SCALE", away, scale=b.math("SUBTRACT", 1.0, blend, x=6800, y=-5800), x=7000, y=-5800),
+                       x=7200, y=-5900)
+    pieces = b.set_position(pieces, position=moved_to, x=4000, y=1500)
     # (through a ring: what has not come through its plane yet does not show)
     plane_turn = b.node("ShaderNodeVectorRotate", 3800, -1000, rotation_type="EULER_XYZ")
     b.feed(plane_turn.inputs["Vector"], (0.0, 0.0, 1.0))
@@ -2211,6 +2289,46 @@ def build_target_group(field_group, venom_group):
         x=4800, y=250), b.compare("GREATER_EQUAL", since, 0.0, x=4600, y=50), x=5000, y=200)
     piece_rim = b.math("MAXIMUM", piece_rim, b.math("POWER", lock, 0.125, x=5200, y=200), x=5400, y=300)
     pieces = b.store(pieces, ATTR_EDGE, piece_rim, x=5600, y=1500)
+    # (1.44) sparks as a piece locks: Lock Sparks from its middle, out along its normal and spreading, flying Spark
+    # Reach while the front moves SPARK_LIFE Lock Times on, shrinking away (the sparkles' star)
+    sp_first = b.compare("EQUAL", b.accumulate(1.0, island, x=5600, y=-7400, output="Leading"), 1.0, x=5800, y=-7400)
+    sp_t = b.math("DIVIDE", since, b.math("MULTIPLY", b.math("MAXIMUM", gi.outputs["Lock Time"], 1e-4, x=5600,
+                                                             y=-7600), SPARK_LIFE, x=5800, y=-7600), x=6000, y=-7550)
+    sp_pick = b.boolean("AND", sp_first, b.boolean("AND", b.compare("GREATER_EQUAL", since, 0.0, x=6000, y=-7700),
+                                                   b.compare("LESS_THAN", sp_t, 1.0, x=6000, y=-7850), x=6200,
+                                                   y=-7750), x=6400, y=-7600)
+    sp_src = b.store(b.store(b.store(pieces, "mmdd_sp_at", center, "FLOAT_VECTOR", x=6200, y=-7200), "mmdd_sp_n",
+                             piece_normal, "FLOAT_VECTOR", x=6400, y=-7200), "mmdd_sp_t", sp_t, x=6600, y=-7200)
+    sp_points = b.node("GeometryNodeMeshToPoints", 6800, -7200, mode="VERTICES")
+    b.feed(sp_points.inputs["Mesh"], sp_src)
+    b.feed(sp_points.inputs["Selection"], sp_pick)
+    sp_many = b.node("GeometryNodeDuplicateElements", 7000, -7200, domain="POINT")
+    b.feed(sp_many.inputs["Geometry"], sp_points.outputs["Points"])
+    b.feed(sp_many.inputs["Amount"], b.math("ROUND", gi.outputs["Lock Sparks"], x=6800, y=-7400))
+    sp_at = b.named_attribute("mmdd_sp_at", "FLOAT_VECTOR", x=7000, y=-7500)[0]
+    sp_n = b.named_attribute("mmdd_sp_n", "FLOAT_VECTOR", x=7000, y=-7650)[0]
+    sp_tt = b.named_attribute("mmdd_sp_t", "FLOAT", x=7000, y=-7800)[0]
+    sp_rnd = b.white_noise(b.vmath("ADD", b.vmath("SCALE", sp_at, scale=11.7, x=7200, y=-7500), b.combine(
+        b.math("MULTIPLY", sp_many.outputs["Duplicate Index"], 0.731, x=7200, y=-7700), 0.0, 0.0, x=7400, y=-7700),
+        x=7400, y=-7550), x=7600, y=-7550)[1]
+    sp_dir = b.vmath("NORMALIZE", b.vmath("ADD", sp_n, b.vmath("SCALE", b.vmath("SUBTRACT", sp_rnd, (0.5, 0.5, 0.5),
+                                                                                x=7800, y=-7600), scale=1.6,
+                                                               x=8000, y=-7600), x=8200, y=-7550), x=8400, y=-7550)
+    sp_pos = b.vmath("ADD", sp_at, b.vmath("SCALE", sp_dir, scale=b.math("MULTIPLY", gi.outputs["Spark Reach"], b.math(
+        "SQRT", b.math("MAXIMUM", sp_tt, 0.0, x=8200, y=-7900), x=8400, y=-7900), x=8600, y=-7850), x=8800, y=-7700),
+        x=9000, y=-7600)
+    sp_moved = b.set_position(sp_many.outputs["Geometry"], position=sp_pos, x=9200, y=-7200)
+    sp_star = b.node("GeometryNodeObjectInfo", 9000, -6900, transform_space="ORIGINAL")
+    b.feed(sp_star.inputs["Object"], gi.outputs["Sparkle Object"])
+    sp_size = b.math("MULTIPLY", b.math("MULTIPLY", gi.outputs["Sparkle Size"], 0.5, x=9200, y=-7900), b.math(
+        "SUBTRACT", 1.0, sp_tt, x=9200, y=-8050), x=9400, y=-7950)
+    sp_on = b.node("GeometryNodeInstanceOnPoints", 9400, -7200)
+    b.feed(sp_on.inputs["Points"], sp_moved)
+    b.feed(sp_on.inputs["Instance"], sp_star.outputs["Geometry"])
+    b.feed(sp_on.inputs["Scale"], sp_size)
+    lock_sparks = b.switch("GEOMETRY", b.boolean("AND", gi.outputs["Assemble"], b.compare(
+        "GREATER_THAN", gi.outputs["Lock Sparks"], 0.5, x=9400, y=-6800), x=9600, y=-6800), None,
+        _world_instances(b, sp_on.outputs["Instances"], me, 9600, -7200), x=9800, y=-7000)
     # With the undersuit the pieces come in dark too and take on the final look behind the edge.
     pieces = b.switch("GEOMETRY", gi.outputs["Undersuit"], pieces, b.store(pieces, ATTR_LAYER, under, x=4400, y=1700),
                       x=4600, y=1500)
@@ -2616,7 +2734,7 @@ def build_target_group(field_group, venom_group):
     spirit = _spirit(b, gi, geo, me, radius, 4000, 56000)
     steam = _steam(b, gi, source, me, 4000, 64000)  # (1.43: steam off the new model)
     b.feed(go.inputs["Geometry"], b.join([_toon(b, gi, join.outputs["Geometry"], True, 2200, 4000), spirit,
-                                          retract_drops, retract_strands, steam], x=2400, y=250))
+                                          retract_drops, retract_strands, steam, lock_sparks], x=2400, y=250))
     return ng
 
 

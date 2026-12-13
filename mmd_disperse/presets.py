@@ -27,7 +27,7 @@ _OFF = dict(
     grow_horns=False, grow_blades="NONE", grow_plates=False, grow_eyes=0, grow_tail=False, grow_on="OLD",
     old_bulges=0.0, first_limb="NONE", splat_motion="TORNADO", glass_enable=False,
     venom_look="GOO", become_back=False, grow_palm_eye=False, bones_first=False,
-    steam_enable=False, become_from="HER",
+    steam_enable=False, become_from="HER", land_moves=False, lock_sparks=0, lock_shake=0.0,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -1110,6 +1110,21 @@ PRESETS = (
      dict(_OFF, path="SURFACE", seeds="ORIGIN", use_lock=False, become_fit=True, become_from="SKY",
           drop_height=4.0, drop_time=0.9, exit_timing="AT_ONCE", exit_style="FRAGMENTS", frag_glow=True,
           edge_glow=False, shockwave=True, impact_enable=True, impact_frames=3, finale=True, finale_white=0.7)),
+    # 1.44: the pieces landing as armour goes on, sparks and shakes as they lock; panels flipping on
+    ("ARMOR_CLICK", "Armour Clicks On", "The mini armour from the case, its pieces going on as armour does: the "
+                                        "breastplate closing round her, the greaves and gauntlets sliding on along her "
+                                        "limbs, the helmet clicking down; each with a flash, a spray of sparks and a "
+                                        "jolt of the picture (Saint Seiya's cloth, Iron Man)",
+     dict(_OFF, path="PARTS", part_order="UP", entrance="ASSEMBLE", fly_from="PACK", pack_place="CASE",
+          pack_shell="CASE", pack_scale=0.18, pack_size=Height(0.26), lock_flash=1.5, easing="LINEAR",
+          fly_range=Height(0.3), edge_glow_strength=2.5, edge_width=Height(0.02), finale=True, finale_white=0.4,
+          glow_color=(0.35, 0.8, 1.0), land_moves=True, lock_sparks=4, lock_shake=5.0)),
+    ("HINGE_FLIP", "Panels Flip On", "No flight: the new outfit's panels swing onto her one after another about their "
+                                     "edges from far over, each clicking down with a flash and sparks, the picture "
+                                     "jolting (Transformers)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", entrance="ASSEMBLE", fly_from="HINGE", piece_size=Height(0.1),
+          fly_range=Height(0.12), lock_flash=2.0, lock_sparks=3, lock_shake=3.0, easing="LINEAR",
+          edge_glow_strength=2.0, glow_color=(1.0, 0.6, 0.25))),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)
@@ -1126,7 +1141,8 @@ WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPAR
                "WORLD_FOLD", "MULTI_EXPOSURE", "DREAM_WORLD", "BIG_TITLE", "AB_SIDE", "TOUCH_CHANGE",
                "CHEST_BEAT", "FUMBLE", "SANDEVISTAN", "TERASTAL", "MINI_ARMOR", "FRUIT_ARMOR", "SAINT_CLOTH", "GARO",
                "BABYLON", "SYMPHOGEAR", "AWAKENING", "FLASH_STEP", "FINGER_GUN", "BELT_PULL", "CHAINSAW",
-               "ATOMIC", "TITAN", "TITAN_STEAM", "MECH_DROP"}
+               "ATOMIC", "TITAN", "TITAN_STEAM", "MECH_DROP",
+               "ARMOR_CLICK"}
 REFRACTION = {"ICE", "OPTICAL_CAMO", "LIQUID_GLASS"}  # presets with clear ice or optical camouflage: EEVEE's raytracing (screen
 # space refraction before 4.2) goes on
 

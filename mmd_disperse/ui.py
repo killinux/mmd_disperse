@@ -668,7 +668,7 @@ class MMDDISPERSE_PT_entrance(_Panel, bpy.types.Panel):
             col.prop(s, "fly_range")
             if s.fly_from == "AROUND":
                 col.prop(s, "frag_spin")
-            else:
+            elif s.fly_from != "HINGE":  # (1.44: hinged pieces need nothing more)
                 col.prop(s, "pack_place")
                 if s.fly_from == "PACK":
                     col.prop(s, "pack_shell")
@@ -678,7 +678,12 @@ class MMDDISPERSE_PT_entrance(_Panel, bpy.types.Panel):
                 col.prop(s, "pack_size")
                 col.prop(s, "pack_fold")
             col.prop(s, "lock_flash")
-            if s.fly_from != "AROUND" and s.path != "PARTS":
+            col.prop(s, "lock_sparks")  # (1.44)
+            col.prop(s, "lock_shake")
+            sub = col.column(align=True)
+            sub.active = s.fly_from != "HINGE"
+            sub.prop(s, "land_moves")
+            if s.fly_from not in ("AROUND", "HINGE") and s.path != "PARTS":
                 layout.label(text="Path Part by Part puts the pieces on in turns", icon="INFO")
             if s.leave_behind and s.subdivide > 0:
                 layout.label(text="Pieces fly in from fixed points only without Subdivide", icon="INFO")

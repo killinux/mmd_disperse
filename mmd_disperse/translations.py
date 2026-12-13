@@ -1188,6 +1188,25 @@ _ZH = {
     ("*", 'Drop Time'): '下落用时',
     ("*", 'Steaming Titan'): '蒸汽巨人',
     ("*", 'Mech From the Sky'): '机甲从天而降',
+    # 1.44: landing moves, the hinge, lock sparks and shake
+    ("*", 'No flight: each piece swings onto her about its edge nearest where the edge comes from, from far over, like the panels of a Transformer (bigger pieces look best)'):
+        '零件不飞：每块绕它离前沿来处最近的那条边，从很远的地方翻过来盖到她身上，像变形金刚的装甲板（零件大一点好看）',
+    ("*", "Over the last part of their flight the pieces go on as armour does: those of her chest, belly and hips close in from her sides, those of her arms and legs slide on along the limb from beyond its end, those of her head and neck click down onto it from a tilt (Saint Seiya's cloth)"):
+        '零件飞行的最后一段按装甲穿上的样子落位：胸、腹、腰的块从身体两侧合拢，手臂和腿的块从肢体末端外面顺着套上来，头和脖子的块从斜着的角度「咔」地扣下来（圣斗士的圣衣）',
+    ("*", 'Sparks fly off each piece as it clicks into place: how many (0: none)'):
+        '每块零件落位时迸出几颗火花（几颗；0 为不迸）',
+    ("*", 'The picture shakes by up to this many pixels as the pieces click into place, harder when many land together (0: none; the compositor)'):
+        '零件落位时画面震动，最多这么多像素，同时落位的块越多震得越厉害（0 为不震；用合成器）',
+    ("*", "The mini armour from the case, its pieces going on as armour does: the breastplate closing round her, the greaves and gauntlets sliding on along her limbs, the helmet clicking down; each with a flash, a spray of sparks and a jolt of the picture (Saint Seiya's cloth, Iron Man)"):
+        '从手提箱出来的迷你装甲，零件按装甲穿上的样子落位：胸甲从两侧合拢、护腿护臂顺着四肢套上、头盔扣下来；每块落位一闪、迸火花、画面一震（圣斗士的圣衣、钢铁侠）',
+    ("*", "No flight: the new outfit's panels swing onto her one after another about their edges from far over, each clicking down with a flash and sparks, the picture jolting (Transformers)"):
+        '零件不飞：新衣服的一块块装甲板绕着边从很远处依次翻过来盖到她身上，每块扣下时一闪、迸火花、画面一震（变形金刚）',
+    ("*", 'Flip On'): '铰链翻开',
+    ("*", 'Landing Moves'): '落位动作',
+    ("*", 'Lock Sparks'): '落位火花',
+    ("*", 'Lock Shake'): '落位震动',
+    ("*", 'Armour Clicks On'): '装甲咔咔上身',
+    ("*", 'Panels Flip On'): '铰链翻开',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

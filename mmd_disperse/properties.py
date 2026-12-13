@@ -1293,7 +1293,10 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                   "just before it clicks on (Iron Man's suitcase suit, mini armour)"),
                ("RING", "Glowing Rings", "The pieces come out through glowing rings (Pack Place: a halo above the "
                                          "head, ripples in the air behind her, a circle on the floor), full size, as "
-                                         "if out of another world (Garo's armour, the Gate of Babylon)")),
+                                         "if out of another world (Garo's armour, the Gate of Babylon)"),
+               ("HINGE", "Flip On", "No flight: each piece swings onto her about its edge nearest where the edge "
+                                    "comes from, from far over, like the panels of a Transformer (bigger pieces look "
+                                    "best)")),
         default="AROUND", update=_sync)
     pack_place: EnumProperty(
         name="Pack Place",
@@ -1324,6 +1327,17 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                         "air)")
     lock_flash: FloatProperty(name="Lock Flash", default=0.0, min=0.0, soft_max=10.0, update=_sync,
                               description="Each piece flashes as it clicks into place, fading fast (0: none)")
+    # 1.44: how the pieces land, sparks and the picture shaking as they lock
+    land_moves: BoolProperty(name="Landing Moves", default=False, update=_sync,
+                             description="Over the last part of their flight the pieces go on as armour does: those "
+                                         "of her chest, belly and hips close in from her sides, those of her arms "
+                                         "and legs slide on along the limb from beyond its end, those of her head "
+                                         "and neck click down onto it from a tilt (Saint Seiya's cloth)")
+    lock_sparks: IntProperty(name="Lock Sparks", default=0, min=0, max=12, update=_sync,
+                             description="Sparks fly off each piece as it clicks into place: how many (0: none)")
+    lock_shake: FloatProperty(name="Lock Shake", default=0.0, min=0.0, soft_max=12.0, update=_sync,
+                              description="The picture shakes by up to this many pixels as the pieces click into "
+                                          "place, harder when many land together (0: none; the compositor)")
     chunk_force: _distance("Chunk Force", "How hard the old outfit's chunks are thrown off", 3.0, soft_max=50.0)
 
     # --- dark undersuit under the new outfit's final look

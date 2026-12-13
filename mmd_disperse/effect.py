@@ -19,10 +19,12 @@ from . import become  # noqa: E402  (1.36: the new outfit is another creature wi
 from . import evil  # noqa: E402  (1.37: the eyes turning evil)
 from . import swell  # noqa: E402  (1.38: the new creature swells out of her)
 from . import growth  # noqa: E402  (1.40: horns, blades, plates, eyes, a tail out from under the skin)
+from . import colors as rgb  # noqa: E402  (1.41: the outfits' face colours, for the splat storm and the blocks)
+from . import glass  # noqa: E402  (1.41: the liquid glass lens)
 from . import pack  # noqa: E402  (1.39: mini armour's pack)
 from . import model as mdl
-from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, TARGET_GROUP, ensure_node_groups,
-                          input_identifiers)
+from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, SPLAT_MOTIONS, TARGET_GROUP,
+                          ensure_node_groups, input_identifiers)
 
 MOD_NAME = "MMD Disperse"
 MASK_NAME = "MMD Disperse Mask"
@@ -55,6 +57,7 @@ P_SPEED = "mmd_disperse_speed"  # hand path: how far the front gets in a frame (
 P_PICTURE = "mmd_disperse_picture"  # picture path: the front and what the camera saw while it was sampled
 P_PALETTE = "mmd_disperse_palette"  # ... the paint smear's two colours, the new outfit's main ones (6 floats)
 FLAKES = ("FRAGMENTS", "SUCK")  # exit styles that break the old outfit into flakes
+DOTS = ("SPLATS", "BLOCKS")  # (1.41) exit styles / entrances that turn the outfit into dots or bricks
 P_LIT = "mmd_disperse_lit"  # 1.12, lit / sprayed / moved: what building found (the spot's aim, the palms' nozzles)
 P_STEPPED = "mmd_disperse_stepped"  # ... the interpolations of the mask's own keys while the flash steps hold them
 LIT = ("SPOTLIGHT", "SPRAY", "MOTION", "MIRROR")  # 1.12: lit by a follow spot, sprayed on, the moving parts first;
@@ -128,6 +131,10 @@ SIZE_RATIOS = {
     "spray_reach": 0.35,
     "pack_size": 0.15,  # (1.39)
     "bulge_size": 0.08,  # (1.40)
+    "dot_size": 0.0175,  # (1.41)
+    "dot_flight": 0.4,
+    "splat_rise": 0.4,
+    "glass_size": 0.15,
     "grow_ahead": 0.1,
     "seam_depth": 0.002,
 }
@@ -321,6 +328,8 @@ def _extra(settings, wave, has_base, has_target):
     if has_base:
         if settings.exit_style in FLAKES + ("CHUNKS",):
             extra = settings.frag_life * wave
+        if settings.exit_style in DOTS:  # (1.41) the last dots and bricks finish their way
+            extra = max(extra, settings.dot_flight)
         if settings.particles != "NONE":
             extra = max(extra, settings.particle_life * wave)
         if _old_at_once(settings) and settings.entrance not in AT_ONCE:
@@ -572,6 +581,7 @@ def _cleanup_mesh(ob):
         mdl.remove_lock_attribute(ob)
         arrival.remove(ob)
         launch.remove(ob)
+        rgb.remove(ob)  # (1.41)
         venom.remove(ob)
         spirit.remove_limbs(ob)
     for key in (P_MASK, P_ROLE, P_REST, P_ARM):
@@ -656,6 +666,7 @@ def remove_effect(mask):
     swell.remove(mask)  # 1.38
     pack.remove(mask)  # 1.39
     growth.remove(mask)  # 1.40
+    glass.remove(mask)  # 1.41
     evil.remove_lamps(mask)  # 1.38
     clock.remove(mask)  # 1.30
     inertia.forget()
@@ -756,7 +767,7 @@ def _update_layer(ob, settings):
             materials.add_layer(mat)
             materials.update_layer(mat, settings.layer_color, settings.glow_color, settings.layer_lines,
                                    LAYER_CELL * height, goo, eyes, settings.layer_stay or when is not None, retract,
-                                   settings.mask, turning)
+                                   settings.mask, turning, muscle=settings.layer_style == "MUSCLE")
         else:
             materials.remove_layer(mat)
     _update_ridge(ob, retract if settings.layer_enable else None, height)
@@ -1652,6 +1663,12 @@ def _update_look(settings, moment):
         swap = _frame_at(mask, _finale_start(settings, wave, mask)) if wave > 0.0 else None
         moment = int(math.ceil(swap - 1e-6)) if swap is not None else moment
         first = moment - span
+    if settings.look_style in ("DITHER", "ASCII"):  # (1.41) the band sweeps across while the wave crosses her
+        mask = settings.mask
+        wave = float(mask.get(P_WAVE, 0.0)) if mask is not None else 0.0
+        done = _frame_at(mask, wave) if wave > 0.0 else None
+        first = settings.frame_start
+        span = max(int(math.ceil(done - first)) if done is not None else span, 1)
     dancer = [ob for m in _models(settings) for ob in m.meshes]
     try:
         compositor.update_look(scene, settings.look_style, first, first + span, dancer, tuple(settings.look_color),
@@ -1800,6 +1817,12 @@ def sync(settings):
         materials.ensure_arc_material()
     materials.update_arc_material(settings)
     beam = settings.entrance == "BEAM"
+    # (1.41) the splat storm and the blocks paint the dots with the outfits' own colours: worked out once per mesh
+    dots_wanted = settings.exit_style in DOTS or settings.entrance in DOTS
+    for model, wanted in zip(_models(settings), (settings.exit_style in DOTS, settings.entrance in DOTS)
+                             if settings.base else (settings.entrance in DOTS,)):
+        for ob in model.meshes if wanted else ():
+            rgb.ensure(ob)
     if beam:
         materials.ensure_beam_material()
     materials.update_beam_material(settings)
@@ -1918,6 +1941,16 @@ def sync(settings):
         "Retract At": retract_at[0] if retract_at is not None else 1e9,
         "Retract Frames": retract_at[1] if retract_at is not None else 0.0,
         "Edge Glow": settings.edge_glow,
+        # 1.41: the splat storm and the blocks (which outfit makes them: below)
+        "Dot Chance": settings.dot_chance,
+        "Dot Size": settings.dot_size,
+        "Dot Flight": settings.dot_flight,
+        "Splat Motion": SPLAT_MOTIONS.index(settings.splat_motion),
+        "Splat Spin": settings.splat_spin,
+        "Splat Rise": settings.splat_rise,
+        "Dot Camera": settings.id_data.camera,
+        "Splat Material": materials.ensure_splat_material() if dots_wanted else None,
+        "Block Material": materials.ensure_block_material() if dots_wanted else None,
         "Scales": settings.entrance == "SCALES",
         "Scale Size": settings.scale_size,
         "Flip Width": settings.flip_width,
@@ -1993,6 +2026,8 @@ def sync(settings):
             "Hologram": settings.holo_enable,
             "Hologram Width": settings.holo_width,
             "Assemble": settings.entrance == "ASSEMBLE",
+            "Splats": settings.entrance == "SPLATS",  # 1.41
+            "Blocks": settings.entrance == "BLOCKS",
             "Piece Size": settings.piece_size,
             "Fly Distance": settings.fly_distance,
             "Fly Range": settings.fly_range,
@@ -2046,6 +2081,8 @@ def sync(settings):
             "Shrink": settings.base_shrink,
             "Delete Offset": settings.base_delete_offset,
             "Fragments": settings.exit_style in FLAKES,
+            "Splats": settings.exit_style == "SPLATS",  # 1.41
+            "Blocks": settings.exit_style == "BLOCKS",
             "Suck": settings.exit_style == "SUCK",
             "Suck Turns": settings.suck_turns,
             "Brooch Object": (particles.ensure_asset("STAR", settings.id_data) if settings.exit_style == "SUCK"
@@ -2110,6 +2147,7 @@ def sync(settings):
     # 1.39: mini armour's pack, carried by the old model (or the new one alone)
     packed = pack.sync(settings, mask, next(iter(_models(settings)), None), wave, reach, height)
     growth.sync(settings, mask, _models(settings), height)  # 1.40: what grows out from under the skin
+    glass.sync(settings, mask, height, wave)  # 1.41: the liquid glass lens on a sweeping edge
     materials.update_plain_glow(materials.SEAM_MATERIAL, settings.seam_color, settings.seam_glow)
     moment_frame = mask.get(P_MOMENT, -1)
     curves = _scale_curves(mask) if swollen and moment_frame is not None and moment_frame >= 0 else []

@@ -1219,6 +1219,55 @@ class MMDDISPERSE_PT_monster(_Panel, bpy.types.Panel):
         layout.prop(s, "first_limb")
 
 
+class MMDDISPERSE_PT_dots(_Panel, bpy.types.Panel):
+    bl_label = "Splat Storm and Blocks"
+    bl_parent_id = "MMDDISPERSE_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        s = context.scene.mmd_disperse
+        dots = ("SPLATS", "BLOCKS")
+        used = s.exit_style in dots or s.entrance in dots
+        col = layout.column(align=True)
+        col.active = used
+        col.prop(s, "dot_chance")
+        col.prop(s, "dot_size")
+        col.prop(s, "dot_flight")
+        col = layout.column(align=True)
+        col.active = "SPLATS" in (s.exit_style, s.entrance)
+        col.prop(s, "splat_motion")
+        col.prop(s, "splat_spin")
+        sub = layout.column(align=True)
+        sub.active = used
+        sub.prop(s, "splat_rise")
+        if not used:
+            layout.label(text="Old Outfit Exit or New Outfit Entrance: Splat Storm or Toy Blocks", icon="INFO")
+
+
+class MMDDISPERSE_PT_glass(_Panel, bpy.types.Panel):
+    bl_label = "Liquid Glass"
+    bl_parent_id = "MMDDISPERSE_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw_header(self, context):
+        self.layout.prop(context.scene.mmd_disperse, "glass_enable", text="")
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        s = context.scene.mmd_disperse
+        layout.active = s.glass_enable
+        col = layout.column(align=True)
+        col.prop(s, "glass_drops")
+        col.prop(s, "glass_size")
+        if s.path not in ("UP", "DOWN", "LEFT_RIGHT", "RIGHT_LEFT", "FRONT_BACK", "BACK_FRONT"):
+            layout.label(text="Needs a sweeping path (up, down, across ...)", icon="INFO")
+
+
 class MMDDISPERSE_PT_wind(_Panel, bpy.types.Panel):
     bl_label = "Wind at the Change"
     bl_parent_id = "MMDDISPERSE_PT_main"
@@ -1672,6 +1721,8 @@ classes = (
     MMDDISPERSE_PT_wind,
     MMDDISPERSE_PT_become,
     MMDDISPERSE_PT_monster,
+    MMDDISPERSE_PT_dots,
+    MMDDISPERSE_PT_glass,
     MMDDISPERSE_PT_hologram,
     MMDDISPERSE_PT_glitch,
     MMDDISPERSE_PT_beats,

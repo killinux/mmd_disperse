@@ -1100,7 +1100,14 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                       "Once)"),
                ("PLAIN", "Plain Before", "The picture flat, washed out and a little cold for Look Time before the "
                                          "big moment, then it cuts to its full colour as the outfits swap (反差 A/B "
-                                         "side: plain face and flat light, a wave of the hand, glamour)")),
+                                         "side: plain face and flat light, a wave of the hand, glamour)"),
+               ("DITHER", "1-Bit Dither", "A band sweeps across the picture from corner to corner while the wave "
+                                          "crosses her (Look Time is not used): in it the picture turns to 1-bit "
+                                          "dots, two tones in an ordered dither, as on an old screen (pair it with "
+                                          "an edge that sweeps across too)"),
+               ("ASCII", "ASCII Characters", "A band sweeps across the picture from corner to corner while the wave "
+                                             "crosses her (Look Time is not used): in it the picture turns into "
+                                             "green characters on black, denser where it is brighter")),
         default="NONE", update=_sync,
         description="A look the picture takes round the big moment, made in the compositor (each turns on Cryptomatte "
                     "for the view layer to find the dancer); removing the effect takes it out")
@@ -1195,6 +1202,11 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                 "No edge: a giant golden copy of the dancer in the new outfit forms behind her from the floor up and "
                 "dances along; at the moment it shrinks and dives into her and the outfits swap (法相, the Investiture "
                 "of the Gods' 法天象地; frame wide enough to see it)"),
+               ("SPLATS", "Out of the Splat Storm", "The new outfit comes down out of a storm of soft dots of its own "
+                                                    "colours (Storm), big and blurred to small and sharp, and is "
+                                                    "there where they land"),
+               ("BLOCKS", "Blocks Fall into Place", "The new outfit's toy bricks fall straight down into place on a "
+                                                    "grid, and it is there where they land"),
                ("ARMS", "Three Heads, Six Arms",
                 "No edge: golden copies of the dancer's arms open out about her shoulders one pair after another like "
                 "a peacock's tail, heads turn out to either side; the outfits swap with a flash when all are open, "
@@ -1331,7 +1343,10 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
     layer_style: EnumProperty(
         name="Undersuit Style",
         items=(("NANO", "Nanotech", "Dark metal with a fine web of glowing lines"),
-               ("GOO", "Symbiote Goo", "Wet black goo (the symbiote's goo color); the edge bulges out in lumps")),
+               ("GOO", "Symbiote Goo", "Wet black goo (the symbiote's goo color); the edge bulges out in lumps"),
+               ("MUSCLE", "Muscle", "Wet red muscle, its fibres running up and down the body, a few pale tendons: "
+                                    "the flesh that grows before the skin (a titan's body forming, synthetic "
+                                    "muscles)")),
         default="NANO", update=_sync)
 
     # --- symbiote (Venom)
@@ -1468,6 +1483,31 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                               description="Lumps move under the old outfit ahead of the edge, more and bigger the "
                                           "nearer it comes, before she swells (The Substance, The Howling; 0: none)")
     bulge_size: _distance("Bulge Size", "How big the lumps under the skin are", 1.6)
+    # 1.41: the splat storm and the blocks (Old Outfit Exit / New Outfit Entrance)
+    dot_chance: FloatProperty(name="Dot Amount", default=0.5, min=0.02, max=1.0, subtype="FACTOR", update=_sync,
+                              description="How many of the faces turn into a dot or a brick (a share of them)")
+    dot_size: _distance("Dot Size", "How big the splat storm's dots and the bricks are", 0.35)
+    dot_flight: _distance("Dot Flight", "How far the edge moves on while a dot or brick is on its way (longer: a "
+                                        "longer storm)", 8.0)
+    splat_motion: EnumProperty(
+        name="Storm",
+        items=(("TORNADO", "Tornado", "The dots swirl up round her, faster and wider as they go"),
+               ("RAIN", "Rain", "The dots fall like rain"),
+               ("BURST", "Burst Out", "The dots burst out from her")),
+        default="TORNADO", update=_sync)
+    splat_spin: FloatProperty(name="Storm Spin", default=6.0, min=0.0, soft_max=20.0, update=_sync,
+                              description="How far round the tornado carries the dots (radians over a dot's flight)")
+    splat_rise: _distance("Storm Height", "How high the tornado carries the dots, how far the rain falls and the "
+                                          "burst throws them, how far the bricks fall", 8.0)
+    # 1.41: the liquid glass lens (glass.py)
+    glass_enable: BoolProperty(name="Liquid Glass", default=False, update=_sync,
+                               description="Drops of thick clear glass slide along the edge as it sweeps over her, "
+                                           "magnifying and bending her behind them, running together and splitting "
+                                           "again (Apple's Liquid Glass on a body; a sweeping path: up, down, across "
+                                           "...; EEVEE's refraction on)")
+    glass_drops: IntProperty(name="Drops", default=3, min=1, max=12, update=_sync,
+                             description="How many drops ride on the edge")
+    glass_size: _distance("Drop Size", "How big the drops are at their biggest", 3.0)
     first_limb: EnumProperty(
         name="One Arm First",
         items=(("NONE", "No", "All of her in the edge's turn"),
@@ -1556,7 +1596,11 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                ("GEM", "Turn to Gem", "The old outfit turns to cut gem in patches ahead of the edge: flat facets "
                                       "in the surface color, lit from inside along their edges, rainbow fire and "
                                       "glints twinkling on it (宝石化: Pokémon's Terastallization; pair it with "
-                                      "Gems, All at Once and the Gem Crown)")),
+                                      "Gems, All at Once and the Gem Crown)"),
+               ("CORAL", "Coral Pattern", "Fine lines of a reaction-diffusion pattern (coral, a maze) come up on the "
+                                          "old outfit in patches ahead of the edge, thicken and join into a sheet as "
+                                          "it comes, their rims glowing in the glow colour, the lines in the surface "
+                                          "colour (Gray-Scott, grown once when the effect is built)")),
         default="NONE", update=_sync)
     surface_width: _distance("Surface Reach", "How far ahead of the edge the old outfit starts to change", 3.0)
     surface_prelude: FloatProperty(name="Prelude", default=0.0, min=0.0, soft_max=5.0, update=_sync,
@@ -1665,7 +1709,13 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                ("HUSK", "Leave a Husk",
                 "The whole old model is left behind at the moment as a husk, holding still while the dancer goes on "
                 "in the new outfit, then it crumbles away or floats off (Black Myth's 聚形散气, a cicada's shell). "
-                "Building plays the animation once to record it")),
+                "Building plays the animation once to record it"),
+               ("SPLATS", "Splat Storm", "Break into soft round dots of the outfit's own colours where the edge "
+                                         "passes, swept up in a storm (Storm: a tornado, rain or a burst), fading as "
+                                         "they go (Gaussian splats, A$AP Rocky's HELICOPTER)"),
+               ("BLOCKS", "Toy Blocks", "Turn into toy bricks of its own colours on a grid where the edge passes, "
+                                    "tumbling down to the floor and bouncing; a little ahead of the edge it goes "
+                                    "coarse, snapped to the grid (a game of the 1990s, Minecraft)")),
         default="SHRINK", update=_sync)
     husk_style: EnumProperty(
         name="Husk",

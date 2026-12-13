@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 30  # (1.40: the growth group; the old outfit's bulges)
+VERSION = 31  # (1.41: the splat storm and the blocks, the coral surface)
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -329,6 +329,27 @@ PACK_STYLES = ("NONE", "CASE", "FRUIT", "EGG", "RING")  # what the pack group dr
 AWAKE_LIFT = 0.5  # awake, the plates stay up this share of a rising plate's lift and tilt
 GOLDEN_ANGLE = 2.39996323  # (the rings' sunflower)
 
+# (1.41) The splat storm and the blocks: where the edge passes, the outfit's faces turn into soft round dots of their
+# own colours swept up in a storm (the new outfit's come down out of it), or into blocks that tumble down and bounce
+# (the new outfit's fall into place)
+ATTR_RGB = "mmdd_rgb"  # on an outfit's faces: its colour (colors.py)
+ATTR_DOT = "mmdd_dot"  # on the dots and blocks: x how much it shows, y its random number, z how far on its way
+ATTR_DOT_UV = "mmdd_dot_uv"  # on a dot's square: where on it (-1 .. 1)
+ATTR_DOT_PICK = "mmdd_dot_pick"  # scratch: the faces that make dots now
+SPLAT_MOTIONS = ("TORNADO", "RAIN", "BURST")
+DOT_INPUTS = (
+    ("Splats", "NodeSocketBool", False, None, None, None),
+    ("Blocks", "NodeSocketBool", False, None, None, None),
+    ("Dot Chance", "NodeSocketFloat", 0.5, 0.0, 1.0, None),
+    ("Dot Size", "NodeSocketFloat", 0.25, 0.0, 1e9, "DISTANCE"),
+    ("Dot Flight", "NodeSocketFloat", 8.0, 0.0, 1e9, "DISTANCE"),
+    ("Splat Motion", "NodeSocketInt", 0, 0, 2, None),
+    ("Splat Spin", "NodeSocketFloat", 6.0, -100.0, 100.0, None),
+    ("Splat Rise", "NodeSocketFloat", 8.0, -1e9, 1e9, "DISTANCE"),
+    ("Dot Camera", "NodeSocketObject", None, None, None, None),
+    ("Splat Material", "NodeSocketMaterial", None, None, None, None),
+    ("Block Material", "NodeSocketMaterial", None, None, None, None),
+)
 TARGET_INPUTS = FIELD_INPUTS + (
     ("Subdivide", "NodeSocketInt", 0, 0, 3, None),
     ("Edge Width", "NodeSocketFloat", 1.0, 0.0, 10000.0, "DISTANCE"),
@@ -390,7 +411,7 @@ TARGET_INPUTS = FIELD_INPUTS + (
     ("Smoke Size", "NodeSocketFloat", 1.0, 0.0, 1e9, "DISTANCE"),
     ("Smoke Material", "NodeSocketMaterial", None, None, None, None),
 ) + VENOM_INPUTS + SCALE_INPUTS + TIMELINE_INPUTS + EXTRA_INPUTS + SPIRIT_INPUTS + RIDGE_INPUTS + SWELL_INPUTS + \
-    PACK_INPUTS
+    PACK_INPUTS + DOT_INPUTS
 
 BASE_INPUTS = FIELD_INPUTS + (
     ("Shrink", "NodeSocketFloat", 0.08, -10000.0, 10000.0, "DISTANCE"),
@@ -463,7 +484,7 @@ BASE_INPUTS = FIELD_INPUTS + (
     ("Bulges", "NodeSocketFloat", 0.0, 0.0, 100.0, None),
     ("Bulge Size", "NodeSocketFloat", 1.6, 0.0, 1e9, "DISTANCE"),
     ("Bulge Reach", "NodeSocketFloat", 6.0, 0.0, 1e9, "DISTANCE"),
-) + VENOM_INPUTS + SCALE_INPUTS + TIMELINE_INPUTS + EXTRA_INPUTS + SPIRIT_INPUTS
+) + VENOM_INPUTS + SCALE_INPUTS + TIMELINE_INPUTS + EXTRA_INPUTS + SPIRIT_INPUTS + DOT_INPUTS
 
 # The probe takes these from the modifier it stands in for (the new outfit's finale and fly-in settings are
 # missing on the old outfit's, which does not use them).
@@ -1461,6 +1482,209 @@ def _swell(b, gi, d, radius, x, y):
     return b.set_position(geometry, selection=moving, position=place, x=x + 2200, y=y)
 
 
+def _dots(b, gi, mesh, age, anchor, incoming, x, y):
+    """(1.41) The outfit's faces as dots where the front passes: a share of them (Dot Chance), each from the middle of
+    its face, in the face's own colour (ATTR_RGB, colors.py, carried along to the instances):
+
+    * Splats: soft round dots (a square facing the camera, see-through towards its rim:
+      materials.ensure_splat_material) swept up in a storm round the upright axis through the mask (Splat Motion 0),
+      falling like rain (1) or bursting out (2) over Dot Flight of the front's way, fading as they go; the new outfit's
+      come in along the same path backwards, big and blurred to small and sharp, and land as the front reaches them.
+    * Blocks: toy bricks (a cube with a stud on top, Dot Size across) on a grid, tumbling down to the floor (the
+      outfit's lowest point at rest) and bouncing; the new outfit's fall straight down into place.
+
+    `mesh`: the faces that may go (the locked parts left out); `age`: the front's radius minus a point's distance, a
+    field on it. Returns the instances (none when both are off)."""
+    mask_info = b.node("GeometryNodeObjectInfo", x + 1600, y - 700, transform_space="RELATIVE")
+    b.feed(mask_info.inputs["Object"], gi.outputs["Mask"])
+    flight = gi.outputs["Dot Flight"]
+    if incoming:  # (the new outfit's come from no further ahead than twice the radius: none at the very start)
+        flight = b.math("MINIMUM", flight, b.math("MULTIPLY", b.math("MAXIMUM", b.vmath(
+            "DOT_PRODUCT", mask_info.outputs["Scale"], (1 / 3, 1 / 3, 1 / 3), x=x - 400, y=y - 100), 0.0, x=x - 200,
+            y=y - 100), 2.0, x=x - 200, y=y - 250), x=x - 200, y=y - 200)
+    flight = b.math("MAXIMUM", flight, 1e-4, x=x, y=y - 200)
+    face_age = b.on_domain(age, "FACE", x=x, y=y - 400)
+    way = b.math("MULTIPLY", face_age, -1.0 if incoming else 1.0, x=x + 200, y=y - 400)
+    seed = b.on_domain(anchor, "FACE", "FLOAT_VECTOR", x=x, y=y - 600)
+    rnd = b.white_noise(b.vmath("ADD", b.vmath("SCALE", seed, scale=9.17, x=x + 200, y=y - 600), (5.0, 1.0, 3.0),
+                                x=x + 400, y=y - 600), x=x + 600, y=y - 600)[0]
+    pick = b.boolean("AND", b.boolean("AND", b.compare("GREATER_THAN", way, 0.0, x=x + 400, y=y - 300),
+                                      b.compare("LESS_THAN", way, flight, x=x + 400, y=y - 450), x=x + 600, y=y - 350),
+                     b.compare("LESS_THAN", rnd, gi.outputs["Dot Chance"], x=x + 800, y=y - 600), x=x + 1000,
+                     y=y - 400)
+    src = b.store(mesh, ATTR_DOT_PICK, pick, "BOOLEAN", "FACE", x=x + 1000, y=y)
+    src = b.store(src, ATTR_DOT, b.combine(0.0, rnd, b.math("DIVIDE", way, flight, x=x + 1000, y=y - 800, clamp=True),
+                                           x=x + 1200, y=y - 700), "FLOAT_VECTOR", "FACE", x=x + 1200, y=y)
+    to_points = b.node("GeometryNodeMeshToPoints", x + 1400, y, mode="FACES")
+    b.feed(to_points.inputs["Mesh"], src)
+    b.feed(to_points.inputs["Selection"], b.named_attribute(ATTR_DOT_PICK, "BOOLEAN", x=x + 1200, y=y - 200)[0])
+    pts = _remove_attributes(b, to_points.outputs["Points"], (ATTR_DOT_PICK,), x + 1600, y)
+    _a, prnd, t = b.split_xyz(b.named_attribute(ATTR_DOT, "FLOAT_VECTOR", x=x + 1600, y=y - 300)[0], x=x + 1800,
+                              y=y - 300)
+    # (the new outfit's come in along the last three quarters of the way the old outfit's go: not as wide a storm)
+    way_t = b.math("MULTIPLY", t, 0.75, x=x + 1800, y=y - 450) if incoming else t
+    p = b.node("GeometryNodeInputPosition", x + 1600, y - 500).outputs[0]
+    centre = mask_info.outputs["Location"]
+    rise = gi.outputs["Splat Rise"]
+    size = gi.outputs["Dot Size"]
+    m = b.math
+
+    # --- splats: round the upright axis through the mask, up and out, spinning faster as they go
+    rel = b.vmath("SUBTRACT", p, centre, x=x + 1800, y=y - 600)
+    rx, ry, rz = b.split_xyz(rel, x=x + 2000, y=y - 600)
+    r0 = b.vmath("LENGTH", b.combine(rx, ry, 0.0, x=x + 2200, y=y - 600), x=x + 2400, y=y - 600)
+    th = m("ADD", m("ARCTAN2", ry, rx, x=x + 2200, y=y - 800),
+           m("MULTIPLY", m("MULTIPLY", gi.outputs["Splat Spin"], m("MULTIPLY", way_t, m("ADD", way_t, 0.5, x=x + 2000,
+                                                                                    y=y - 1000),
+                                                                  x=x + 2200, y=y - 1000), x=x + 2400, y=y - 1000),
+             m("MULTIPLY_ADD", prnd, 0.6, 0.7, x=x + 2400, y=y - 1150), x=x + 2600, y=y - 1000), x=x + 2800, y=y - 900)
+    # (each dot a little further out than the next, at random: the bands break up into a cloud)
+    jitter = m("FRACT", m("MULTIPLY", prnd, 7.31, x=x + 2400, y=y - 900), x=x + 2600, y=y - 900)
+    r = m("ADD", m("MULTIPLY", r0, m("MULTIPLY_ADD", way_t, 1.2, 1.0, x=x + 2600, y=y - 600), x=x + 2800, y=y - 600),
+          m("MULTIPLY", rise, m("MULTIPLY", way_t, m("MULTIPLY_ADD", jitter, 0.3, 0.06, x=x + 2600, y=y - 850),
+                                x=x + 2600, y=y - 750), x=x + 2800, y=y - 750), x=x + 3000, y=y - 650)
+    z = m("ADD", rz, m("MULTIPLY", m("MULTIPLY", rise, m("POWER", way_t, 1.5, x=x + 2600, y=y - 1300), x=x + 2800,
+                                     y=y - 1300), m("MULTIPLY_ADD", prnd, 0.8, 0.6, x=x + 2800, y=y - 1450), x=x + 3000,
+                     y=y - 1350), x=x + 3200, y=y - 1300)
+    tornado = b.vmath("ADD", centre, b.combine(m("MULTIPLY", r, m("COSINE", th, x=x + 3000, y=y - 850), x=x + 3200,
+                                                 y=y - 800),
+                                               m("MULTIPLY", r, m("SINE", th, x=x + 3000, y=y - 1000), x=x + 3200,
+                                                 y=y - 950), z, x=x + 3400, y=y - 900), x=x + 3600, y=y - 800)
+    rain = b.vmath("ADD", p, b.combine(0.0, 0.0, m("MULTIPLY", m("MULTIPLY", rise, -1.0, x=x + 2800, y=y - 1600),
+                                                   m("MULTIPLY", m("MULTIPLY", way_t, way_t, x=x + 2800, y=y - 1750),
+                                                     m("ADD", prnd, 0.5, x=x + 2800, y=y - 1900), x=x + 3000,
+                                                     y=y - 1800), x=x + 3200, y=y - 1700), x=x + 3400, y=y - 1650),
+                   x=x + 3600, y=y - 1600)
+    out_t = m("SUBTRACT", 1.0, m("POWER", m("SUBTRACT", 1.0, way_t, x=x + 2800, y=y - 2100), 2.0, x=x + 3000,
+                                 y=y - 2100),
+              x=x + 3200, y=y - 2100)
+    burst = b.vmath("ADD", b.vmath("ADD", p, b.vmath("SCALE", b.vmath("NORMALIZE", rel, x=x + 3000, y=y - 2300),
+                                                     scale=m("MULTIPLY", rise, m("MULTIPLY", out_t, 0.8, x=x + 3200,
+                                                                                 y=y - 2450), x=x + 3400, y=y - 2400),
+                                                     x=x + 3600, y=y - 2300), x=x + 3800, y=y - 2200),
+                    b.combine(0.0, 0.0, m("MULTIPLY", rise, m("MULTIPLY", m("MULTIPLY", way_t, way_t, x=x + 3200,
+                                                                            y=y - 2600),
+                                                              -0.25, x=x + 3400, y=y - 2600), x=x + 3600, y=y - 2600),
+                              x=x + 3800, y=y - 2600), x=x + 4000, y=y - 2300)
+    motion = gi.outputs["Splat Motion"]
+    flown = b.switch("VECTOR", b.compare("EQUAL", motion, 1.0, x=x + 3800, y=y - 1500),
+                     b.switch("VECTOR", b.compare("EQUAL", motion, 2.0, x=x + 3800, y=y - 1100), tornado, burst,
+                              x=x + 4000, y=y - 1000), rain, x=x + 4200, y=y - 1200)
+    splat_pts = b.set_position(pts, position=flown, x=x + 4400, y=y)
+    if incoming:  # (in from nothing as they come out of the storm)
+        show = b.map_range(t, 1.0, 0.35, x=x + 4200, y=y - 300, smooth=True)
+    else:  # (at once as it breaks off, fading in the second half of its flight)
+        show = m("MINIMUM", b.map_range(t, 0.0, 0.04, x=x + 4000, y=y - 300),
+                 m("SUBTRACT", 1.0, b.map_range(t, 0.5, 1.0, x=x + 4000, y=y - 450, smooth=True), x=x + 4200,
+                   y=y - 450), x=x + 4400, y=y - 350)
+    splat_pts = b.store(splat_pts, ATTR_DOT, b.combine(show, prnd, t, x=x + 4600, y=y - 300), "FLOAT_VECTOR",
+                        x=x + 4600, y=y)
+    cam = b.node("GeometryNodeObjectInfo", x + 4400, y - 700, transform_space="RELATIVE")
+    b.feed(cam.inputs["Object"], gi.outputs["Dot Camera"])
+    has_cam = b.compare("GREATER_THAN", b.vmath("LENGTH", cam.outputs["Scale"], x=x + 4600, y=y - 850), 0.0,
+                        x=x + 4800, y=y - 850)
+    toward = b.switch("VECTOR", has_cam, (0.0, -1.0, 0.0),
+                      b.vmath("SUBTRACT", cam.outputs["Location"], b.node("GeometryNodeInputPosition", x + 4600,
+                                                                          y - 1000).outputs[0], x=x + 4800, y=y - 1000),
+                      x=x + 5000, y=y - 900)
+    facing = b.node("FunctionNodeAlignEulerToVector", x + 5200, y - 900, axis="Z")
+    b.feed(facing.inputs["Vector"], toward)
+    quad = b.node("GeometryNodeMeshGrid", x + 4600, y - 1300)
+    quad.inputs["Size X"].default_value = 2.0
+    quad.inputs["Size Y"].default_value = 2.0
+    quad.inputs["Vertices X"].default_value = 2
+    quad.inputs["Vertices Y"].default_value = 2
+    quad_uv = b.store(quad.outputs["Mesh"], ATTR_DOT_UV, b.node("GeometryNodeInputPosition", x + 4600, y - 1500)
+                      .outputs[0], "FLOAT_VECTOR", x=x + 4800, y=y - 1300)
+    quad_mat = b.node("GeometryNodeSetMaterial", x + 5000, y - 1300)
+    b.feed(quad_mat.inputs["Geometry"], quad_uv)
+    b.feed(quad_mat.inputs["Material"], gi.outputs["Splat Material"])
+    splat_size = m("MULTIPLY", m("MULTIPLY", size, m("MULTIPLY_ADD", prnd, 0.6, 0.7, x=x + 5000, y=y - 1600),
+                                 x=x + 5200, y=y - 1600), m("MULTIPLY_ADD", t, 0.5, 1.0, x=x + 5200, y=y - 1750),
+                   x=x + 5400, y=y - 1650)
+    splats = b.node("GeometryNodeInstanceOnPoints", x + 5600, y)
+    b.feed(splats.inputs["Points"], splat_pts)
+    b.feed(splats.inputs["Instance"], quad_mat.outputs["Geometry"])
+    b.feed(splats.inputs["Rotation"], facing.outputs["Rotation"])
+    b.feed(splats.inputs["Scale"], splat_size)
+
+    # --- blocks: on a grid of Dot Size; tumbling down to the floor and bouncing (the new outfit's: straight down
+    # into place from Splat Rise above)
+    cell = m("MAXIMUM", size, 1e-4, x=x + 1800, y=y - 3000)
+    cells = b.combine(cell, cell, cell, x=x + 2000, y=y - 3000)
+    snapped = b.vmath("MULTIPLY", b.vmath("ADD", b.vmath("FLOOR", b.vmath("DIVIDE", p, cells, x=x + 2200, y=y - 3000),
+                                                        x=x + 2400, y=y - 3000), (0.5, 0.5, 0.5), x=x + 2600,
+                                          y=y - 3000), cells, x=x + 2800, y=y - 3000)
+    sx, sy, sz = b.split_xyz(snapped, x=x + 3000, y=y - 3000)
+    stat = b.node("GeometryNodeAttributeStatistic", x + 2200, y - 3400, data_type="FLOAT", domain="POINT")
+    b.feed(stat.inputs["Geometry"], mesh)
+    b.feed(_enabled(stat.inputs, "Attribute")[0], b.split_xyz(anchor, x=x + 2000, y=y - 3500)[2])
+    floor = m("ADD", stat.outputs["Min"], m("MULTIPLY", cell, 0.5, x=x + 2400, y=y - 3600), x=x + 2600, y=y - 3500)
+    if incoming:
+        drop = m("MULTIPLY", m("MULTIPLY", rise, m("MULTIPLY", t, t, x=x + 3200, y=y - 3300), x=x + 3400, y=y - 3300),
+                 m("MULTIPLY_ADD", prnd, 0.4, 0.8, x=x + 3400, y=y - 3450), x=x + 3600, y=y - 3350)
+        block_pos = b.combine(sx, sy, m("ADD", sz, drop, x=x + 3800, y=y - 3300), x=x + 4000, y=y - 3100)
+        tumble = (0.0, 0.0, 0.0)
+        block_scale = m("MULTIPLY", cell, b.map_range(t, 1.0, 0.92, x=x + 4000, y=y - 3600), x=x + 4200, y=y - 3600)
+    else:
+        g = m("MULTIPLY", m("ABSOLUTE", rise, x=x + 3200, y=y - 3700), 3.0, x=x + 3400, y=y - 3700)
+        h0 = m("MAXIMUM", m("SUBTRACT", sz, floor, x=x + 3200, y=y - 3850), 0.0, x=x + 3400, y=y - 3850)
+        t_hit = m("SQRT", m("DIVIDE", h0, m("MAXIMUM", g, 1e-6, x=x + 3400, y=y - 4000), x=x + 3600, y=y - 3900),
+                  x=x + 3800, y=y - 3900)
+        falling = m("SUBTRACT", sz, m("MULTIPLY", g, m("MULTIPLY", t, t, x=x + 3600, y=y - 3600), x=x + 3800,
+                                      y=y - 3650), x=x + 4000, y=y - 3600)
+        after = m("MAXIMUM", m("SUBTRACT", t, t_hit, x=x + 4000, y=y - 3900), 0.0, x=x + 4200, y=y - 3900)
+        bounce = m("MULTIPLY", m("MULTIPLY", m("ABSOLUTE", m("SINE", m("MULTIPLY", after, math.pi / 0.22, x=x + 4400,
+                                                                       y=y - 4100), x=x + 4600, y=y - 4100),
+                                               x=x + 4800, y=y - 4100), m("MULTIPLY", h0, 0.3, x=x + 4800, y=y - 4250),
+                                 x=x + 5000, y=y - 4150),
+                   m("EXPONENT", m("MULTIPLY", after, -5.0, x=x + 4800, y=y - 4400), x=x + 5000, y=y - 4400),
+                   x=x + 5200, y=y - 4250)
+        landed = b.compare("GREATER_THAN", t, t_hit, x=x + 4400, y=y - 3800)
+        bz = b.switch("FLOAT", landed, falling, m("ADD", floor, bounce, x=x + 5200, y=y - 3950), x=x + 5400,
+                      y=y - 3800)
+        spread = m("MULTIPLY", m("MULTIPLY", rise, 0.4, x=x + 4400, y=y - 4600), t, x=x + 4600, y=y - 4600)
+        sway_x = m("MULTIPLY", m("SUBTRACT", m("FRACT", m("MULTIPLY", prnd, 7.13, x=x + 4600, y=y - 4750),
+                                               x=x + 4800, y=y - 4750), 0.5, x=x + 5000, y=y - 4750), spread,
+                   x=x + 5200, y=y - 4700)
+        sway_y = m("MULTIPLY", m("SUBTRACT", m("FRACT", m("MULTIPLY", prnd, 3.91, x=x + 4600, y=y - 4900),
+                                               x=x + 4800, y=y - 4900), 0.5, x=x + 5000, y=y - 4900), spread,
+                   x=x + 5200, y=y - 4850)
+        block_pos = b.combine(m("ADD", sx, sway_x, x=x + 5400, y=y - 4700), m("ADD", sy, sway_y, x=x + 5400,
+                                                                               y=y - 4850), bz, x=x + 5600, y=y - 4300)
+        turn = m("MULTIPLY", m("MINIMUM", t, t_hit, x=x + 5400, y=y - 5000), 9.0, x=x + 5600, y=y - 5000)
+        tumble = b.combine(m("MULTIPLY", turn, prnd, x=x + 5800, y=y - 5000),
+                           m("MULTIPLY", turn, m("SUBTRACT", 1.0, prnd, x=x + 5800, y=y - 5150), x=x + 6000,
+                             y=y - 5100), 0.0, x=x + 6200, y=y - 5000)
+        block_scale = m("MULTIPLY", cell, m("SUBTRACT", 1.0, b.map_range(t, 0.85, 1.0, x=x + 5800, y=y - 5300),
+                                            x=x + 6000, y=y - 5300), x=x + 6200, y=y - 5300)
+    block_pts = b.set_position(pts, position=block_pos, x=x + 6400, y=y - 3000)
+    merged = b.node("GeometryNodeMergeByDistance", x + 6600, y - 3000)
+    b.feed(merged.inputs["Geometry"], block_pts)
+    b.feed(merged.inputs["Distance"], m("MULTIPLY", cell, 0.45, x=x + 6400, y=y - 3200))
+    cube = b.node("GeometryNodeMeshCube", x + 6200, y - 3500)
+    b.feed(cube.inputs["Size"], (0.92, 0.92, 0.92))
+    stud = b.node("GeometryNodeMeshCylinder", x + 6200, y - 3800)
+    stud.inputs["Vertices"].default_value = 12
+    stud.inputs["Radius"].default_value = 0.28
+    stud.inputs["Depth"].default_value = 0.14
+    stud_up = b.node("GeometryNodeTransform", x + 6400, y - 3800)
+    b.feed(stud_up.inputs["Geometry"], stud.outputs["Mesh"])
+    b.feed(stud_up.inputs["Translation"], (0.0, 0.0, 0.53))
+    brick = b.node("GeometryNodeSetMaterial", x + 6800, y - 3600)
+    b.feed(brick.inputs["Geometry"], b.join([cube.outputs["Mesh"], stud_up.outputs["Geometry"]], x=x + 6600,
+                                            y=y - 3600))
+    b.feed(brick.inputs["Material"], gi.outputs["Block Material"])
+    blocks = b.node("GeometryNodeInstanceOnPoints", x + 7000, y - 3000)
+    b.feed(blocks.inputs["Points"], merged.outputs["Geometry"])
+    b.feed(blocks.inputs["Instance"], brick.outputs["Geometry"])
+    b.feed(blocks.inputs["Rotation"], tumble)
+    b.feed(blocks.inputs["Scale"], block_scale)
+    return b.join([b.switch("GEOMETRY", gi.outputs["Splats"], None, splats.outputs["Instances"], x=x + 7200, y=y),
+                   b.switch("GEOMETRY", gi.outputs["Blocks"], None, blocks.outputs["Instances"], x=x + 7200,
+                            y=y - 3000)], x=x + 7400, y=y)
+
+
 def build_target_group(field_group, venom_group):
     """Modifier for the NEW outfit: reveal inside the sphere + glowing hex wire at the edge."""
     ng = _new_group(TARGET_GROUP, is_modifier=True)
@@ -2254,8 +2478,12 @@ def build_target_group(field_group, venom_group):
     shock = _shockwave(b, gi, source, radius, 4000, 46000)
     soul = _soul_rings(b, gi, source, radius, beat, 4000, 50000)
 
+    # 1.41: the splat storm's dots coming down onto her, the blocks falling into place (_dots)
+    dots_new = _dots(b, gi, geo, b.math("SUBTRACT", radius, d, x=3800, y=60000), anchor, True, 4000, 60000)
+
     join = b.node("GeometryNodeJoinGeometry", 2000, 250)
-    for part in (wire, suit, sparkles, venom, frames, smoke, column, arcs, strike, lotus, flames, shock, soul):
+    for part in (wire, suit, sparkles, venom, frames, smoke, column, arcs, strike, lotus, flames, shock, soul,
+                 dots_new):
         b.feed(join.inputs["Geometry"], part)
     # 1.12: the spirit self (the Dharma form, three heads and six arms) of what the new outfit shows
     spirit = _spirit(b, gi, geo, me, radius, 4000, 56000)
@@ -4196,6 +4424,21 @@ def build_base_group(field_group, venom_group):
                    -1200, 5000)
     old = b.switch("GEOMETRY", gi.outputs["Scales"], old, scales, x=4700, y=700)
 
+    # --- (1.41) The splat storm / the blocks: the faces that broke off go as dots or bricks (_dots); the rest of her
+    # stays, the blocks' a little ahead of the edge snapped to their grid (coarse, like a game of the 1990s)
+    dots_old = _dots(b, gi, b.delete(geometry, lock, "FACE", x=-1400, y=60000), age, anchor, False, -1200, 60000)
+    snap_cell = b.math("MAXIMUM", gi.outputs["Dot Size"], 1e-4, x=3800, y=60500)
+    snap_cells = b.combine(snap_cell, snap_cell, snap_cell, x=4000, y=60500)
+    snapped_old = b.vmath("MULTIPLY", b.vmath("FLOOR", b.vmath("ADD", b.vmath("DIVIDE", position, snap_cells, x=4200,
+                                                                              y=60500), (0.5, 0.5, 0.5), x=4400,
+                                                               y=60500), x=4600, y=60500), snap_cells, x=4800, y=60500)
+    near_snap = b.boolean("AND", b.boolean("AND", gi.outputs["Blocks"], free, x=4600, y=60700),
+                          b.compare("GREATER_THAN", age, b.math("MULTIPLY", gi.outputs["Dot Flight"], -0.3, x=4600,
+                                                                y=60900), x=4800, y=60800), x=5000, y=60700)
+    kept = b.set_position(intact, selection=near_snap, position=snapped_old, x=5000, y=60500)
+    as_dots = b.boolean("OR", gi.outputs["Splats"], gi.outputs["Blocks"], x=4600, y=850)
+    old = b.switch("GEOMETRY", as_dots, old, b.join([kept, dots_old], x=5200, y=60300), x=4750, y=800)
+
     # --- Glitch: outside the band the old outfit is simply gone behind the edge; inside it, a slice
     # shows the old outfit whenever the dice did not pick the new one. Slices jump and flash together.
     hidden = b.switch("BOOLEAN", field["Glitching"], b.compare("LESS_EQUAL", d, radius, x=2800, y=900),
@@ -6102,6 +6345,106 @@ def build_growth_group():
     b.feed(smooth.inputs[0], shaded.outputs["Geometry"])
     b.feed(go.inputs["Geometry"], smooth.outputs[0])
     return ng
+
+
+GLASS_GROUP = "MMDDisperse Glass"  # 1.41 (glass.py): the liquid glass lens
+GLASS_INPUTS = (
+    ("Mask", "NodeSocketObject", None, None, None, None),
+    ("U", "NodeSocketVector", (1.0, 0.0, 0.0), None, None, None),
+    ("V", "NodeSocketVector", (0.0, 1.0, 0.0), None, None, None),
+    ("Half U", "NodeSocketFloat", 1.0, 0.0, 1e9, None),
+    ("Half V", "NodeSocketFloat", 1.0, 0.0, 1e9, None),
+    ("Count", "NodeSocketInt", 3, 1, 32, None),
+    ("Size", "NodeSocketFloat", 1.0, 0.0, 1e9, None),
+    ("Voxel", "NodeSocketFloat", 0.1, 1e-4, 1e9, None),
+    ("Wave", "NodeSocketFloat", 1.0, 0.0, 1e9, None),
+    ("Material", "NodeSocketMaterial", None, None, None, None),
+)
+
+
+def build_glass_group():
+    """The liquid glass lens (glass.py), on an object at the world's origin: Count drops on the front's plane (the
+    mask's position plus its radius along its own Z axis: a sweep's front), spread across the body (U, Half U), each
+    wandering in the plane (and across it, V) and swelling and shrinking at its own pace, Size across at their
+    biggest; made a volume and a mesh again, so they melt together where they meet and split again. Only while the
+    front is on its way (the radius from 0 to Wave), coming and going smoothly."""
+    ng = _new_group(GLASS_GROUP, is_modifier=True)
+    _add_socket(ng, "Geometry", "INPUT", "NodeSocketGeometry")
+    for spec in GLASS_INPUTS:
+        _add_socket(ng, spec[0], "INPUT", *spec[1:])
+    _add_socket(ng, "Geometry", "OUTPUT", "NodeSocketGeometry")
+    b = _Builder(ng)
+    m = b.math
+    gi = b.node("NodeGroupInput", -2400, 0)
+    go = b.node("NodeGroupOutput", 1800, 0)
+    info = b.node("GeometryNodeObjectInfo", -2200, 600, transform_space="RELATIVE")
+    b.feed(info.inputs["Object"], gi.outputs["Mask"])
+    radius = b.vmath("DOT_PRODUCT", info.outputs["Scale"], (1 / 3, 1 / 3, 1 / 3), x=-2000, y=600)
+    axis = b.node("ShaderNodeVectorRotate", -2000, 400, rotation_type="EULER_XYZ")
+    b.feed(axis.inputs["Vector"], (0.0, 0.0, 1.0))
+    b.feed(axis.inputs["Rotation"], info.outputs["Rotation"])
+    front = b.vmath("ADD", info.outputs["Location"], b.vmath("SCALE", axis.outputs[0], scale=radius, x=-1800, y=400),
+                    x=-1600, y=500)
+    frame = b.node("GeometryNodeInputSceneTime", -2200, 200).outputs["Frame"]
+    line = b.node("GeometryNodeMeshLine", -2000, 0, mode="OFFSET")
+    b.feed(line.inputs["Count"], gi.outputs["Count"])
+    b.feed(line.inputs["Start Location"], (0.0, 0.0, 0.0))
+    b.feed(line.inputs["Offset"], (0.0, 0.0, 0.0))
+    index = b.node("GeometryNodeInputIndex", -2000, -300).outputs[0]
+    count = m("MAXIMUM", gi.outputs["Count"], 1.0, x=-1800, y=-400)
+    across = m("SUBTRACT", m("MULTIPLY", m("DIVIDE", m("ADD", index, 0.5, x=-1800, y=-300), count, x=-1600, y=-300),
+                             2.0, x=-1400, y=-300), 1.0, x=-1200, y=-300)  # (-1 .. 1 across the body)
+    wander_u = m("MULTIPLY", m("SINE", m("ADD", m("MULTIPLY", frame, 0.061, x=-1600, y=-600),
+                                         m("MULTIPLY", index, 2.17, x=-1600, y=-750), x=-1400, y=-650), x=-1200,
+                               y=-650), 0.25, x=-1000, y=-650)
+    wander_v = m("MULTIPLY", m("SINE", m("ADD", m("MULTIPLY", frame, 0.047, x=-1600, y=-900),
+                                         m("MULTIPLY", index, 1.31, x=-1600, y=-1050), x=-1400, y=-950), x=-1200,
+                               y=-950), 0.35, x=-1000, y=-950)
+    spot_u = b.vmath("SCALE", gi.outputs["U"], scale=m("MULTIPLY", m("ADD", m("MULTIPLY", across, 0.65, x=-1000,
+                                                                              y=-300), wander_u, x=-800, y=-400),
+                                                       gi.outputs["Half U"], x=-600, y=-400), x=-400, y=-300)
+    spot_v = b.vmath("SCALE", gi.outputs["V"], scale=m("MULTIPLY", wander_v, gi.outputs["Half V"], x=-800, y=-900),
+                     x=-400, y=-600)
+    placed = b.set_position(line.outputs["Mesh"], position=b.vmath("ADD", front, b.vmath("ADD", spot_u, spot_v,
+                                                                                          x=-200, y=-400),
+                                                                   x=0, y=-300), x=200, y=0)
+    pts = b.node("GeometryNodeMeshToPoints", 400, 0, mode="VERTICES")
+    b.feed(pts.inputs["Mesh"], placed)
+    wave = m("MAXIMUM", gi.outputs["Wave"], 1e-4, x=-1200, y=800)
+    on = m("MULTIPLY", b.map_range(radius, 0.0, m("MULTIPLY", wave, 0.12, x=-1000, y=900), x=-800, y=850,
+                                   smooth=True),
+           m("SUBTRACT", 1.0, b.map_range(radius, m("MULTIPLY", wave, 0.88, x=-1000, y=700), wave, x=-800, y=700,
+                                          smooth=True), x=-600, y=700), x=-400, y=800)
+    swell = m("MULTIPLY_ADD", m("SINE", m("ADD", m("MULTIPLY", frame, 0.09, x=-600, y=-1300),
+                                          m("MULTIPLY", index, 2.9, x=-600, y=-1450), x=-400, y=-1350), x=-200,
+                                y=-1350), 0.25, 0.85, x=0, y=-1300)
+    size = m("MULTIPLY", m("MULTIPLY", gi.outputs["Size"], swell, x=200, y=-1200), on, x=400, y=-1100)
+    sized = b.node("GeometryNodeSetPointRadius", 600, 0)
+    b.feed(sized.inputs["Points"], pts.outputs["Points"])
+    b.feed(sized.inputs["Radius"], size)
+    vol = b.node("GeometryNodePointsToVolume", 800, 0, resolution_mode="VOXEL_SIZE")
+    b.feed(vol.inputs["Points"], sized.outputs["Points"])
+    b.feed(vol.inputs["Density"], 1.0)
+    b.feed(vol.inputs["Voxel Size"], gi.outputs["Voxel"])
+    b.feed(vol.inputs["Radius"], b.node("GeometryNodeInputRadius", 600, -200).outputs[0])
+    mesh = b.node("GeometryNodeVolumeToMesh", 1000, 0, resolution_mode="GRID")
+    b.feed(mesh.inputs["Volume"], vol.outputs["Volume"])
+    b.feed(mesh.inputs["Threshold"], 0.3)
+    shaded = b.node("GeometryNodeSetMaterial", 1200, 0)
+    b.feed(shaded.inputs["Geometry"], mesh.outputs["Mesh"])
+    b.feed(shaded.inputs["Material"], gi.outputs["Material"])
+    smooth = b.node("GeometryNodeSetShadeSmooth", 1400, 0)
+    b.feed(smooth.inputs[0], shaded.outputs["Geometry"])
+    shown = b.switch("GEOMETRY", b.compare("GREATER_THAN", on, 0.001, x=1400, y=300), None, smooth.outputs[0],
+                     x=1600, y=0)
+    b.feed(go.inputs["Geometry"], shown)
+    return ng
+
+
+def ensure_glass_group():
+    if not _is_current(GLASS_GROUP):
+        build_glass_group()
+    return bpy.data.node_groups[GLASS_GROUP]
 
 
 def ensure_growth_group():

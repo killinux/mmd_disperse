@@ -1046,6 +1046,74 @@ _ZH = {
     ("*", 'Parasyte'): '寄生兽',
     ("*", 'Lumps Under the Skin'): '皮下鼓包',
     ("*", 'Lightning Titan'): '闪电巨人',
+    # 1.41: the splat storm, the blocks, the coral pattern, dither and characters
+    ("*", "Break into soft round dots of the outfit's own colours where the edge passes, swept up in a storm (Storm: a tornado, rain or a burst), fading as they go (Gaussian splats, A$AP Rocky's HELICOPTER)"):
+        '前沿经过的地方，旧衣服碎成很多柔和的圆点，颜色就是衣服自己的颜色，被风暴卷走（风暴：龙卷、雨、爆开），越飞越淡（高斯泼溅，A$AP Rocky《HELICOPTER》）',
+    ("*", 'Turn into toy bricks of its own colours on a grid where the edge passes, tumbling down to the floor and bouncing; a little ahead of the edge it goes coarse, snapped to the grid (a game of the 1990s, Minecraft)'):
+        '前沿经过的地方，旧衣服变成一块块自己颜色的积木，按网格排开，翻滚着掉到地上弹几下；前沿前面一点先变粗糙、对齐到网格（九十年代的游戏、我的世界）',
+    ("*", 'The new outfit comes down out of a storm of soft dots of its own colours (Storm), big and blurred to small and sharp, and is there where they land'):
+        '新衣服从一团自己颜色的圆点风暴里落到她身上，从大而模糊到小而清晰，落到哪里新衣服就出现在哪里',
+    ("*", "The new outfit's toy bricks fall straight down into place on a grid, and it is there where they land"):
+        '新衣服的积木按网格从上面直直落下、落到位，落到哪里新衣服就出现在哪里',
+    ("*", 'How many of the faces turn into a dot or a brick (a share of them)'):
+        '多少比例的面变成点或积木',
+    ("*", "How big the splat storm's dots and the bricks are"):
+        '泼溅风暴的点和积木有多大',
+    ("*", 'How far the edge moves on while a dot or brick is on its way (longer: a longer storm)'):
+        '一个点或一块积木在路上时，前沿往前走多远（越长风暴越久）',
+    ("*", 'The dots swirl up round her, faster and wider as they go'):
+        '点绕着她旋转上升，越转越快、越散越开',
+    ("*", 'The dots fall like rain'):
+        '点像雨一样落下',
+    ("*", 'The dots burst out from her'):
+        '点从她身上爆开',
+    ("*", 'How high the tornado carries the dots, how far the rain falls and the burst throws them, how far the bricks fall'):
+        '龙卷把点带多高、雨落多远、爆开甩多远、积木从多高落下',
+    ("*", "How far round the tornado carries the dots (radians over a dot's flight)"):
+        '龙卷把点带着转多少（一个点飞完一程转过的弧度）',
+    ("*", 'Fine lines of a reaction-diffusion pattern (coral, a maze) come up on the old outfit in patches ahead of the edge, thicken and join into a sheet as it comes, their rims glowing in the glow colour, the lines in the surface colour (Gray-Scott, grown once when the effect is built)'):
+        '前沿前方旧衣服上一片片冒出反应扩散的细纹（珊瑚、迷宫），越近越粗、连成片，纹路边缘用发光颜色发光，纹路是表面颜色（Gray-Scott 模型，生成效果时算一次）',
+    ("*", 'A band sweeps across the picture from corner to corner while the wave crosses her (Look Time is not used): in it the picture turns to 1-bit dots, two tones in an ordered dither, as on an old screen (pair it with an edge that sweeps across too)'):
+        '变身时一道斜带从画面一角扫到另一角（不用「效果时长」）：带里的画面变成 1-bit 的两色点阵，像老屏幕（配一条横扫的前沿）',
+    ("*", 'A band sweeps across the picture from corner to corner while the wave crosses her (Look Time is not used): in it the picture turns into green characters on black, denser where it is brighter'):
+        '变身时一道斜带从画面一角扫到另一角（不用「效果时长」）：带里的画面变成黑底绿色的字符，越亮字越密',
+    ("*", 'Splat Storm'): '泼溅风暴',
+    ("*", 'Toy Blocks'): '积木',
+    ("*", 'Out of the Splat Storm'): '从泼溅风暴里落下',
+    ("*", 'Blocks Fall into Place'): '积木落位',
+    ("*", 'Dot Amount'): '点的数量',
+    ("*", 'Dot Size'): '点的大小',
+    ("*", 'Dot Flight'): '点的飞行距离',
+    ("*", 'Storm'): '风暴',
+    ("*", 'Tornado'): '龙卷',
+    ("*", 'Rain'): '雨',
+    ("*", 'Burst Out'): '爆开',
+    ("*", 'Storm Spin'): '风暴旋转',
+    ("*", 'Storm Height'): '风暴高度',
+    ("*", 'Splat Storm and Blocks'): '泼溅风暴与积木',
+    ("*", 'Coral Pattern'): '珊瑚斑纹',
+    ("*", '1-Bit Dither'): '1-bit 抖动',
+    ("*", 'ASCII Characters'): 'ASCII 字符',
+    ("*", 'Old Outfit Exit or New Outfit Entrance: Splat Storm or Toy Blocks'): '旧衣服退场或新衣服登场选「泼溅风暴」或「积木」',
+    ("*", 'Splat Rain'): '泼溅雨',
+    ("*", 'Block Build'): '积木搭建',
+    ("*", '1-Bit Wipe'): '1-bit 划变',
+    ("*", 'ASCII Wipe'): 'ASCII 划变',
+    # 1.41: the liquid glass, the muscle
+    ("*", "Drops of thick clear glass slide along the edge as it sweeps over her, magnifying and bending her behind them, running together and splitting again (Apple's Liquid Glass on a body; a sweeping path: up, down, across ...; EEVEE's refraction on)"):
+        '几颗厚厚的透明玻璃水滴随前沿滑过她身上，把后面的身体放大、弯折，时而融成一颗、时而分开（苹果的液态玻璃用在人身上；要横扫类的前沿路线：从下往上、从上往下、横向……；会打开 EEVEE 的折射）',
+    ("*", 'How many drops ride on the edge'):
+        '前沿上有几颗水滴',
+    ("*", 'How big the drops are at their biggest'):
+        '水滴最大时有多大',
+    ("*", "Wet red muscle, its fibres running up and down the body, a few pale tendons: the flesh that grows before the skin (a titan's body forming, synthetic muscles)"):
+        '湿润的红色肌肉，肌肉纤维上下走向，夹着几条浅色的筋：皮肤长出来之前先长的肉（巨人的身体成形、合成肌肉）',
+    ("*", 'Liquid Glass'): '液态玻璃',
+    ("*", 'Drops'): '水滴数',
+    ("*", 'Drop Size'): '水滴大小',
+    ("*", 'Needs a sweeping path (up, down, across ...)'): '需要横扫类的前沿路线（从下往上、从上往下、横向……）',
+    ("*", 'Muscle'): '肌肉',
+    ("*", 'Muscle Then Skin'): '先长肌肉再长皮',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

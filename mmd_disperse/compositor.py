@@ -400,7 +400,10 @@ def update_streaks(scene, moment, fps):
 
 
 LOOK = "MMD Disperse Look"  # the Mix node that blends the look in; the look's other nodes are named LOOK + " ..."
-LOOK_STYLES = ("NONE", "SILHOUETTE", "ACCENT", "SONG", "PIXEL", "PLAIN")
+LOOK_STYLES = ("NONE", "SILHOUETTE", "ACCENT", "SONG", "PIXEL", "PLAIN", "DITHER", "ASCII")
+SWEEP_BAND = 0.18  # (1.41) the dither's / characters' band across the picture, a share of the way corner to corner
+INK_DOTS = ((0.015, 0.015, 0.03, 1.0), (0.92, 0.94, 0.9, 1.0))  # the 1-bit picture's two tones
+GREEN_TEXT = ((0.0, 0.012, 0.004, 1.0), (0.25, 1.0, 0.42, 1.0))  # the characters' ground and glyphs
 PIXEL_SIZE = 0.045  # 1.13, the pixelated change: its blocks at their biggest, a share of the picture's width
 P_LOOK = "mmd_disperse_look"  # on the Mix node: what its nodes were made for
 INK = (0.07, 0.05, 0.04, 1.0)
@@ -575,11 +578,71 @@ def remove_look(scene):
     if source is not None:
         for target in targets:
             tree.links.new(source, target)
+    from . import screens  # (1.41: the dither's and the characters' pictures, now unused)
+
+    screens.remove_images()
 
 
 def look_expression(first, last):
     """Driver expression on the frame: the look is on from frame `first` up to `last` (a cut in and a cut out)."""
     return "(frame >= {f}) * (frame < {l})".format(f=int(first), l=int(last))
+
+
+def _math(b, op, a, c=None):
+    """A Math node of the compositor (5.0+: the shader's) on `a` and `c` (sockets or numbers)."""
+    n = b.node("CompositorNodeMath" if hasattr(bpy.types, "CompositorNodeMath") else "ShaderNodeMath")
+    n.operation = op
+    b.feed(n.inputs[0], a)
+    if c is not None:
+        b.feed(n.inputs[1], c)
+    return n.outputs[0]
+
+
+def _image_node(b, image):
+    n = b.node("CompositorNodeImage")
+    n.image = image
+    return n.outputs["Image"]
+
+
+def sweep_expression(first, last, band):
+    """Where the band is on the sweep (0 at the picture's bottom left corner, 1 at its top right) at the frame: from
+    just before the corner at `first` to just past the far one at `last`."""
+    span = max(last - first, 1)
+    return "min(max((frame - %d) / %d, 0.0), 1.0) * %.4f - %.4f" % (first, span, 1.0 + 2.0 * band, band)
+
+
+def _sweep_look(scene, b, source, style, first, last):
+    """(1.41) The 1-bit dither or the ASCII characters in a band that sweeps across the picture from the bottom left
+    corner to the top right between `first` and `last` (soft-edged; screens.py makes the pictures it is drawn with)."""
+    from . import screens
+
+    render = scene.render
+    scale = render.resolution_percentage / 100.0
+    width, height = int(render.resolution_x * scale), int(render.resolution_y * scale)
+    threshold, cells, atlas, sweep = screens.ensure_images(width, height)
+    grey = _math(b, "POWER", _math(b, "MAXIMUM", b.grey(source), 0.0), 1.0 / 2.2)  # (as it looks on screen)
+    if style == "DITHER":
+        bit = _math(b, "GREATER_THAN", grey, b.grey(_image_node(b, threshold)))
+        styled = b.mix("MIX", bit, INK_DOTS[0], INK_DOTS[1])
+    else:
+        # each cell's brightness (the picture in blocks of a cell), a glyph by it, looked up in the atlas
+        level = _math(b, "POWER", _math(b, "MAXIMUM", b.grey(b.pixelated(source, "%d" % screens.CELL)), 0.0),
+                      1.0 / 2.2)
+        count = len(screens.GLYPHS)
+        index = _math(b, "FLOOR", _math(b, "MULTIPLY", _math(b, "MINIMUM", level, 0.999), float(count)))
+        shift = b.mix("MULTIPLY", 1.0, _math(b, "DIVIDE", index, float(count)), (1.0, 0.0, 0.0, 1.0))
+        uv = b.mix("ADD", 1.0, _image_node(b, cells), shift)
+        lookup = b.node("CompositorNodeMapUV")
+        b.feed(lookup.inputs["Image"], _image_node(b, atlas))
+        b.feed(lookup.inputs["UV"], uv)
+        styled = b.mix("MIX", b.grey(lookup.outputs["Image"]), GREEN_TEXT[0], GREEN_TEXT[1])
+    # the band: 1 at its middle, 0 a band's width either side
+    where = b.node("CompositorNodeValue")
+    _drive(where.outputs[0], "default_value", sweep_expression(first, last, SWEEP_BAND))
+    off = _math(b, "ABSOLUTE", _math(b, "SUBTRACT", b.grey(_image_node(b, sweep)), where.outputs[0]))
+    band = _math(b, "SUBTRACT", 1.0, _math(b, "MINIMUM", _math(b, "DIVIDE", off, SWEEP_BAND), 1.0))
+    band = _math(b, "MINIMUM", _math(b, "MULTIPLY", band, 2.5), 1.0)  # (solid in the middle, soft edges)
+    return b.mix("MIX", band, source, styled)
 
 
 def update_look(scene, style, first, last, dancer=(), color=(1.0, 0.08, 0.03), peak=None):
@@ -594,7 +657,7 @@ def update_look(scene, style, first, last, dancer=(), color=(1.0, 0.08, 0.03), p
     render = scene.render
     key = "%s:%s:%s:%dx%d" % (style, ",".join(sorted(ob.name for ob in dancer)), ",".join("%.3f" % c for c in color),
                               render.resolution_x, render.resolution_y)
-    if style == "PIXEL":  # (its blocks are timed in its nodes' drivers: made anew when the timing changes)
+    if style in ("PIXEL", "DITHER", "ASCII"):  # (timed in its nodes' drivers: made anew when the timing changes)
         peak = first + 0.4 * (last - first) if peak is None else peak
         key += ":%d:%d:%.2f" % (first, last, peak)
     tree = _existing_tree(scene)
@@ -634,6 +697,8 @@ def update_look(scene, style, first, last, dancer=(), color=(1.0, 0.08, 0.03), p
             # (a block she covers a good part of is all hers: solid blocks, as a censor's)
             shape = b.above(b.grey(b.pixelated(b.matte(scene, dancer), size)), 0.3)
             look = b.mix("MIX", shape, source, blocks)
+        elif style in ("DITHER", "ASCII"):  # (1.41) a band sweeping across the picture: in it 1-bit dots / characters
+            look = _sweep_look(scene, b, source, style, first, last)
         else:  # SONG: the dancer painted in ink on blank silk, ink lines round her
             pixels = max(2, int(round(0.004 * scene.render.resolution_x)))
             matte = b.closed(b.matte(scene, dancer), pixels)

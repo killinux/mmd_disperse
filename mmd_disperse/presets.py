@@ -25,7 +25,7 @@ _OFF = dict(
     become_fit=False, become_rise=1.0, become_roar=False, venom_evil_eyes=False, become_swell=False,
     venom_evil_light=1.0, fly_from="AROUND", lock_flash=0.0, plate_awaken=False, seam_glow=0.0,
     grow_horns=False, grow_blades="NONE", grow_plates=False, grow_eyes=0, grow_tail=False, grow_on="OLD",
-    old_bulges=0.0, first_limb="NONE",
+    old_bulges=0.0, first_limb="NONE", splat_motion="TORNADO", glass_enable=False,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -1020,6 +1020,43 @@ PRESETS = (
      dict(_OFF, entrance="POOF", smoke_style="WHITE", arc_enable=True, arc_strike=True, body_grow=2.0,
           impact_enable=True, speed_lines=True, shockwave=True, finale=True, finale_white=0.9,
           glow_color=(1.0, 0.75, 0.4), become_fit=True, become_rise=1.5, become_rise_time=0.6, become_roar=True)),
+    # 1.41: new looks from VFX: splats, blocks, a reaction-diffusion pattern, 1-bit dither and characters
+    ("SPLAT_STORM", "Splat Storm", "Where the edge passes the old outfit breaks into soft round dots of its own "
+                                   "colours swept up round her in a tornado, and the new outfit comes down out of the "
+                                   "storm onto her, from blurred to sharp (Gaussian splats, A$AP Rocky's HELICOPTER)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", exit_style="SPLATS", entrance="SPLATS", splat_motion="TORNADO",
+          edge_glow=False, dot_chance=0.8, dot_size=Height(0.008), dot_flight=Height(0.45), splat_rise=Height(0.5),
+          splat_spin=6.0)),
+    ("SPLAT_RAIN", "Splat Rain", "From the head down the old outfit melts into soft dots of its own colours that fall "
+                                 "like rain, and the new outfit's dots rise from the floor into place",
+     dict(_OFF, path="DOWN", exit_style="SPLATS", entrance="SPLATS", splat_motion="RAIN", edge_glow=False,
+          dot_chance=0.8, dot_size=Height(0.008), dot_flight=Height(0.35), splat_rise=Height(0.6))),
+    ("BLOCK_BUILD", "Block Build", "From the feet up the old outfit goes coarse, then breaks into toy bricks of its "
+                                   "own colours that tumble to the floor and bounce, and the new outfit's bricks fall "
+                                   "into place (积木, Minecraft)",
+     dict(_OFF, path="UP", exit_style="BLOCKS", entrance="BLOCKS", edge_glow=False, dot_chance=0.5,
+          dot_size=Height(0.028), dot_flight=Height(0.35), splat_rise=Height(0.3))),
+    ("CORAL", "Coral Pattern", "Fine coral lines come up over the old outfit in patches from the hands and feet, "
+                               "thicken and join into a sheet, glowing at their rims, and it falls away in flakes "
+                               "(a reaction-diffusion pattern)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", old_surface="CORAL", surface_color=(0.95, 0.5, 0.42),
+          surface_width=Height(0.2), exit_style="FRAGMENTS", frag_glow=True, glow_color=(1.0, 0.45, 0.3))),
+    ("DITHER_WIPE", "1-Bit Wipe", "A band of 1-bit dots sweeps across the picture from corner to corner, and where "
+                                  "it has passed she is in the new outfit (an old screen's ordered dither)",
+     dict(_OFF, path="LEFT_RIGHT", look_style="DITHER", easing="LINEAR", edge_glow=False)),
+    ("ASCII_WIPE", "ASCII Wipe", "A band of green characters sweeps across the picture from corner to corner, and "
+                                 "where it has passed she is in the new outfit",
+     dict(_OFF, path="LEFT_RIGHT", look_style="ASCII", easing="LINEAR", edge_glow=False)),
+    ("LIQUID_GLASS", "Liquid Glass", "Three drops of thick clear glass slide across her with the edge, magnifying and "
+                                     "bending her behind them, running together and splitting again, a rainbow at "
+                                     "their rims (Apple's Liquid Glass of 2025)",
+     dict(_OFF, path="LEFT_RIGHT", glass_enable=True, glass_drops=3, glass_size=Height(0.14), easing="LINEAR",
+          edge_glow=False)),
+    ("MUSCLE_SKIN", "Muscle Then Skin", "From the chest and the hands and feet wet red muscle grows over her, its "
+                                        "fibres running up and down, and the new outfit covers it like skin (a titan's "
+                                        "body forming, synthetic muscles)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN_LIMBS", layer_enable=True, layer_style="MUSCLE",
+          layer_width=Height(0.25), edge_glow=False, impact_enable=True)),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)
@@ -1037,7 +1074,7 @@ WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPAR
                "CHEST_BEAT", "FUMBLE", "SANDEVISTAN", "TERASTAL", "MINI_ARMOR", "FRUIT_ARMOR", "SAINT_CLOTH", "GARO",
                "BABYLON", "SYMPHOGEAR", "AWAKENING", "FLASH_STEP", "FINGER_GUN", "BELT_PULL", "CHAINSAW",
                "ATOMIC", "TITAN"}
-REFRACTION = {"ICE", "OPTICAL_CAMO"}  # presets with clear ice or optical camouflage: EEVEE's raytracing (screen
+REFRACTION = {"ICE", "OPTICAL_CAMO", "LIQUID_GLASS"}  # presets with clear ice or optical camouflage: EEVEE's raytracing (screen
 # space refraction before 4.2) goes on
 
 

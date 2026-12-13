@@ -49,7 +49,7 @@ INNER = "MMDD Inner"
 P_INNER = "mmd_disperse_inner"
 LAYER = "MMDD Layer"
 P_LAYER = "mmd_disperse_layer"
-LAYER_REVISION = 6  # bumped when the undersuit's nodes change (1.29: the snap back, the roaring mouth; 1.31: the goo
+LAYER_REVISION = 7  # bumped when the undersuit's nodes change (1.41: the muscle; 1.29: the snap back, the roaring mouth; 1.31: the goo
 # streaming in as it snaps back; 1.33: the face's lips round the eyes, rounded glossy teeth, the jaw dropping; 1.35: the
 # split mask's opening up to her brow; 1.37: the eyes turning evil): made again
 RETRACT_FLOW = 0.55  # 1.31: the goo's smears and veins come this share of the way in to her chest as it snaps back
@@ -66,7 +66,8 @@ SWALLOW_GLOSS = (0.12, 0.6)  # its roughness and specular (under a clear coat)
 SURFACE = "MMDD Surface"
 P_SURFACE = "mmd_disperse_surface"  # the style the surface nodes were made for
 SURFACE_STYLES = ("VEINS", "FROST", "CHAR", "INK", "STONE", "GOLD", "SILK", "CODE", "PAPERCUT", "TATTOO", "LED",
-                  "EPAPER", "GEM")
+                  "EPAPER", "GEM", "CORAL")
+CORAL_TILE = 10.0  # (1.41) the reaction-diffusion pattern repeats every this many surface cells
 P_SURFACE_BLEND = "mmd_disperse_surface_blend"  # blend mode to put back once the paper cut is gone (before 4.2)
 CODE_ROW = 1.4  # a glyph of the digital rain is this many times as tall as it is wide
 PAINT = "MMDD Paint"
@@ -1646,9 +1647,18 @@ def add_layer(mat):
     eyed, split = _symbiote_face(nt, rest.outputs["Vector"], goo.outputs[0], x - 2000, y - 2600, goo)
     style = _new(nt, "ShaderNodeValue", LAYER + " Style", x - 300, y - 500)
     pick = _new(nt, "ShaderNodeMixShader", LAYER + " Pick", x - 50, y - 300)
-    nt.links.new(style.outputs[0], pick.inputs[0])
+    nt.links.new(_math(nt, LAYER, "MINIMUM", style.outputs[0], 1.0, x=x - 150, y=y - 500), pick.inputs[0])
     nt.links.new(bsdf.outputs[0], pick.inputs[1])
     nt.links.new(eyed, pick.inputs[2])
+    # (1.41) Style 2: red muscle, its fibres running up and down the body
+    muscle = _muscle_shader(nt, LAYER + " Muscle", rest.outputs["Vector"], x - 300, y - 1600)
+    if alpha is not None:
+        nt.links.new(alpha, muscle.inputs["Alpha"])
+    meat = _new(nt, "ShaderNodeMixShader", LAYER + " Pick Muscle", x + 100, y - 300)
+    nt.links.new(_math(nt, LAYER, "GREATER_THAN", style.outputs[0], 1.5, x=x - 150, y=y - 650), meat.inputs[0])
+    nt.links.new(pick.outputs[0], meat.inputs[1])
+    nt.links.new(muscle.outputs[0], meat.inputs[2])
+    pick = meat
     # (1.27) Stay 1: the undersuit never turns into the final look (what shows of the new outfit has been reached)
     stay = _new(nt, "ShaderNodeValue", LAYER + " Stay", x - 900, y + 350)
     stay.outputs[0].default_value = 0.0
@@ -1951,8 +1961,35 @@ def _face_clock(sock, expression, mask=None):
         clock.drive(sock, "default_value", expression, mask)
 
 
+def _muscle_shader(nt, prefix, rest, x, y):
+    """(1.41) Wet red muscle: fibres running up and down the body (a noise on the rest position squeezed along its
+    height, so its streaks run up and down; `prefix` + " Fibres" sized by update_layer), darker between them, raised a
+    little, a few pale tendon streaks. Returns the BSDF node."""
+    squeeze = _new(nt, "ShaderNodeVectorMath", prefix + " Squeeze", x - 1200, y, operation="MULTIPLY")
+    nt.links.new(rest, squeeze.inputs[0])
+    squeeze.inputs[1].default_value = (1.0, 1.0, 0.12)
+    fibres = _new(nt, "ShaderNodeTexNoise", prefix + " Fibres", x - 1000, y, noise_dimensions="3D")
+    nt.links.new(squeeze.outputs[0], fibres.inputs["Vector"])
+    fibres.inputs["Detail"].default_value = 3.0
+    lines = _smooth_node(nt, prefix + " Lines", fibres.outputs[0], 0.42, 0.62, x - 800, y)
+    tendon = _new(nt, "ShaderNodeTexNoise", prefix + " Tendons", x - 1000, y - 350, noise_dimensions="3D")
+    nt.links.new(squeeze.outputs[0], tendon.inputs["Vector"])
+    tendon.inputs["Detail"].default_value = 1.0
+    pale = _smooth_node(nt, prefix + " Pale", tendon.outputs[0], 0.68, 0.74, x - 800, y - 350)
+    red = _lerp(nt, (0.16, 0.01, 0.012), (0.55, 0.045, 0.04), lines, prefix + " Red", x - 600, y)
+    color = _lerp(nt, red, (0.8, 0.68, 0.6), pale, prefix + " Color", x - 400, y)
+    bump = _new(nt, "ShaderNodeBump", prefix + " Bump", x - 400, y - 300)
+    bump.inputs["Strength"].default_value = 0.45
+    nt.links.new(lines, bump.inputs["Height"])
+    bsdf = _new(nt, "ShaderNodeBsdfPrincipled", prefix + " BSDF", x - 150, y)
+    nt.links.new(color, bsdf.inputs["Base Color"])
+    _set_input(bsdf, ("Roughness",), 0.27)
+    nt.links.new(bump.outputs[0], bsdf.inputs["Normal"])
+    return bsdf
+
+
 def update_layer(mat, color, glow_color, lines, cell, goo=None, eyes=None, stay=False, retract=None, mask=None,
-                 evil=None):
+                 evil=None, muscle=False):
     """Undersuit colour, colour and brightness of its lines, cell size in object units; `goo` = (colour, smear size,
     metallic, sheen, pulse) for the symbiote's goo instead, and with it `eyes` = (left centre, right centre, the axis
     from the left to the right, the eye distance, clock) for the symbiote's face on it (None: none). The clock is a
@@ -1974,7 +2011,11 @@ def update_layer(mat, color, glow_color, lines, cell, goo=None, eyes=None, stay=
         cells.inputs["Scale"].default_value = 1.0 / max(cell, 1e-6)
     style = nodes.get(LAYER + " Style")
     if style is not None:
-        style.outputs[0].default_value = 0.0 if goo is None else 1.0
+        style.outputs[0].default_value = 2.0 if muscle else (0.0 if goo is None else 1.0)
+    for name, scale in ((" Muscle Fibres", 2.5), (" Muscle Tendons", 0.6)):  # (1.41)
+        node = nodes.get(LAYER + name)
+        if node is not None:
+            node.inputs["Scale"].default_value = scale / max(cell, 1e-6)
     if nodes.get(LAYER + " Stay") is not None:
         nodes[LAYER + " Stay"].outputs[0].default_value = 1.0 if stay else 0.0
     if goo is not None:
@@ -3155,6 +3196,48 @@ def _tattoo(nt, near, rest, x, y):
     return fac, shader
 
 
+def _coral(nt, near, rest, x, y):
+    """(1.41) Reaction-diffusion lines (pattern.py: a maze grown by the Gray-Scott model, box-projected on the rest
+    position): thin lines come up in patches ahead of the edge, thicken and join into a sheet as it comes (the
+    threshold falls as it nears), their rims glowing in the glow colour; the lines in the surface colour. Returns
+    (factor, shader)."""
+    from . import pattern
+
+    m = _shader_math(nt, SURFACE + " Coral")
+    coord = _new(nt, "ShaderNodeVectorMath", SURFACE + " Coral Scale", x - 1500, y, operation="SCALE")
+    nt.links.new(rest, coord.inputs[0])
+    coord.inputs[3].default_value = 1.0
+    tex = _new(nt, "ShaderNodeTexImage", SURFACE + " Coral Pattern", x - 1300, y, projection="BOX",
+               interpolation="Linear")
+    tex.image = pattern.ensure_image()
+    tex.projection_blend = 0.35
+    nt.links.new(coord.outputs[0], tex.inputs["Vector"])
+    value = m("ADD", tex.outputs["Color"], 0.0, x=x - 1100, y=y)  # (its grey value)
+    patches = _new(nt, "ShaderNodeTexNoise", SURFACE + " Patches", x - 1300, y + 400, noise_dimensions="3D")
+    nt.links.new(rest, patches.inputs["Vector"])
+    patches.inputs["Detail"].default_value = 2.0
+    reach = m("SUBTRACT", m("MULTIPLY", near, 1.25, x=x - 1100, y=y + 300),
+              m("MULTIPLY", m("SUBTRACT", patches.outputs[0], 0.5, x=x - 1100, y=y + 500), 0.7, x=x - 900, y=y + 500),
+              x=x - 700, y=y + 350)
+    level = m("SUBTRACT", 1.0, reach, x=x - 500, y=y + 350)
+    lines = _smooth_node(nt, SURFACE + " Coral Lines", value, m("SUBTRACT", level, 0.06, x=x - 300, y=y + 450),
+                         m("ADD", level, 0.03, x=x - 300, y=y + 300), x - 100, y + 200)
+    fac = m("MULTIPLY", lines, m("GREATER_THAN", near, 0.001, x=x - 100, y=y + 500), x=x + 100, y=y + 300,
+            clamp=True)
+    rim = m("MULTIPLY", m("MULTIPLY", lines, m("SUBTRACT", 1.0, lines, x=x + 100, y=y - 100), x=x + 300, y=y - 100),
+            4.0, x=x + 500, y=y - 100)
+    color = _new(nt, "ShaderNodeRGB", SURFACE + " Coral Color", x + 300, y - 400)
+    glow = _new(nt, "ShaderNodeRGB", SURFACE + " Coral Glow", x + 300, y - 600)
+    shader = _new(nt, "ShaderNodeBsdfPrincipled", SURFACE + " Coral BSDF", x + 700, y - 400)
+    nt.links.new(color.outputs[0], shader.inputs["Base Color"])
+    shader.inputs["Roughness"].default_value = 0.45
+    emission = shader.inputs.get("Emission Color") or shader.inputs.get("Emission")
+    nt.links.new(glow.outputs[0], emission)
+    nt.links.new(m("MULTIPLY", rim, m("MULTIPLY_ADD", near, 3.0, 0.5, x=x + 500, y=y - 800), x=x + 700, y=y - 800),
+                 shader.inputs["Emission Strength"])
+    return fac, shader
+
+
 LED_PATTERN_FRAMES = 12  # 1.13, the LED screen: frames each of its pictures shows for
 
 
@@ -3346,7 +3429,7 @@ def add_surface(mat, style):
                 attribute_type="GEOMETRY", attribute_name=ATTR_REST).outputs["Vector"]
     make = {"VEINS": _veins, "FROST": _frost, "CHAR": _char, "INK": _ink, "STONE": _stone, "GOLD": _gold,
             "SILK": _silk, "CODE": _code_rain, "PAPERCUT": _papercut, "TATTOO": _tattoo, "LED": _led,
-            "EPAPER": _epaper, "CAMO": _camo, "GEM": _gem}[style]
+            "EPAPER": _epaper, "CAMO": _camo, "GEM": _gem, "CORAL": _coral}[style]
     fac, shader = make(nt, near, rest, x, y)
     alpha = _alpha_source(nt)
     if alpha is not None:  # cut-outs stay see-through
@@ -3385,7 +3468,13 @@ def update_surface(mat, color, glow_color, cell, metallic=0.0, clarity=0.0, code
         node = nodes.get(SURFACE + name)
         if node is not None:
             node.inputs["Scale"].default_value = scale / max(cell, 1e-6)
-    for name in (" Stone Color", " Silk Color", " Paper Color", " Tattoo Color", " Gem Color"):
+    coral = nodes.get(SURFACE + " Coral Scale")  # 1.41
+    if coral is not None:
+        coral.inputs[3].default_value = 1.0 / max(CORAL_TILE * cell, 1e-6)
+    coral_glow = nodes.get(SURFACE + " Coral Glow")
+    if coral_glow is not None:
+        coral_glow.outputs[0].default_value = tuple(glow_color) + (1.0,)
+    for name in (" Stone Color", " Silk Color", " Paper Color", " Tattoo Color", " Gem Color", " Coral Color"):
         node = nodes.get(SURFACE + name)
         if node is not None:
             node.outputs[0].default_value = tuple(color) + (1.0,)
@@ -8898,3 +8987,84 @@ def update_growth_material(bone, glow, eye):
     nodes["MMDD_Glow"].outputs[0].default_value = tuple(glow) + (1.0,)
     nodes["MMDD_Eye"].outputs[0].default_value = tuple(eye) + (1.0,)
     mat.diffuse_color = tuple(bone) + (1.0,)
+
+
+# --- 1.41, the splat storm's dots and the blocks (node_groups._dots)
+SPLAT_MATERIAL = "MMD Disperse Splat"
+BLOCK_MATERIAL = "MMD Disperse Block"
+SPLAT_SOFT = 5.0  # how soft a dot is: its light falls off as exp(-SPLAT_SOFT r^2) from its middle (r 1 at the rim)
+
+
+def ensure_splat_material():
+    """A splat: the outfit's colour there (ATTR_RGB on the instance), unlit as a splat's light is baked in, see-through
+    towards its rim (a gaussian on the square's own coordinates, ATTR_DOT_UV) and as it fades (ATTR_DOT x)."""
+    from .node_groups import ATTR_DOT, ATTR_DOT_UV, ATTR_RGB
+
+    mat, nt, out = _fresh(SPLAT_MATERIAL)
+    if mat is None:
+        return bpy.data.materials[SPLAT_MATERIAL]
+    s = _Nodes(nt)
+    m = s.math
+    uv = s.attribute(ATTR_DOT_UV, -1400, 0).outputs["Vector"]
+    soft = m("EXPONENT", m("MULTIPLY", s.vmath("DOT_PRODUCT", uv, uv, x=-1200, y=0), -SPLAT_SOFT, x=-1000, y=0),
+             x=-800, y=0)
+    show = s.split(s.attribute(ATTR_DOT, -1400, -300, kind="INSTANCER").outputs["Vector"], -1200, -300)[0]
+    alpha = m("MULTIPLY", soft, show, x=-600, y=-100)
+    color = s.attribute(ATTR_RGB, -1400, 300, kind="INSTANCER").outputs["Color"]
+    emit = s.emission(color, 1.0, -400, 300)
+    clear = s.node("ShaderNodeBsdfTransparent", -400, 100)
+    nt.links.new(s.mix_shader(alpha, clear.outputs[0], emit, 0, 200), out.inputs["Surface"])
+    _blended(mat)
+    if hasattr(mat, "shadow_method"):
+        mat.shadow_method = "NONE"
+    mat.use_backface_culling = False
+    mat.diffuse_color = (0.8, 0.8, 0.8, 0.5)
+    return mat
+
+
+def ensure_block_material():
+    """A toy brick: the outfit's colour there (ATTR_RGB on the instance), glossy plastic."""
+    from .node_groups import ATTR_RGB
+
+    mat, nt, out = _fresh(BLOCK_MATERIAL)
+    if mat is None:
+        return bpy.data.materials[BLOCK_MATERIAL]
+    s = _Nodes(nt)
+    color = s.attribute(ATTR_RGB, -800, 200, kind="INSTANCER").outputs["Color"]
+    nt.links.new(s.principled(0, 0, color=color, roughness=0.28), out.inputs["Surface"])
+    mat.diffuse_color = (0.8, 0.2, 0.2, 1.0)
+    return mat
+
+
+GLASS_MATERIAL = "MMD Disperse Glass"
+
+
+def ensure_glass_material():
+    """(1.41) The liquid glass lens: thick clear glass (fully transmissive, IOR 1.45, smooth) that EEVEE refracts
+    through as it does the clear ice (_refraction), a thin rainbow glowing round its rim where it is seen edge-on (3.6
+    has no dispersion: this stands in for it)."""
+    mat, nt, out = _fresh(GLASS_MATERIAL)
+    if mat is None:
+        return bpy.data.materials[GLASS_MATERIAL]
+    s = _Nodes(nt)
+    m = s.math
+    facing = s.node("ShaderNodeLayerWeight", -1200, 300)
+    facing.inputs["Blend"].default_value = 0.2
+    rim = m("POWER", facing.outputs["Facing"], 3.0, x=-1000, y=300)
+    rainbow = s.ramp(m("FRACT", m("MULTIPLY", facing.outputs["Facing"], 1.7, x=-1000, y=100), x=-800, y=100),
+                     [(0.0, (1.0, 0.2, 0.2)), (0.2, (1.0, 0.9, 0.2)), (0.4, (0.2, 1.0, 0.4)), (0.6, (0.2, 0.7, 1.0)),
+                      (0.8, (0.6, 0.3, 1.0)), (1.0, (1.0, 0.2, 0.6))], -600, 100)
+    bsdf = s.node("ShaderNodeBsdfPrincipled", -200, 0)
+    bsdf.inputs["Base Color"].default_value = (0.95, 0.98, 1.0, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.0
+    bsdf.inputs["IOR"].default_value = 1.45
+    _set_input(bsdf, ("Transmission Weight", "Transmission"), 1.0)
+    emission = bsdf.inputs.get("Emission Color") or bsdf.inputs.get("Emission")
+    nt.links.new(rainbow, emission)
+    nt.links.new(m("MULTIPLY", rim, 0.8, x=-600, y=-200), bsdf.inputs["Emission Strength"])
+    nt.links.new(bsdf.outputs[0], out.inputs["Surface"])
+    _refraction(mat, True)
+    if hasattr(mat, "shadow_method"):
+        mat.shadow_method = "NONE"
+    mat.diffuse_color = (0.8, 0.9, 1.0, 0.3)
+    return mat

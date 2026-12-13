@@ -7392,6 +7392,181 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.40 checks")
 
+    # --- 1.41: new looks from VFX: the splat storm (the outfits as soft dots of their own colours in a storm), the blocks,
+    # the coral (reaction-diffusion) surface, the 1-bit dither and ASCII wipes, the muscle undersuit, the liquid glass
+    from mmd_disperse import colors as colors41_, glass as glass41_, pattern as pattern41_, screens as screens41_
+
+    saved41_ = {p_.identifier: plain32_(getattr(s, p_.identifier)) for p_ in s.bl_rna.properties
+                if not p_.is_readonly and p_.type not in ("POINTER", "COLLECTION")
+                and p_.identifier not in ("rna_type", "name")}
+    camera41_ = scene.camera
+    if camera41_ is None:
+        camera41_ = bpy.data.objects.new("MMDD Test Camera 41", bpy.data.cameras.new("MMDD Test Camera 41"))
+        scene.collection.objects.link(camera41_)
+        camera41_.location = (0.0, -3.0 * height, 0.55 * height)
+        camera41_.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        scene.camera = camera41_
+
+    def drawn41_(obs_):
+        """{object name: [instance world positions]} of what `obs_` draw as instances now."""
+        deps_ = bpy.context.evaluated_depsgraph_get()
+        names_ = {ob_.name for ob_ in obs_}
+        out_ = {}
+        for inst_ in deps_.object_instances:
+            if inst_.is_instance and inst_.parent is not None and inst_.parent.original.name in names_:
+                out_.setdefault(inst_.parent.original.name, []).append(tuple(inst_.matrix_world.translation))
+        return out_
+
+    s.path, s.seeds, s.easing = "SURFACE", "ORIGIN", "LINEAR"
+    s.exit_style, s.entrance, s.splat_motion = "SPLATS", "SPLATS", "TORNADO"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.41: built the splat storm")
+    rgb41_ = []
+    for ob_ in base.meshes + target.meshes:
+        attr_ = ob_.data.attributes.get(colors41_.ATTR_RGB)
+        if attr_ is None or attr_.domain != "FACE":
+            rgb41_ = None
+            break
+        v_ = np.zeros(len(attr_.data) * 4, dtype=np.float32)
+        attr_.data.foreach_get("color", v_)
+        rgb41_.append(v_.reshape(-1, 4)[:, :3])
+    flat41_ = np.concatenate(rgb41_) if rgb41_ else np.zeros((0, 3))
+    check(rgb41_ is not None and len(flat41_) and flat41_.min() >= 0.0 and flat41_.max() <= 1.0
+          and len(np.unique(np.round(flat41_, 2), axis=0)) > 5,
+          "each face's own colour on both outfits (%d colours)" % len(np.unique(np.round(flat41_, 2), axis=0)))
+    meshes41_ = base.meshes + target.meshes
+    scene.frame_set(s.frame_start)
+    start41_ = drawn41_(base.meshes)
+    f_mid41_ = int(round(0.5 * (s.frame_start + s.frame_end)))
+    scene.frame_set(f_mid41_)
+    mid_old41_ = sum(len(v_) for v_ in drawn41_(base.meshes).values())
+    mid_new41_ = sum(len(v_) for v_ in drawn41_(target.meshes).values())
+    check(not start41_ and mid_old41_ > 100 and mid_new41_ > 100,
+          "no dots at the start; half way the old outfit's (%d) going and the new one's (%d) coming"
+          % (mid_old41_, mid_new41_))
+    places41_ = {}
+    for motion_ in ("TORNADO", "RAIN", "BURST"):
+        s.splat_motion = motion_
+        scene.frame_set(f_mid41_ + 1)
+        scene.frame_set(f_mid41_)
+        pts_ = np.array([p_ for v_ in drawn41_(base.meshes).values() for p_ in v_])
+        places41_[motion_] = pts_.mean(axis=0) if len(pts_) else None
+    check(all(v_ is not None for v_ in places41_.values())
+          and places41_["TORNADO"][2] > places41_["RAIN"][2] + 0.01 * height
+          and np.linalg.norm(places41_["BURST"] - places41_["RAIN"]) > 0.01 * height,
+          "the storm carries the dots up, the rain lets them fall, the burst throws them out (mean heights %s)"
+          % {k_: round(float(v_[2]) / height, 3) for k_, v_ in places41_.items() if v_ is not None})
+    s.splat_motion = "TORNADO"
+    s.exit_style, s.entrance = "BLOCKS", "BLOCKS"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.41: built the blocks")
+    scene.frame_set(f_mid41_)
+    cell41_ = s.dot_size
+    landing41_ = []
+    for ob_ in target.meshes:
+        to_local_ = ob_.matrix_world.inverted()
+        for p_ in drawn41_([ob_]).get(ob_.name, []):
+            q_ = to_local_ @ Vector(p_)
+            landing41_.append((q_.x, q_.y))
+    cell_local41_ = cell41_ / max(target.meshes[0].matrix_world.to_scale().x, 1e-9) if target.meshes else cell41_
+    off41_ = np.abs(np.mod(np.array(landing41_) / cell_local41_, 1.0) - 0.5) if landing41_ else np.ones((1, 2))
+    check(len(landing41_) > 20 and float(off41_.max()) < 0.02,
+          "the new outfit's bricks (%d) fall straight down onto their grid (%.3f of a cell off at most)"
+          % (len(landing41_), float(off41_.max())))
+    scene.frame_set(s.frame_end + 200)
+    check(not drawn41_(base.meshes), "no bricks of the old outfit left at the end")
+    s.exit_style, s.entrance = "SHRINK", "GROW"
+    mask41_ = s.mask
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}
+          and not any(ob_.data.attributes.get(colors41_.ATTR_RGB) for ob_ in meshes41_),
+          "no dots: the face colours taken off again")
+
+    v41_ = pattern41_.grow(size=32, steps=400)
+    check(v41_.shape == (32, 32) and 0.0 <= float(v41_.min()) and float(v41_.max()) < 1.0 and float(v41_.std()) > 0.01,
+          "the Gray-Scott pattern grows stripes (%.3f .. %.3f)" % (float(v41_.min()), float(v41_.max())))
+    s.old_surface = "CORAL"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.41: built the coral surface")
+    img41_ = bpy.data.images.get(pattern41_.IMAGE)
+    coral41_ = [m_ for ob_ in base.meshes for m_ in effect._glow_materials(ob_, s)
+                if m_.node_tree and m_.node_tree.nodes.get(materials.SURFACE + " Coral Pattern")]
+    check(img41_ is not None and tuple(img41_.size) == (pattern41_.SIZE, pattern41_.SIZE)
+          and img41_.packed_file is not None and coral41_,
+          "the pattern made once and packed, the coral on %d materials of the old outfit" % len(coral41_))
+    s.old_surface = "NONE"
+
+    b41_ = screens41_.bayer(8)
+    check(sorted(np.round(b41_.ravel() * 64 - 0.5).astype(int).tolist()) == list(range(64)),
+          "the ordered dither's 8 x 8 thresholds are each level once")
+    atlas41_ = screens41_.atlas_pixels(scale=2)
+    side41_ = 16
+    inks41_ = [float(atlas41_[:, k_ * side41_:(k_ + 1) * side41_].sum()) for k_ in range(len(screens41_.GLYPHS))]
+    check(inks41_[0] == 0.0 and inks41_[-1] > inks41_[1] > 0.0, "the glyphs go from blank to dense: %s"
+          % [int(v_) for v_ in inks41_])
+    res41_ = (scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage)
+    scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = 120, 240, 100
+    s.path = "LEFT_RIGHT"
+    for look_ in ("DITHER", "ASCII"):
+        s.look_style = look_
+        check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.41: built with the %s look" % look_)
+        tree_ = scene.node_tree
+        kinds_ = {n_.bl_idname for n_ in tree_.nodes if n_.name.startswith(compositor.LOOK)} if tree_ else set()
+        imgs_ = [bpy.data.images.get(n_) for n_ in (screens41_.BAYER, screens41_.CELLS, screens41_.SWEEP)]
+        check(all(i_ is not None and tuple(i_.size) == (120, 240) for i_ in imgs_)
+              and "CompositorNodeImage" in kinds_ and (look_ == "DITHER" or "CompositorNodeMapUV" in kinds_),
+              "%s: its pictures the render's size, %d kinds of nodes" % (look_.lower(), len(kinds_)))
+    expr41_ = compositor.sweep_expression(10, 50, 0.2)
+    check(abs(eval(expr41_, {"frame": 10, "min": min, "max": max}) + 0.2) < 1e-6
+          and abs(eval(expr41_, {"frame": 50, "min": min, "max": max}) - 1.2) < 1e-6,
+          "the band sweeps from before the first corner to past the far one")
+    s.look_style = "NONE"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}
+          and not any(n_.name.startswith(compositor.LOOK) for n_ in (scene.node_tree.nodes if scene.node_tree else [])),
+          "the look taken out again")
+    scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = res41_
+
+    s.layer_enable, s.layer_style = True, "MUSCLE"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.41: built with the muscle undersuit")
+    meat41_ = [m_ for ob_ in target.meshes for m_ in effect._glow_materials(ob_, s)
+               if m_.node_tree and m_.node_tree.nodes.get(materials.LAYER + " Muscle BSDF")]
+    styled41_ = all(m_.node_tree.nodes[materials.LAYER + " Style"].outputs[0].default_value == 2.0 for m_ in meat41_)
+    check(meat41_ and styled41_, "the muscle on %d materials of the new outfit, style 2" % len(meat41_))
+    s.layer_enable, s.layer_style = False, "NANO"
+
+    s.path, s.glass_enable, s.glass_drops = "LEFT_RIGHT", True, 3
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.41: built the liquid glass")
+    gl41_ = glass41_.objects(s.mask)
+    check(len(gl41_) == 1, "one glass object")
+    scene.frame_set(s.frame_start)
+    at_start41_ = len(evaluated_positions(gl41_[0])) if gl41_ else -1
+    scene.frame_set(f_mid41_)
+    at_mid41_ = len(evaluated_positions(gl41_[0])) if gl41_ else -1
+    check(at_start41_ == 0 and at_mid41_ > 50, "the drops: none at the start, %d points half way" % at_mid41_)
+    s.path = "SURFACE"
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"} and not glass41_.objects(s.mask),
+          "no glass without a sweeping edge")
+    s.glass_enable = False
+
+    for key_, test_ in (("SPLAT_STORM", lambda: s.exit_style == "SPLATS" and s.entrance == "SPLATS"),
+                        ("SPLAT_RAIN", lambda: s.splat_motion == "RAIN" and s.path == "DOWN"),
+                        ("BLOCK_BUILD", lambda: s.exit_style == "BLOCKS" and s.entrance == "BLOCKS"),
+                        ("CORAL", lambda: s.old_surface == "CORAL"),
+                        ("DITHER_WIPE", lambda: s.look_style == "DITHER"),
+                        ("ASCII_WIPE", lambda: s.look_style == "ASCII"),
+                        ("LIQUID_GLASS", lambda: s.glass_enable and "LIQUID_GLASS" in presets.REFRACTION),
+                        ("MUSCLE_SKIN", lambda: s.layer_enable and s.layer_style == "MUSCLE")):
+        check(bpy.ops.mmd_disperse.apply_preset(preset=key_) == {"FINISHED"} and test_(),
+              "1.41 preset %s sets what it says" % key_)
+    mask_was41_ = s.mask
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not glass41_.objects(mask_was41_)
+          and not any(ob_.data.attributes.get(colors41_.ATTR_RGB) for ob_ in meshes41_),
+          "1.41: removed, no face colours or glass left")
+    for key_, value_ in saved41_.items():
+        if plain32_(getattr(s, key_)) != value_:
+            try:
+                setattr(s, key_, value_)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.41 checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature
@@ -7633,6 +7808,13 @@ def run():
                   and len(pack_presets_.objects(s.mask)) == 1, "%s preset: part by part out of a pack" % key)
         if key == "AWAKENING":
             check(s.plates and s.plate_awaken and s.seam_glow > 0.0, "awakening preset: plates, awake, seam light")
+        if key in ("SPLAT_STORM", "SPLAT_RAIN", "BLOCK_BUILD"):  # (1.41)
+            from mmd_disperse import colors as colors_presets_
+            check(all(ob_.data.attributes.get(colors_presets_.ATTR_RGB) is not None for ob_ in base.meshes),
+                  "%s preset: the old outfit's face colours" % key)
+        if key == "LIQUID_GLASS":
+            from mmd_disperse import glass as glass_presets_
+            check(len(glass_presets_.objects(s.mask)) == 1, "liquid glass preset: the drops")
         if key in ("DEMON_HORNS", "GHOUL", "CHAINSAW", "ATOMIC", "HUNDRED_EYES"):  # (1.40)
             from mmd_disperse import growth as growth_presets_
             check(len(growth_presets_.objects(s.mask)) == 1, "%s preset: something grows out of her" % key)

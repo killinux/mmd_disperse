@@ -516,12 +516,12 @@ def vertex_parts(ob):
     return out
 
 
-def part_distances(meshes, height, order="UP"):
+def part_distances(meshes, height, order="UP", turns=None):
     """Body part by body part (PARTS, 1.39): every vertex in the turn of its part (vertex_parts), the parts in turn from
     the feet up (by how high each is in the rest pose), from the head down, or the hands and feet first (LIMBS), each
     part's turn PART_SLOT of the model height of the front's way: its own vertices across PART_SPREAD of it (from its
     bottom up, from its top down going down), a pause after. A vertex no bone moves goes with the nearest one that
-    has a part; with none at all, a sweep up."""
+    has a part; with none at all, a sweep up. `turns` (1.50, a dict) is filled with {part: its turn, from 0}."""
     from mathutils.kdtree import KDTree
 
     points = [rest_points_world(ob) for ob in meshes]
@@ -543,6 +543,8 @@ def part_distances(meshes, height, order="UP"):
         rank = {label: k for k, label in enumerate(ranked)}
     used = sorted(set(rank.values()))
     turn = {label: used.index(rank[label]) for label in span}
+    if turns is not None:
+        turns.update(turn)
     slot = PART_SLOT * max(height, 1e-6)
     out = []
     for p, labels in zip(points, parts):

@@ -176,6 +176,18 @@ class Track:
         # 1.39: which way the lower body faces (the waist's twist against the upper body)
         self.lower_facing = np.full((count, 3), np.nan)
 
+    def after(self, first):
+        """(1.50) The track from its row `first` on."""
+        def cut(value):
+            if isinstance(value, dict):
+                return {key: cut(v) for key, v in value.items()}
+            return value[first:] if isinstance(value, np.ndarray) else value
+
+        out = Track(())
+        for name, value in vars(self).items():
+            setattr(out, name, cut(value))
+        return out
+
     def mouth(self, height):
         return self.eyes - self.up * (MOUTH_DOWN * height) + self.front * (FACE_FRONT * height)
 
@@ -897,6 +909,20 @@ def find(track, kind, height, fps):
     if kind == "BELT":
         return _belt(track, height, fps)
     return None
+
+
+def find_late(track, kind, height, fps, least):
+    """(1.50) As find: the first `kind` of move at frame `least` or later; when there is none, the last before it."""
+    best, first = None, 0
+    while first < len(track.frames):
+        hit = find(track.after(first), kind, height, fps)
+        if hit is None:
+            break
+        best = (first + hit[0], hit[1])
+        if track.frames[best[0]] >= least:
+            break
+        first = best[0] + 1
+    return best
 
 
 def start_points(armature, parts):

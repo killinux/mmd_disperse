@@ -3,7 +3,7 @@ import fnmatch
 import bpy
 from bpy.app.translations import pgettext_iface as iface_
 
-from . import beats, chain, effect
+from . import beats, chain, effect, motion
 from .model import find_armature
 
 
@@ -86,7 +86,13 @@ class MMDDISPERSE_PT_main(_Panel, bpy.types.Panel):
             col.prop(s, "print_layers")
             col.prop(s, "print_supports")
             col.prop(s, "print_lasers")
+        if s.path == "PARTS":  # (1.50)
+            col.prop(s, "part_beats")
+            if s.part_beats and not (s.beat_sync and beats.beat_object() is not None):
+                col.label(text="Find the beats first", icon="INFO")
         col.prop(s, "trigger")
+        if s.trigger in motion.MOMENTS:
+            col.prop(s, "trigger_at")  # (1.50)
         if s.trigger != "NONE" and s.mask is not None and "mmd_disperse_trigger" in s.mask:
             found = float(s.mask["mmd_disperse_trigger"])
             if found >= 0.0:
@@ -350,6 +356,7 @@ class MMDDISPERSE_PT_impact(_Panel, bpy.types.Panel):
         s = context.scene.mmd_disperse
         layout.active = s.impact_enable
         layout.prop(s, "impact_frames")
+        layout.prop(s, "impact_shake")  # (1.50)
         layout.operator("mmd_disperse.add_impact", icon="NODE_COMPOSITING")
         col = layout.column()
         col.prop(s, "speed_lines")
@@ -562,6 +569,7 @@ class MMDDISPERSE_PT_camera(_Panel, bpy.types.Panel):
                              translate=False, icon="INFO")
             else:
                 layout.label(text=iface_("Big moment at frame %d") % at, translate=False, icon="TIME")
+        layout.prop(s, "cue_markers")  # (1.50)
         layout.prop(s, "shot_enable")
         col = layout.column()
         col.active = s.shot_enable
@@ -689,6 +697,10 @@ class MMDDISPERSE_PT_entrance(_Panel, bpy.types.Panel):
             col.prop(s, "lock_flash")
             col.prop(s, "lock_sparks")  # (1.44)
             col.prop(s, "lock_shake")
+            col.prop(s, "lock_steam")  # (1.50)
+            sub = col.column(align=True)
+            sub.active = s.lock_steam > 0
+            sub.prop(s, "lock_steam_size")
             sub = col.column(align=True)
             sub.active = s.fly_from != "HINGE"
             sub.prop(s, "land_moves")
@@ -788,6 +800,7 @@ class MMDDISPERSE_PT_undersuit(_Panel, bpy.types.Panel):
         layout.prop(s, "layer_style")
         col = layout.column(align=True)
         col.prop(s, "layer_width")
+        col.prop(s, "layer_wait")  # (1.50)
         if s.layer_style == "GOO":
             layout.label(text="Uses the goo color of the symbiote", icon="INFO")
             return
@@ -879,6 +892,11 @@ class MMDDISPERSE_PT_venom(_Panel, bpy.types.Panel):
         sub = layout.column()
         sub.active = s.venom_roar or s.venom_back > 0
         sub.prop(s, "venom_inertia")
+        sub = layout.column()  # (1.50)
+        sub.active = s.venom_back > 0
+        sub.prop(s, "venom_whip")
+        if s.venom_back > 0 and s.venom_whip > 0.0 and not (s.beat_sync and beats.beat_object() is not None):
+            sub.label(text="Find the beats first", icon="INFO")
         # (1.30: the patterns are wildcards - the default "*face*" locks her face too)
         if s.venom_eyes and s.use_lock and any(fnmatch.fnmatchcase(name, p.strip().lower())
                                                for p in s.lock_patterns.split(";") if p.strip()

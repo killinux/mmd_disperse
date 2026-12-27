@@ -199,6 +199,8 @@ def _cut(context, ob, probe):
         try:
             vertex = _int_values(me.attributes, ATTR_VERTEX, len(me.vertices))
             island = _int_values(me.attributes, ATTR_ISLAND, len(me.vertices))
+            if island is not None:  # (1.50: an island is named by its first point now: numbered from 0 here)
+                island = np.unique(island, return_inverse=True)[1]
             corner = _int_values(me.attributes, ATTR_CORNER, len(me.loops))
             loop_vertex = np.empty(len(me.loops), dtype=np.int32)
             me.loops.foreach_get("vertex_index", loop_vertex)

@@ -11,6 +11,7 @@ One mesh object with no vertices of its own and a Geometry Nodes modifier (node_
 bone of the old model as a point of the mesh weighted to it all is (her back, her head, her right hand, her chest), or
 standing on the floor (by her feet, staying where she started; under her, going with her centre bone). Its origin is the
 pack's middle, its XY plane the rings' plane (its Z axis turned towards her from behind her and in front of her chest).
+Through a ring under her feet (1.50) it is a magic circle on the floor, the pieces coming up through it near its rim.
 """
 
 import math
@@ -36,7 +37,9 @@ PLACES = {
     "FLOOR": ((), None, 0.0),  # (on the floor under her)
 }
 CASE_AWAY = (0.3, -0.35)  # the case: this far to her left and to the front of her middle (shares of her height)
-CASE_TALL = 0.375  # (the case stands on the floor: its middle this share of its size up)
+CASE_TALL = 0.375  # (the case stands on the floor: its middle this share of its size up ...
+SHELL_TALL = {"FRUIT": 0.56, "EGG": 0.55}  # ... a fruit's or an egg's is rounder; 1.50: they sank into the floor)
+FLOOR_UP = (0.005, 0.01)  # what lies under her is this far over the floor (a share of her height), a magic circle this
 POP_SECONDS = 0.6  # the pack pops in this long before the transformation starts ...
 CASE_EARLY = 1.5  # ... the case on the floor this long
 OPEN_SHARE = 0.08  # it bursts open over this share of the wave from the start
@@ -56,7 +59,7 @@ def wanted(settings):
 def style(settings):
     """What the pack draws (PACK_STYLES)."""
     if settings.fly_from == "RING":
-        return "RING"
+        return "MAGIC" if settings.pack_place == "FLOOR" else "RING"  # (1.50: on the floor a magic circle)
     return settings.pack_shell if settings.pack_shell in PACK_STYLES else "NONE"
 
 
@@ -92,9 +95,9 @@ def spot(settings, model, height):
         if place == "CASE":
             frame = (model.root or model.meshes[0]).matrix_world.to_3x3().normalized()
             aside = frame @ Vector((CASE_AWAY[0] * height, CASE_AWAY[1] * height, 0.0))
-            return Vector((middle.x + aside.x, middle.y + aside.y,
-                           floor + CASE_TALL * settings.pack_size)), None, tilt
-        return Vector((middle.x, middle.y, floor + 0.005 * height)), None, tilt
+            tall = SHELL_TALL.get(style(settings), CASE_TALL)
+            return Vector((middle.x + aside.x, middle.y + aside.y, floor + tall * settings.pack_size)), None, tilt
+        return Vector((middle.x, middle.y, floor + FLOOR_UP[style(settings) == "MAGIC"] * height)), None, tilt
     bone = next((arm.data.bones[n] for n in names if n in arm.data.bones), None)
     if bone is None:
         lo, hi = rest_bounds(model.meshes)
@@ -164,7 +167,7 @@ def sync(settings, mask, model, wave, reach, height):
     point, bone_name, tilt = spot(settings, model, height)
     kind = style(settings)
     # (rings stay upright in the air, going with her: a gate opens in the air, not on her back)
-    follow = settings.pack_place == "FLOOR" or (kind == "RING" and settings.pack_place != "HAND")
+    follow = settings.pack_place == "FLOOR" or (settings.fly_from == "RING" and settings.pack_place != "HAND")
     _place(ob, model, point, None if follow else bone_name, tilt, follow)
     fps = scene.render.fps / scene.render.fps_base
     shell = None
@@ -172,7 +175,7 @@ def sync(settings, mask, model, wave, reach, height):
         shell = materials.ensure_pack_material(kind)
         materials.update_pack_material(kind, settings.glow_color, PACK_GLOW * settings.edge_glow_strength)
     ring = None
-    if kind == "RING":
+    if kind in ("RING", "MAGIC"):
         ring = materials.ensure_pack_ring_material()
         materials.update_plain_glow(materials.PACK_RING_MATERIAL, settings.glow_color,
                                     1.5 * settings.edge_glow_strength)

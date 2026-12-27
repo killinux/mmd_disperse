@@ -55,6 +55,7 @@ SLIME_FIRST = 0.8  # ... the first may snap once the jaws are this far through p
 SLIME_SNAP = (0.6, 0.6)  # ... this share of them snap (picked at random), within this share of the rest of the roar
 SLIME_PULL = 0.18  # ... and their halves pull back to the teeth in this many seconds
 SLIME_POINTS = 8  # points along each half of a strand
+SLIME_SAG = (0.08, 0.18)  # (1.50) they sag this share of their length in the world at their middle (from .. to)
 SLIME_ATTRS = ("mmdd_w", "mmdd_upper", "mmdd_gap", "mmdd_teeth", "mmdd_snap", "mmdd_seed", "mmdd_thick",
                "mmdd_recede", "mmdd_sag", "mmdd_short")
 SPLIT = "MMD Disperse Split Slime"  # 1.33: strands of goo across the mask as it splits open (P_PART "SPLIT")
@@ -332,7 +333,7 @@ def _sync_slime(settings, mask, collection, place, arm, head, eyes, shown, span,
         mod.node_group = node_groups.ensure_slime_group()
     _ride(ob, place, arm, head)
     start, end = span
-    rng = random.Random(131)
+    rng, slack = random.Random(131), random.Random(150)  # (the sag's own: the rest of a strand stays as it was)
     across = [sign * (a + rng.uniform(-SLIME_JITTER, SLIME_JITTER)) for a in SLIME_ACROSS for sign in (-1.0, 1.0)]
     # (her face where they are: the new outfit's, measured on its own skeleton, as her lips for the tongue)
     s_head, s_eyes = _bones(shown.armature)
@@ -360,7 +361,7 @@ def _sync_slime(settings, mask, collection, place, arm, head, eyes, shown, span,
     snapping = set(order[:int(round(SLIME_SNAP[0] * len(across)))])
     for i, (gx, front) in enumerate(zip(across, fronts)):
         snap = first + rng.random() * window if i in snapping else 1e9
-        seed, thick = rng.random(), rng.uniform(*SLIME_THICK) * size_w
+        seed, thick, sag = rng.random(), rng.uniform(*SLIME_THICK) * size_w, slack.uniform(*SLIME_SAG)
         if front is None:
             continue
         # where the jaws part there (materials._symbiote_face: the grin narrowing to its corners, the teeth's saw)
@@ -377,7 +378,7 @@ def _sync_slime(settings, mask, collection, place, arm, head, eyes, shown, span,
                 verts.append(tuple(p))
                 for name, value in (("mmdd_w", k / (SLIME_POINTS - 1.0)), ("mmdd_upper", upper), ("mmdd_gap", gap),
                                     ("mmdd_teeth", teeth), ("mmdd_snap", snap), ("mmdd_seed", seed),
-                                    ("mmdd_thick", thick)):
+                                    ("mmdd_thick", thick), ("mmdd_sag", sag)):
                     attrs[name].append(value)
             edges += [(base + k, base + k + 1) for k in range(SLIME_POINTS - 1)]
     _fill(ob, P_SLIME, verts, edges, attrs)

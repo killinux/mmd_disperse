@@ -1301,6 +1301,94 @@ _ZH = {
     ("*", 'Belt Wraps First'): '腰带缠腰',
     ("*", 'Belt Glow'): '腰带发光',
     ("*", 'Henshin Belt'): '变身腰带',
+    # 1.50: the parts on the beat, steam, a move as the end, the cues and the shake, the whip; twelve presets
+    ("*", "Each body part's pieces click on right on a beat of the music, one part a beat (every other beat when they come very fast), and the finale comes with the beat after the last: the change lasts as long as that takes (Sync to Beat with the beats found; building time)"):
+        '每个部位的零件正好在音乐的拍点上扣好，一拍一个部位（拍子太密就隔一拍），最后一个部位的下一拍全部到位、开始收尾闪光：这样要多久，变身就有多长（要打开「音乐节拍」并先找好节拍；生成时生效）',
+    ("*", 'What the move of the dance is put on (Turn Away, Squat, Jump, Landing, Arms Open, Flash Step, Pull the Belt)'):
+        '舞蹈动作对在变身的哪一刻（转身、下蹲、起跳、落地、张开双臂、闪身步、拉皮带这几个）',
+    ("*", 'The move comes as the outfits swap, or half way through the wave'):
+        '动作正好在换装那一下，或者前沿走到一半的时候',
+    ("*", 'The move comes as all of the change is done and the finale starts: the armour goes on in the air and she lands in it (the first such move the change has the time to come before; when there is none it runs faster)'):
+        '动作正好在全部变完、收尾闪光开始的那一刻：装甲在空中穿好，落地就亮相（找第一个来得及变完的动作；都来不及，就变得快一些）',
+    ("*", 'The picture shakes by up to this many pixels at the big moment, as the symbiote (or a new creature) roars, as the goo snaps back in and as the creature turns back into her (0: none; the compositor: seen in the render)'):
+        '关键时刻、毒液（或新模型）咆哮、黏液缩回胸口、怪物变回她的时候，画面最多晃动这么多像素（0：不晃；在合成器里做，渲染出来才看得到）',
+    ("*", 'Mark the moments on the timeline: the front setting off, the big moment, the roar, the mask splitting, the goo snapping back, the creature turning back, each body part of the armour clicking on (to put sounds and cuts on; they switch no camera)'):
+        '在时间轴上标出几个时刻：前沿出发、关键时刻、咆哮、面罩裂开、黏液缩回、怪物变回她、装甲的每个部位扣上（方便配音效、剪镜头；不会切换相机）',
+    ("*", 'A hiss of white steam comes out of the bigger pieces just after they click into place, clearing fast: how many puffs each (0: none)'):
+        '较大的零件刚扣上时，接缝里嘶地冒出白汽，很快散掉：每块几团（0：没有）',
+    ("*", 'How big a puff of the lock steam grows'):
+        '一团落位白汽长到多大',
+    ("*", "The final look waits until all of the undersuit is on, then runs over her from where the change set off along the glowing seam, as if power came on (Gundam SEED's phase shift armour); Undersuit Width counts only when it is wider still"):
+        '等深色内衬全部到位，最终外观才从变化出发的地方沿着发光的接缝扫过全身，像通上电一样（高达 SEED 的相转移装甲）；「内衬宽度」比这还宽时才算数',
+    ("*", 'The big tendrils off her back lash out on the first beat of every bar of the music, swing past and settle (Sync to Beat with the beats found)'):
+        '后背的大触手在音乐每小节的第一拍甩出去，荡回来再停住（要打开「音乐节拍」并先找好节拍）',
+    ("*", "A preset turned the shared parts' lock off (the next one puts it back)"):
+        '共用部分的锁定是一个预设关掉的（下一个预设会重新打开）',
+    ("*", "A magic circle opens on the floor under her and the pieces of the new outfit rise out of it one after another, clicking onto her from the feet up, each with a flash (a magical girl's or a summoned knight's armour)"):
+        '她脚下亮起一个魔法阵，新衣服的零件从阵里一块块升起，从脚往上扣到身上，每块一闪（魔法少女、召唤骑士的装甲）',
+    ("*", "Heavy plates close in on her from all round, slide on along her limbs and click into place from the feet up, each with sparks, a jolt of the picture and a hiss of white steam (a power armour's assembly line)"):
+        '厚重的装甲板从四周向她合拢，沿着四肢滑上去，从脚往上一块块扣好，每块迸出火花、画面一震、嘶地喷出白汽（动力装甲的装配线）',
+    ("*", 'The armour comes out of a case on her back and goes on with the music: one body part a beat, each clicking on with a flash, sparks and a jolt, the last flash on the beat after (find the beats of the music first)'):
+        '装甲从背后的箱子里出来，跟着音乐上身：一拍一个部位，扣上时一闪、迸火花、画面一震，最后的闪光落在下一拍（先找好音乐的节拍）',
+    ("*", 'The pendant on her chest lights up as she leaps, the armour forms on her limbs and her body in the air, and the last of it is on as her feet come down: impact frames, a shockwave and a jolt of the picture (戦姫絶唱シンフォギア; needs a dance with a jump or a high kick)'):
+        '她跃起时胸前的吊坠亮起，装甲在空中从手脚到身体一块块成形，双脚落地那一刻正好全部穿好：冲击帧、冲击波，画面一震（戦姫絶唱シンフォギア；舞蹈里要有跳跃或高踢腿）',
+    ("*", "The pieces of the new outfit fly onto her in dull grey metal and click into place from the chest out; once all of it is on, power runs through it: a glowing line sweeps from her chest over all of her and its colours come on behind it (Gundam SEED's phase shift armour)"):
+        '灰色的金属零件从胸口往外一块块飞上身扣好；全部就位后通电，一道光线从胸口扫过全身，颜色跟着亮起来（高达 SEED 的相转移装甲）',
+    ("*", "A glowing egg stands on the floor by her feet; its shell cracks and the top falls away in pieces, and the new outfit comes out of it folded up small, piece after piece unfolding as it flies and clicking onto her from the feet up, each with a flash and sparks (Kamen Rider MY-TH's egg)"):
+        '她脚边立着一枚发光的蛋，蛋壳裂开、上半碎落，新衣服折成小小一团从蛋里飞出，边飞边展开，从脚往上一块块扣到身上，每块一闪、迸火花（假面骑士 MY-TH 的蛋）',
+    ("*", "The classic symbiote beats in blood red: red veins throb under her skin, red goo climbs from her hands and feet, tendrils coil up her limbs, white eyes and a grin open on her face, she roars and more big tendrils lash out of her back (Venom 2's Carnage; a copy of the same model as the new outfit)"):
+        '血红色的经典毒液：皮下红色血管搏动，红色黏液从手脚爬上来，触手盘着四肢，脸上睁开白眼、咧嘴，咆哮吐舌，后背甩出更多大触手（毒液 2 的屠杀；新衣服用同一个模型的副本）',
+    ("*", "A single token flies round her and lands on her chest (a butterfly mesh as the Token Object), purple-black goo wells out from there, tendrils crawling over her, then falls away from her in the villain's outfit with a flash (Miraculous' akumatization)"):
+        '一枚信物绕她飞一圈，落到胸口（信物物体选一只蝴蝶网格），紫黑色黏液从那里涌出，触手爬满全身，一闪之后黏液褪去，她已是反派装扮（瓢虫少女的黑化）',
+    ("*", "Dark clouds gather over her and lightning strikes; a giant of cold blue light in the new outfit rises behind her and dances along as the wind whips her hair, then dives into her at the big moment and she changes in a flash (Higgsfield's Storm Creature; another model as the new outfit makes it a monster behind her)"):
+        '乌云压到她头顶，一道落雷劈下；她身后升起一个冷蓝色光凝成的巨人，穿着新衣服跟她一起跳，狂风吹乱她的头发；关键时刻巨人钻进她身体，一闪换好（Higgsfield 的 Storm Creature；新衣服换成怪物模型时，就是身后站着一只巨兽）',
+    ("*", "Before the big moment her old outfit cracks into chunks with molten gold in the cracks; they drift apart round a glowing golden core, turn into the new outfit's chunks and fuse back onto her on the moment, the gold seams glowing and fading (kintsugi, the mending of pottery with gold)"):
+        '关键时刻前旧衣服裂成几大块，裂缝里流着熔金；碎块绕着一团金光漂开，变成新衣服的碎块，在关键时刻合回她身上，金色的缝亮一下再褪去（金缮：用金修补瓷器）',
+    ("*", "Her old outfit chars from the hands and feet, red-hot cracks opening, and crumbles into ash as a swarm of bats bursts off it; the new outfit comes behind a blood-red edge (Marvel Rivals' Dracula)"):
+        '旧衣服从手脚开始焦黑，裂开发红的缝，碎成灰烬，一群蝙蝠从里面飞散，新衣服在血红的边缘后面出现（漫威争锋的德古拉）',
+    ("*", "In a flash her old outfit bursts into a flock of red paper birds that flap up and away round her, and she stands there in the new outfit (&TEAM's ORIGAMI)"):
+        '白光一闪，旧衣服炸成一群红色纸鸟，绕着她扑腾着飞走，她已经换好新衣服（&TEAM《ORIGAMI》）',
+    ("*", 'Parts on the Beat'): '部位卡拍',
+    ("*", 'Move Comes At'): '动作对在',
+    ("*", 'All of It On'): '全部变完',
+    ("*", 'Impact Shake'): '冲击震动',
+    ("*", 'Timeline Markers'): '时间轴标记',
+    ("*", 'Lock Steam'): '落位白汽',
+    ("*", 'Steam Puff Size'): '白汽大小',
+    ("*", 'Final Look Waits'): '全部到位再上色',
+    ("*", 'Whip on the Beat'): '重拍甩动',
+    ("*", 'Lock Released by a Preset'): '预设解除了锁定',
+    ("*", 'Summoning Circle'): '法阵召唤',
+    ("*", 'Steam Armour'): '蒸汽装甲',
+    ("*", 'Armour on the Beat'): '卡拍上甲',
+    ("*", 'Symphogear Landing'): '战姬落地',
+    ("*", 'Phase Shift Armour'): '相转移装甲',
+    ("*", 'Egg Armour'): '破蛋装甲',
+    ("*", 'Symbiote, Carnage'): '毒液·屠杀',
+    ("*", 'Dark Butterfly'): '黑蝶附身',
+    ("*", 'Storm Creature'): '风暴巨影',
+    ("*", 'Kintsugi'): '金缮',
+    ("*", 'Ash and Bats'): '化灰成蝠',
+    ("*", 'Paper Cranes'): '纸鹤群',
+    # (the cues' names: a context of their own, Blender's own words for these would come first)
+    ("MMDDCue", 'Sets Off'): '出发',
+    ("MMDDCue", 'Big Moment'): '关键时刻',
+    ("MMDDCue", 'Roars'): '咆哮',
+    ("MMDDCue", 'Mask Splits'): '面罩裂开',
+    ("MMDDCue", 'Goo Snaps Back'): '黏液缩回',
+    ("MMDDCue", 'Turns Back'): '变回她',
+    ("MMDDCue", 'Click'): '咔',
+    ("MMDDCue", 'Feet'): '脚',
+    ("MMDDCue", 'Hands'): '手',
+    ("MMDDCue", 'Shins'): '小腿',
+    ("MMDDCue", 'Forearms'): '小臂',
+    ("MMDDCue", 'Thighs'): '大腿',
+    ("MMDDCue", 'Upper Arms'): '大臂',
+    ("MMDDCue", 'Hips'): '胯',
+    ("MMDDCue", 'Belly'): '腹',
+    ("MMDDCue", 'Chest'): '胸',
+    ("MMDDCue", 'Neck'): '脖子',
+    ("MMDDCue", 'Head'): '头',
 }
 
 translations = {"zh_HANS": _ZH, "zh_CN": _ZH}

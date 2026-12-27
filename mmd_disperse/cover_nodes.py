@@ -25,7 +25,7 @@ import bpy
 
 from . import cover
 from .node_groups import (ATTR_AXIS, ATTR_DOMAIN, ATTR_GROUND, ATTR_REST, ATTR_SMOKE, _add_socket, _Builder,
-                          _enabled, _new_group, VERSION)
+                          _enabled, _islands, _new_group, VERSION)
 
 SHATTER_GROUP = "MMDDisperse Cover Shatter"
 RIPPLE_GROUP = "MMDDisperse Cover Ripple"
@@ -2805,7 +2805,7 @@ def build_fumble_group():
     h = gi.outputs["Height"]
     loose = b.named_attribute(ATTR_LOOSE, "BOOLEAN", x=-3000, y=300)[0]
     parts = b.delete(gi.outputs["Geometry"], b.boolean("NOT", loose, x=-2800, y=300), "FACE", x=-2800, y=0)
-    island = b.node("GeometryNodeInputMeshIsland", -3000, -600).outputs["Island Index"]
+    parts, island = _islands(b, parts, -4400, -600)  # (1.50: the same every time; named by their first points)
     position = b.node("GeometryNodeInputPosition", -3000, -400).outputs[0]
     total = b.accumulate(position, island, data_type="FLOAT_VECTOR", x=-2800, y=-400)
     count = b.accumulate(1.0, island, x=-2800, y=-600)

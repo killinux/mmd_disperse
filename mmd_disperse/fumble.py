@@ -37,7 +37,7 @@ def clear_loose(meshes):
             continue
         mod = ob.modifiers.get(HIDE)
         if mod is not None:
-            ob.modifiers.remove(mod)
+            mdl.remove_modifier(ob, mod)  # (1.50: with the driver on its Time)
         if ob.data.attributes.get(ATTR_LOOSE) is not None:
             ob.data.attributes.remove(ob.data.attributes[ATTR_LOOSE])
 

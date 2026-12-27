@@ -28,7 +28,7 @@ import os
 
 import bpy
 
-VERSION = 37  # (1.49: the belt)
+VERSION = 39  # (1.50: the steam as pieces lock, the magic circle, the drops of drool; the islands worked out twice)
 CACHE_PREFIX = "mmd_disperse_node_groups_"  # the main groups, once built, are kept in the user's config folder
 
 FIELD_GROUP = "MMDDisperse Field"
@@ -373,6 +373,10 @@ LANDING_INPUTS = (
     ("Hinge", "NodeSocketBool", False, None, None, None),
     ("Lock Sparks", "NodeSocketFloat", 0.0, 0.0, 64.0, None),
     ("Spark Reach", "NodeSocketFloat", 1.0, 0.0, 1e9, "DISTANCE"),
+    # 1.50: a hiss of steam as each of the bigger pieces locks: this many puffs (0: none), this big
+    ("Lock Steam", "NodeSocketFloat", 0.0, 0.0, 16.0, None),
+    ("Lock Steam Size", "NodeSocketFloat", 0.6, 0.0, 1e9, "DISTANCE"),
+    ("Lock Steam Life", "NodeSocketFloat", 4.8, 0.0, 1e9, "DISTANCE"),  # ... gone once the front has moved this far on
 )
 ATTR_MOVE = "mmdd_move"  # (landing.py writes them)
 ATTR_LIMB_WAY = "mmdd_limb_way"
@@ -381,6 +385,11 @@ LAND_BLEND = 0.15  # ... blending in from its flight over this share before
 HINGE_ANGLE = math.radians(120.0)  # a hinged piece swings on from this far over ...
 HINGE_EDGE = 0.5  # ... about its edge this many Piece Sizes from its middle, where the front comes from
 SPARK_LIFE = 3.0  # sparks fly while the front moves this many Lock Times on
+LOCK_STEAM = (0.5, 8.0)  # (1.50) the steam comes out of a piece once the front has moved this many Lock Times on from
+# it (after the flash) and is gone Lock Steam Life later (this many Lock Times at an even pace) ...
+LOCK_STEAM_SHARE = 0.5  # ... off this share of the pieces ...
+LOCK_STEAM_POINTS = 12.0  # ... with this many points at least (not off every button) ...
+LOCK_STEAM_JET = (1.4, 1.7)  # ... a puff shooting out this many puff sizes and drifting up this many
 STEAM_SHORTEST = 8.0
 
 # 1.39 (pack.py): mini armour (迷你装甲展开). With Pack the fly-in pieces come out of a pack (Pack Object: where it is,
@@ -400,6 +409,7 @@ PACK_INPUTS = (
     ("Ring Count", "NodeSocketInt", 1, 1, 64, None),
     ("Ring Radius", "NodeSocketFloat", 1.5, 0.0, 1e9, "DISTANCE"),
     ("Ring Spread", "NodeSocketFloat", 0.0, 0.0, 1e9, "DISTANCE"),
+    ("Ring Rise", "NodeSocketBool", False, None, None, None),  # (1.50: up out of a circle on the floor, near its rim)
     ("Lock Flash", "NodeSocketFloat", 0.0, 0.0, 1e6, None),
     ("Lock Time", "NodeSocketFloat", 0.5, 0.0, 1e9, "DISTANCE"),
     ("Awake At", "NodeSocketFloat", 1e9, 0.0, 1e9, "DISTANCE"),
@@ -408,7 +418,9 @@ PACK_INPUTS = (
     ("Seam Depth", "NodeSocketFloat", 0.04, 0.0, 1e9, "DISTANCE"),
     ("Seam Material", "NodeSocketMaterial", None, None, None, None),
 )
-PACK_STYLES = ("NONE", "CASE", "FRUIT", "EGG", "RING")  # what the pack group draws (pack.py)
+PACK_STYLES = ("NONE", "CASE", "FRUIT", "EGG", "RING", "MAGIC")  # what the pack group draws (pack.py; 1.50: MAGIC)
+MAGIC_LINE = 0.006  # (1.50) the magic circle's lines are this thick (radius, a share of its size)
+RING_RIM = 0.8  # ... and the pieces come up through it this far out from its middle (a share of its radius)
 AWAKE_LIFT = 0.5  # awake, the plates stay up this share of a rising plate's lift and tilt
 GOLDEN_ANGLE = 2.39996323  # (the rings' sunflower)
 
@@ -471,6 +483,8 @@ TARGET_INPUTS = FIELD_INPUTS + (
     ("Sweep Width", "NodeSocketFloat", 0.8, 0.0, 10000.0, "DISTANCE"),
     ("Undersuit", "NodeSocketBool", False, None, None, None),
     ("Undersuit Width", "NodeSocketFloat", 2.0, 0.0, 1e9, "DISTANCE"),
+    # (1.50) the final look comes in over at most this far ahead of its seam (a wide undersuit's 0.3 was too soft)
+    ("Undersuit Soft", "NodeSocketFloat", 1e6, 0.0, 1e9, "DISTANCE"),
     ("Inner Glow", "NodeSocketBool", False, None, None, None),
     ("Inner Depth", "NodeSocketFloat", 2.0, 0.0, 1e9, "DISTANCE"),
     ("Leave Behind", "NodeSocketBool", False, None, None, None),
@@ -761,6 +775,10 @@ SLIME_INPUTS = (  # 1.31 (roar.py): the jaws parting as the face's Mouth Open, t
     ("Jaw Drop", "NodeSocketFloat", 0.0, -1.0, 1.0, None),
 )
 SLIME_KEEP = (0.24, 0.1)  # a snapped strand's upper half keeps this share of its length (a hanging drop), the lower
+SLIME_FALL = (0.6, 2.0, 2.2, 14.0, 1.5)  # (1.50) the drop hanging there lets go this many Pull Frames after it has
+# pulled back at the least, at the most (each its own), falls for this many, this many times as far as the jaws part
+# there, this many times as thick as the strand was at the teeth
+ATTR_FALL = "mmdd_fall"  # ... 1 on the drops falling
 SLIME_REST = 6.0  # a strand this many times as long as it is thick (radius) is as thick as at rest; longer, thinner ...
 SLIME_THINNEST = 0.36  # ... down to this share, and in its middle this much less again (1.33: 0.42, 0.35)
 SLIME_NECK = 0.5
@@ -944,6 +962,19 @@ class _Builder:
         n.inputs["Name"].default_value = name
         self.feed(_enabled(n.inputs, "Value")[0], value)
         return n.outputs["Geometry"]
+
+    def capture(self, geometry, value, data_type="INT", domain="POINT", x=0, y=0):
+        """(1.50) (geometry, attribute) of a Capture Attribute node: `value` worked out once, there, and kept on the
+        geometry for what comes after."""
+        n = self.node("GeometryNodeCaptureAttribute", x, y, domain=domain)
+        self.feed(n.inputs["Geometry"], geometry)
+        if hasattr(n, "capture_items"):  # (Blender 4.2 on: any number of them, each added by name)
+            n.capture_items.new({"FLOAT_VECTOR": "VECTOR"}.get(data_type, data_type), "Value")
+            self.feed(n.inputs[1], value)
+            return n.outputs["Geometry"], n.outputs[1]
+        n.data_type = data_type
+        self.feed(_enabled(n.inputs, "Value")[0], value)
+        return n.outputs["Geometry"], _enabled(n.outputs, "Attribute")[0]
 
     def delete(self, geometry, selection, domain, x=0, y=0):
         n = self.node("GeometryNodeDeleteGeometry", x, y, domain=domain, mode="ALL")
@@ -1431,16 +1462,16 @@ def build_venom_group():
                                          b.vmath("SCALE", side_b, scale=b.math("MULTIPLY", fan, 0.6, x=900, y=-6700),
                                                  x=1100, y=-6650), x=1300, y=-6500), x=1500, y=-6500)
     across_b = b.vmath("NORMALIZE", b.vmath("CROSS_PRODUCT", aim_b, side_b, x=1500, y=-6650), x=1700, y=-6650)
-    t_frame = clock
+    t_frame = clock  # (1.50: both waves run out from the root to the tip, as a whip's; they ran in from the tip)
     pace = b.math("MULTIPLY_ADD", rnd, 0.4, 0.8, x=500, y=-6900)
     lash1 = b.math("SINE", b.math("ADD", b.math("MULTIPLY", b.math("MULTIPLY", t_frame, 0.11, x=700, y=-6900), pace,
                                                 x=900, y=-6900),
-                                  b.math("MULTIPLY_ADD", u_b, 7.0, b.math("MULTIPLY", rnd, 6.2832, x=700, y=-7050),
+                                  b.math("MULTIPLY_ADD", u_b, -7.0, b.math("MULTIPLY", rnd, 6.2832, x=700, y=-7050),
                                          x=900, y=-7050), x=1100, y=-6950), x=1300, y=-6950)
     # (the lash out of her back's way only goes back: forwards it would sweep in front of her face)
     lash2 = b.math("MULTIPLY_ADD", b.math("COSINE", b.math("ADD", b.math("MULTIPLY", b.math(
         "MULTIPLY", t_frame, 0.085, x=700, y=-7200), pace, x=900, y=-7200), b.math(
-        "MULTIPLY_ADD", u_b, 5.5, b.math("MULTIPLY", rnd, 10.7, x=700, y=-7350), x=900, y=-7350), x=1100, y=-7250),
+        "MULTIPLY_ADD", u_b, -5.5, b.math("MULTIPLY", rnd, 10.7, x=700, y=-7350), x=900, y=-7350), x=1100, y=-7250),
         x=1300, y=-7250), 0.5, -0.5, x=1350, y=-7250)
     reach_b = b.math("MULTIPLY", b.math("MULTIPLY", length, grow_b, x=1300, y=-7450),
                      b.math("POWER", u_b, 1.6, x=1300, y=-7600), x=1500, y=-7500)
@@ -1955,8 +1986,8 @@ def build_target_group(field_group, venom_group):
     # Dark undersuit (Mark 50 style): within Undersuit Width behind the edge the new outfit still shows as a dark
     # undersuit (materials draw it from disperse_layer), its final look forms behind that along a second glowing seam.
     layer_front = b.math("SUBTRACT", radius, gi.outputs["Undersuit Width"], x=-700, y=-2700)
-    soft = b.math("MAXIMUM", b.math("MULTIPLY", gi.outputs["Undersuit Width"], 0.3, x=-700, y=-2850), 1e-4,
-                  x=-500, y=-2850)
+    soft = b.math("MAXIMUM", b.math("MINIMUM", b.math("MULTIPLY", gi.outputs["Undersuit Width"], 0.3, x=-900, y=-2850),
+                                    gi.outputs["Undersuit Soft"], x=-700, y=-2850), 1e-4, x=-500, y=-2850)
     under = b.map_range(d, layer_front, b.math("ADD", layer_front, soft, x=-300, y=-2800), x=-100, y=-2750,
                         smooth=True)
     under = b.switch("FLOAT", gi.outputs["Undersuit"], 0.0, under, x=100, y=-2750)
@@ -2191,6 +2222,20 @@ def build_target_group(field_group, venom_group):
     b.feed(ring_turn.inputs["Vector"], ring_local)
     b.feed(ring_turn.inputs["Rotation"], pack_rot)
     ringed = b.vmath("ADD", pack_at, ring_turn.outputs[0], x=5600, y=-3500)
+    # (1.50) Ring Rise, out of a magic circle on the floor: a piece comes up through it near its rim, on the side its
+    # place on her is, from just under the floor (a random spot is mostly hidden between her legs)
+    rise_in = b.node("ShaderNodeVectorRotate", 4600, -4000, rotation_type="EULER_XYZ", invert=True)
+    b.feed(rise_in.inputs["Vector"], b.vmath("SUBTRACT", center, pack_at, x=4400, y=-4000))
+    b.feed(rise_in.inputs["Rotation"], pack_rot)
+    rise_x, rise_y, _rise_z = b.split_xyz(rise_in.outputs[0], x=4800, y=-4000)
+    rise_way = b.vmath("NORMALIZE", b.combine(rise_x, rise_y, 0.0, x=5000, y=-4000), x=5200, y=-4000)
+    rise_out = b.node("ShaderNodeVectorRotate", 5600, -4000, rotation_type="EULER_XYZ")
+    b.feed(rise_out.inputs["Vector"], b.vmath("ADD", b.vmath("SCALE", rise_way, scale=b.math(
+        "MULTIPLY", gi.outputs["Ring Radius"], RING_RIM, x=5200, y=-4200), x=5400, y=-4050), b.combine(
+        0.0, 0.0, b.math("MULTIPLY", gi.outputs["Piece Size"], -0.5, x=5200, y=-4350), x=5400, y=-4300), x=5500, y=-4150))
+    b.feed(rise_out.inputs["Rotation"], pack_rot)
+    ringed = b.switch("VECTOR", gi.outputs["Ring Rise"], ringed, b.vmath("ADD", pack_at, rise_out.outputs[0], x=5800,
+                                                                         y=-4000), x=5900, y=-3700)
     start = b.switch("VECTOR", gi.outputs["Pack"], start, b.switch("VECTOR", gi.outputs["Pack Ring"], folded, ringed,
                                                                    x=5800, y=-3000), x=6000, y=-2000)
     away = b.vmath("SCALE", b.vmath("SUBTRACT", start, center, x=4000, y=1100),
@@ -2322,6 +2367,7 @@ def build_target_group(field_group, venom_group):
                                                    y=-7750), x=6400, y=-7600)
     sp_src = b.store(b.store(b.store(pieces, "mmdd_sp_at", center, "FLOAT_VECTOR", x=6200, y=-7200), "mmdd_sp_n",
                              piece_normal, "FLOAT_VECTOR", x=6400, y=-7200), "mmdd_sp_t", sp_t, x=6600, y=-7200)
+    sp_src = b.store(sp_src, "mmdd_sp_id", rest_center, "FLOAT_VECTOR", x=6700, y=-7050)  # (1.50: which piece it is)
     sp_points = b.node("GeometryNodeMeshToPoints", 6800, -7200, mode="VERTICES")
     b.feed(sp_points.inputs["Mesh"], sp_src)
     b.feed(sp_points.inputs["Selection"], sp_pick)
@@ -2331,7 +2377,8 @@ def build_target_group(field_group, venom_group):
     sp_at = b.named_attribute("mmdd_sp_at", "FLOAT_VECTOR", x=7000, y=-7500)[0]
     sp_n = b.named_attribute("mmdd_sp_n", "FLOAT_VECTOR", x=7000, y=-7650)[0]
     sp_tt = b.named_attribute("mmdd_sp_t", "FLOAT", x=7000, y=-7800)[0]
-    sp_rnd = b.white_noise(b.vmath("ADD", b.vmath("SCALE", sp_at, scale=11.7, x=7200, y=-7500), b.combine(
+    sp_id = b.named_attribute("mmdd_sp_id", "FLOAT_VECTOR", x=7000, y=-7950)[0]
+    sp_rnd = b.white_noise(b.vmath("ADD", b.vmath("SCALE", sp_id, scale=11.7, x=7200, y=-7500), b.combine(
         b.math("MULTIPLY", sp_many.outputs["Duplicate Index"], 0.731, x=7200, y=-7700), 0.0, 0.0, x=7400, y=-7700),
         x=7400, y=-7550), x=7600, y=-7550)[1]
     sp_dir = b.vmath("NORMALIZE", b.vmath("ADD", sp_n, b.vmath("SCALE", b.vmath("SUBTRACT", sp_rnd, (0.5, 0.5, 0.5),
@@ -2352,6 +2399,69 @@ def build_target_group(field_group, venom_group):
     lock_sparks = b.switch("GEOMETRY", b.boolean("AND", gi.outputs["Assemble"], b.compare(
         "GREATER_THAN", gi.outputs["Lock Sparks"], 0.5, x=9400, y=-6800), x=9600, y=-6800), None,
         _world_instances(b, sp_on.outputs["Instances"], me, 9600, -7200), x=9800, y=-7000)
+    # (1.50) a hiss of steam as a piece locks (落位白汽): Lock Steam puffs off half of the bigger pieces, from a point on
+    # the piece (its first one, mostly on its cut edge), shooting out along its normal and up, slowing down, swelling to
+    # Lock Steam Size and clearing while the front moves Lock Steam Life on (the body steam's puffs)
+    st_lock = b.math("MAXIMUM", gi.outputs["Lock Time"], 1e-4, x=5600, y=-9000)
+    st_t = b.math("DIVIDE", b.math("SUBTRACT", since, b.math("MULTIPLY", st_lock, LOCK_STEAM[0], x=5800, y=-9000),
+                                   x=6000, y=-9000), b.math("MAXIMUM", gi.outputs["Lock Steam Life"], 1e-4, x=6000,
+                                                            y=-9150), x=6200, y=-9050)
+    st_some = b.boolean("AND", b.compare("GREATER_EQUAL", count, LOCK_STEAM_POINTS, x=6000, y=-9300), b.compare(
+        "LESS_THAN", b.white_noise(b.vmath("SCALE", rest_center, scale=3.33, x=5600, y=-9450), x=5800, y=-9450)[0],
+        LOCK_STEAM_SHARE, x=6000, y=-9450), x=6200, y=-9350)
+    st_pick = b.boolean("AND", b.boolean("AND", sp_first, st_some, x=6400, y=-9300), b.boolean(
+        "AND", b.compare("GREATER_THAN", st_t, 0.0, x=6400, y=-9050), b.compare("LESS_THAN", st_t, 1.0, x=6400,
+                                                                                y=-9180), x=6600, y=-9100), x=6800,
+        y=-9200)
+    st_points = b.node("GeometryNodeMeshToPoints", 7000, -9000, mode="VERTICES")
+    b.feed(st_points.inputs["Mesh"], b.store(sp_src, "mmdd_st_t", st_t, x=6800, y=-8900))
+    b.feed(st_points.inputs["Selection"], st_pick)
+    st_many = b.node("GeometryNodeDuplicateElements", 7200, -9000, domain="POINT")
+    b.feed(st_many.inputs["Geometry"], st_points.outputs["Points"])
+    b.feed(st_many.inputs["Amount"], b.math("ROUND", gi.outputs["Lock Steam"], x=7000, y=-9200))
+    st_n = b.named_attribute("mmdd_sp_n", "FLOAT_VECTOR", x=7200, y=-9300)[0]
+    st_id = b.named_attribute("mmdd_sp_id", "FLOAT_VECTOR", x=7200, y=-9450)[0]
+    st_tt = b.named_attribute("mmdd_st_t", "FLOAT", x=7200, y=-9600)[0]
+    st_rnd, st_rnd3 = b.white_noise(b.vmath("ADD", b.vmath("SCALE", st_id, scale=6.13, x=7400, y=-9450), b.combine(
+        b.math("MULTIPLY", st_many.outputs["Duplicate Index"], 0.917, x=7400, y=-9650), 0.0, 0.0, x=7600, y=-9650),
+        x=7600, y=-9500), x=7800, y=-9500)
+    st_kept = b.store(st_many.outputs["Geometry"], "mmdd_st_big", st_rnd, x=7900, y=-9000)
+    st_up = _unrotate(b, me, (0.0, 0.0, 1.0), 7800, -9800)
+    st_dir = b.vmath("NORMALIZE", b.vmath("ADD", b.vmath("ADD", b.vmath("SCALE", st_n, scale=0.7, x=8000, y=-9300),
+                                                         b.vmath("SCALE", st_up, scale=0.5, x=8000, y=-9800), x=8200,
+                                                         y=-9500),
+                                          b.vmath("SCALE", b.vmath("SUBTRACT", st_rnd3, (0.5, 0.5, 0.5), x=8000,
+                                                                   y=-9550), scale=0.8, x=8200, y=-9650), x=8400,
+                                          y=-9550), x=8600, y=-9550)
+    st_big = gi.outputs["Lock Steam Size"]
+    st_jet = b.math("MULTIPLY", b.math("MULTIPLY", st_big, LOCK_STEAM_JET[0], x=8200, y=-10000), b.math(
+        "SUBTRACT", 1.0, b.math("POWER", b.math("SUBTRACT", 1.0, st_tt, x=7800, y=-10150), 3.0, x=8000, y=-10150),
+        x=8200, y=-10150), x=8400, y=-10050)
+    st_lift = b.math("MULTIPLY", b.math("MULTIPLY", st_big, LOCK_STEAM_JET[1], x=8200, y=-10350), b.math(
+        "MULTIPLY", st_tt, st_tt, x=8200, y=-10500), x=8400, y=-10400)
+    st_moved = b.set_position(st_kept, offset=b.vmath("ADD", b.vmath("SCALE", st_dir, scale=st_jet, x=8800, y=-9600),
+                                                      b.vmath("SCALE", st_up, scale=st_lift, x=8800, y=-9800), x=9000,
+                                                      y=-9700), x=9200, y=-9000)
+    st_size = b.math("MULTIPLY", b.math("MULTIPLY", st_big, b.math("MULTIPLY_ADD", b.named_attribute(
+        "mmdd_st_big", "FLOAT", x=8600, y=-10700)[0], 0.6, 0.7, x=8800, y=-10700), x=9000, y=-10600), b.math(
+        "MULTIPLY_ADD", b.math("SQRT", b.math("MAXIMUM", st_tt, 0.0, x=8600, y=-10900), x=8800, y=-10900), 0.65, 0.35,
+        x=9000, y=-10850), x=9200, y=-10700)
+    st_ball = b.node("GeometryNodeMeshIcoSphere", 8800, -8600)
+    st_ball.inputs["Radius"].default_value = 1.0
+    st_ball.inputs["Subdivisions"].default_value = 2
+    st_smooth = b.node("GeometryNodeSetShadeSmooth", 9000, -8600)
+    b.feed(st_smooth.inputs[0], st_ball.outputs["Mesh"])
+    st_mat = b.node("GeometryNodeSetMaterial", 9200, -8600)
+    b.feed(st_mat.inputs["Geometry"], st_smooth.outputs[0])
+    b.feed(st_mat.inputs["Material"], gi.outputs["Steam Material"])
+    st_cloud = b.node("GeometryNodeInstanceOnPoints", 9400, -9000)
+    b.feed(st_cloud.inputs["Points"], st_moved)
+    b.feed(st_cloud.inputs["Instance"], st_mat.outputs["Geometry"])
+    b.feed(st_cloud.inputs["Scale"], st_size)
+    lock_steam = b.switch("GEOMETRY", b.boolean("AND", gi.outputs["Assemble"], b.compare(
+        "GREATER_THAN", gi.outputs["Lock Steam"], 0.5, x=9400, y=-8700), x=9600, y=-8700), None,
+        b.store(st_cloud.outputs["Instances"], ATTR_SMOKE, b.map_range(st_tt, 0.25, 1.0, x=9400, y=-9300, smooth=True),
+                domain="INSTANCE", x=9600, y=-9000), x=9800, y=-8900)
     # With the undersuit the pieces come in dark too and take on the final look behind the edge.
     pieces = b.switch("GEOMETRY", gi.outputs["Undersuit"], pieces, b.store(pieces, ATTR_LAYER, under, x=4400, y=1700),
                       x=4600, y=1500)
@@ -2757,7 +2867,8 @@ def build_target_group(field_group, venom_group):
     spirit = _spirit(b, gi, geo, me, radius, 4000, 56000)
     steam = _steam(b, gi, source, me, 4000, 64000)  # (1.43: steam off the new model)
     b.feed(go.inputs["Geometry"], b.join([_toon(b, gi, join.outputs["Geometry"], True, 2200, 4000), spirit,
-                                          retract_drops, retract_strands, steam, lock_sparks], x=2400, y=250))
+                                          retract_drops, retract_strands, steam, lock_sparks, lock_steam], x=2400,
+                                         y=250))
     return ng
 
 
@@ -4306,10 +4417,32 @@ def _fly(b, gi, t, normal, seed, rnd, wind, me, x, y):
     return b.vmath("ADD", b.vmath("ADD", burst, gust, x=x + 800, y=y - 100), swirl, x=x + 1000, y=y - 250)
 
 
+def _islands(b, geometry, x, y):
+    """(1.50) (`geometry`, the island each of its points is in), the same every time. Blender 3.6's Mesh Island node
+    joins the points along the edges on many threads at once, and now and then a join is lost: one island comes out
+    as two (never two as one), about once in a hundred evaluations of a mesh of 150 000 points. Every field that asked
+    for the islands worked them out again, so for a frame a piece had another middle, another count, another random
+    number, now here, now there. So they are worked out twice here (each captured on the geometry: two evaluations,
+    not one shared), an island is named by the index of its first point, and the smaller name under the two is taken:
+    the coarser of the two partitions, wrong only if both lose a join in the same island at the same time. The names
+    are on the geometry that comes back: go on from that one."""
+    firsts = []
+    for k in range(2):
+        found = b.node("GeometryNodeInputMeshIsland", x + 400 * k, y - 300).outputs["Island Index"]
+        geometry, held = b.capture(geometry, found, x=x + 400 * k, y=y)
+        lead = b.accumulate(1.0, held, x=x + 400 * k, y=y - 450, output="Leading")
+        index = b.node("GeometryNodeInputIndex", x + 400 * k, y - 600).outputs[0]
+        mine = b.switch("FLOAT", b.compare("EQUAL", lead, 1.0, x=x + 400 * k, y=y - 750), 0.0, index,
+                        x=x + 400 * k + 200, y=y - 700)
+        firsts.append(b.accumulate(mine, held, x=x + 400 * k + 200, y=y - 450))
+    return b.capture(geometry, b.math("MINIMUM", firsts[0], firsts[1], x=x + 800, y=y - 450), x=x + 1000, y=y)
+
+
 def _pieces(b, geometry, anchor, size, extra_key, x, y):
     """Cut a mesh into chunks about `size` across: 3D Voronoi cells in rest space (so the cuts stick to
     the body) plus the mesh's own islands. Returns the split mesh and per-piece fields
-    (island, count, centre, rest centre, normal); pieces never mix faces with a different `extra_key`."""
+    (island, count, centre, rest centre, normal); pieces never mix faces with a different `extra_key`.
+    (1.50: the island is the index of its first point, kept on the mesh that comes back: _islands.)"""
     cell = b.node("ShaderNodeTexVoronoi", x, y, voronoi_dimensions="3D", feature="F1")
     b.feed(cell.inputs["Vector"], anchor)
     b.feed(cell.inputs["Scale"], b.math("DIVIDE", 1.0, b.math("MAXIMUM", size, 1e-4, x=x - 200, y=y - 200),
@@ -4325,7 +4458,7 @@ def _pieces(b, geometry, anchor, size, extra_key, x, y):
     split = b.node("GeometryNodeSplitEdges", x + 1400, y)
     b.feed(split.inputs["Mesh"], geometry)
     b.feed(split.inputs["Selection"], b.compare("GREATER_THAN", spread, 1e-7, x=x + 1400, y=y - 200))
-    island = b.node("GeometryNodeInputMeshIsland", x + 1400, y - 400).outputs["Island Index"]
+    pieces_mesh, island = _islands(b, split.outputs["Mesh"], x + 1400, y - 400)
     count = b.accumulate(1.0, island, x=x + 1600, y=y - 300)
     center = b.vmath("SCALE", b.accumulate(b.node("GeometryNodeInputPosition", x + 1400, y - 600).outputs[0],
                                            island, "FLOAT_VECTOR", x=x + 1600, y=y - 500),
@@ -4335,7 +4468,7 @@ def _pieces(b, geometry, anchor, size, extra_key, x, y):
     normal = b.vmath("NORMALIZE", b.accumulate(b.node("GeometryNodeInputNormal", x + 1400, y - 900).outputs[0],
                                                island, "FLOAT_VECTOR", x=x + 1600, y=y - 900),
                      x=x + 2000, y=y - 900)
-    return split.outputs["Mesh"], island, count, center, rest_center, normal
+    return pieces_mesh, island, count, center, rest_center, normal
 
 
 def _scale_cells(b, anchor, size, x, y):
@@ -4482,7 +4615,7 @@ def _flip(b, gi, field_group, geometry, d, path, radius, keep, new, glow, x, y, 
     b.feed(split.inputs["Mesh"], weld.outputs["Geometry"])
     b.feed(split.inputs["Selection"], b.compare("GREATER_THAN", spread, 1e-7, x=x + 4400, y=y - 600))
     # Each piece turns about its own middle.
-    island = b.node("GeometryNodeInputMeshIsland", x + 4400, y - 900).outputs["Island Index"]
+    plates_mesh, island = _islands(b, split.outputs["Mesh"], x + 4400, y - 900)
     position = b.node("GeometryNodeInputPosition", x + 4400, y - 1050).outputs[0]
     normal = b.node("GeometryNodeInputNormal", x + 4400, y - 1200).outputs[0]
     count = b.accumulate(1.0, island, x=x + 4600, y=y - 900)
@@ -4521,8 +4654,8 @@ def _flip(b, gi, field_group, geometry, d, path, radius, keep, new, glow, x, y, 
                                                                      y=y - 2450), x=x + 5600, y=y - 2400)
     turned_pos = b.rotate(position, center, axis, angle, x=x + 6600, y=y - 1200)
     lift = b.vmath("SCALE", up, scale=b.math("MULTIPLY", rise, height, x=x + 5800, y=y - 2000), x=x + 6000, y=y - 2000)
-    moved_plates = b.set_position(split.outputs["Mesh"], position=b.vmath("ADD", turned_pos, lift, x=x + 6800,
-                                                                           y=y - 1300), x=x + 7000, y=y)
+    moved_plates = b.set_position(plates_mesh, position=b.vmath("ADD", turned_pos, lift, x=x + 6800, y=y - 1300),
+                                  x=x + 7000, y=y)
     # a glint as it stands edge-on
     glint = b.math("MULTIPLY", b.math("POWER", band_rise, 4.0, x=x + 6600, y=y - 2000), 0.82, x=x + 6800, y=y - 2000)
     glint = b.switch("FLOAT", glow, 0.0, glint, x=x + 7000, y=y - 2000)
@@ -5171,6 +5304,41 @@ def _tube(b, curve, radius, material, x, y):
     return n.outputs["Geometry"]
 
 
+def _magic_circle(b, ring_r, frame, width, material, x=0, y=0):
+    """A magic circle `ring_r` round in the XY plane, in thin tubes (radius `width`): four circles, a hexagram, runes
+    between the outer circles, all turning slowly; the inner star the other way. (1.50: a function of its own, for the
+    circle on the floor the armour comes up through too.)"""
+    z_axis = (0.0, 0.0, 1.0)
+    circles = [_circle(b, b.math("MULTIPLY", ring_r, f, x=x - 800, y=y + 1600 - 200 * i), 128, x - 600,
+                       y + 1600 - 200 * i) for i, f in enumerate((1.0, 0.94, 0.66, 0.6))]
+    hexagram = _star(b, 6, b.math("MULTIPLY", ring_r, 0.94 * 0.5774, x=x - 800, y=y + 800),
+                     b.math("MULTIPLY", ring_r, 0.94, x=x - 800, y=y + 650), x - 600, y + 800)
+    octagram = _star(b, 8, b.math("MULTIPLY", ring_r, 0.45, x=x - 800, y=y + 450),
+                     b.math("MULTIPLY", ring_r, 0.6, x=x - 800, y=y + 300), x - 600, y + 450)
+    ticks = b.node("GeometryNodeMeshCircle", x - 600, y + 2400)
+    ticks.inputs["Vertices"].default_value = 36
+    b.feed(ticks.inputs["Radius"], b.math("MULTIPLY", ring_r, 0.97, x=x - 800, y=y + 2400))
+    glyph_size = b.math("MULTIPLY", ring_r, 0.022, x=x - 800, y=y + 2200)
+    glyph = _star(b, 3, b.math("MULTIPLY", glyph_size, 0.35, x=x - 600, y=y + 2200), glyph_size, x - 400, y + 2200)
+    runes = b.node("GeometryNodeInstanceOnPoints", x - 200, y + 2400)
+    b.feed(runes.inputs["Points"], ticks.outputs["Mesh"])
+    b.feed(runes.inputs["Instance"], glyph)
+    b.feed(runes.inputs["Rotation"], b.combine(0.0, 0.0, b.math(
+        "MULTIPLY", b.node("GeometryNodeInputIndex", x - 600, y + 2000).outputs[0], 2.39996, x=x - 400, y=y + 2000),
+        x=x - 200, y=y + 2000))
+    realized = b.node("GeometryNodeRealizeInstances", x, y + 2400)
+    b.feed(realized.inputs["Geometry"], runes.outputs["Instances"])
+    position = b.node("GeometryNodeInputPosition", x, y + 1300).outputs[0]
+    outer = b.set_position(b.join(circles + [hexagram, realized.outputs["Geometry"]], x=x + 200, y=y + 1600),
+                           position=b.rotate(position, (0.0, 0.0, 0.0), z_axis,
+                                             b.math("MULTIPLY", frame, 0.012, x=x, y=y + 1150), x=x + 200, y=y + 1300),
+                           x=x + 400, y=y + 1600)
+    inner = b.set_position(octagram, position=b.rotate(position, (0.0, 0.0, 0.0), z_axis,
+                                                        b.math("MULTIPLY", frame, -0.02, x=x, y=y + 1000), x=x + 200,
+                                                        y=y + 1000), x=x + 400, y=y + 800)
+    return _tube(b, b.join([outer, inner], x=x + 600, y=y + 1200), width, material, x + 800, y + 1200)
+
+
 def build_ring_group():
     """Modifier of the front's decoration (rings.py), drawn at the front of a sweep as it crosses the body: a magic
     circle with runes (Kamen Rider Wizard), a ring of spinning sparks (Doctor Strange's portal), a glowing panel
@@ -5226,36 +5394,9 @@ def build_ring_group():
     frame = b.node("GeometryNodeInputSceneTime", -2400, -600).outputs["Frame"]
     width = gi.outputs["Line Width"]
     ring_mat, screen_mat = gi.outputs["Ring Material"], gi.outputs["Screen Material"]
-    z_axis = (0.0, 0.0, 1.0)
 
     # --- Magic circle: four circles, a hexagram, runes between the outer circles; the inner star turns the other way.
-    circles = [_circle(b, b.math("MULTIPLY", ring_r, f, x=-800, y=1600 - 200 * i), 128, -600, 1600 - 200 * i)
-               for i, f in enumerate((1.0, 0.94, 0.66, 0.6))]
-    hexagram = _star(b, 6, b.math("MULTIPLY", ring_r, 0.94 * 0.5774, x=-800, y=800),
-                     b.math("MULTIPLY", ring_r, 0.94, x=-800, y=650), -600, 800)
-    octagram = _star(b, 8, b.math("MULTIPLY", ring_r, 0.45, x=-800, y=450),
-                     b.math("MULTIPLY", ring_r, 0.6, x=-800, y=300), -600, 450)
-    ticks = b.node("GeometryNodeMeshCircle", -600, 2400)
-    ticks.inputs["Vertices"].default_value = 36
-    b.feed(ticks.inputs["Radius"], b.math("MULTIPLY", ring_r, 0.97, x=-800, y=2400))
-    glyph_size = b.math("MULTIPLY", ring_r, 0.022, x=-800, y=2200)
-    glyph = _star(b, 3, b.math("MULTIPLY", glyph_size, 0.35, x=-600, y=2200), glyph_size, -400, 2200)
-    runes = b.node("GeometryNodeInstanceOnPoints", -200, 2400)
-    b.feed(runes.inputs["Points"], ticks.outputs["Mesh"])
-    b.feed(runes.inputs["Instance"], glyph)
-    b.feed(runes.inputs["Rotation"], b.combine(0.0, 0.0, b.math(
-        "MULTIPLY", b.node("GeometryNodeInputIndex", -600, 2000).outputs[0], 2.39996, x=-400, y=2000), x=-200, y=2000))
-    realized = b.node("GeometryNodeRealizeInstances", 0, 2400)
-    b.feed(realized.inputs["Geometry"], runes.outputs["Instances"])
-    position = b.node("GeometryNodeInputPosition", 0, 1300).outputs[0]
-    outer = b.set_position(b.join(circles + [hexagram, realized.outputs["Geometry"]], x=200, y=1600),
-                           position=b.rotate(position, (0.0, 0.0, 0.0), z_axis,
-                                             b.math("MULTIPLY", frame, 0.012, x=0, y=1150), x=200, y=1300),
-                           x=400, y=1600)
-    inner = b.set_position(octagram, position=b.rotate(position, (0.0, 0.0, 0.0), z_axis,
-                                                        b.math("MULTIPLY", frame, -0.02, x=0, y=1000), x=200, y=1000),
-                           x=400, y=800)
-    magic = _tube(b, b.join([outer, inner], x=600, y=1200), width, ring_mat, 800, 1200)
+    magic = _magic_circle(b, ring_r, frame, width, ring_mat)
 
     # --- Spark ring: a fiery rim and sparks thrown off along it as it spins.
     rim = _tube(b, _circle(b, ring_r, 96, -600, -800), b.math("MULTIPLY", width, 1.3, x=-800, y=-1000), ring_mat,
@@ -6272,7 +6413,8 @@ def build_pack_group():
     * FRUIT: a fruit in six segments that open out from its bottom like petals (Kamen Rider Gaim's Lockseeds);
     * EGG: an egg whose upper half cracks into pieces that fall away, the lower half left a cup (Kamen Rider MY-TH);
     * RING: glowing rings in the XY plane (Ring Count of them on a sunflower Ring Spread across, each Size / 2 round),
-      ripples running in them, that the pieces come through (Garo's halo, the Gate of Babylon).
+      ripples running in them, that the pieces come through (Garo's halo, the Gate of Babylon);
+    * MAGIC (1.50): a magic circle Size / 2 round in the XY plane, on the floor under her, that they come up out of.
 
     It pops in (grows from nothing) by Start Frame over Lead Frames, glowing brighter until it opens; a shell lies
     open while the pieces come out of it; all of it shrinks away by Until."""
@@ -6322,13 +6464,13 @@ def build_pack_group():
         return cut.outputs["Mesh"]
 
     def pieces_of(geometry, x, y):
-        """(island, its middle) of each piece of `geometry`."""
-        island = b.node("GeometryNodeInputMeshIsland", x, y).outputs["Island Index"]
+        """(`geometry` to go on from, the middle of each of its pieces)."""
+        geometry, island = _islands(b, geometry, x - 1200, y - 1600)
         count = b.accumulate(1.0, island, x=x + 200, y=y)
         middle = b.vmath("SCALE", b.accumulate(b.node("GeometryNodeInputPosition", x, y - 150).outputs[0], island,
                                                "FLOAT_VECTOR", x=x + 200, y=y - 150),
                          scale=b.math("DIVIDE", 1.0, count, x=x + 400, y=y), x=x + 600, y=y - 100)
-        return island, middle
+        return geometry, middle
 
     # --- the case: its side panels fall open outwards about their bottom edges (it unfolds on the floor), the lid flips
     # up and over to the back; it lies open until the end
@@ -6338,7 +6480,7 @@ def build_pack_group():
                                           x=-2400, y=-1000))
     case = b.node("GeometryNodeSplitEdges", -2000, -1000)
     b.feed(case.inputs["Mesh"], cube.outputs["Mesh"])
-    _island, middle = pieces_of(case.outputs["Mesh"], -2000, -1300)
+    case_cut, middle = pieces_of(case.outputs["Mesh"], -2000, -1300)
     cx, cy, cz = b.split_xyz(middle, x=-1400, y=-1300)
     half = b.math("MULTIPLY", tall_case, 0.5, x=-1400, y=-1450)
     side = b.vmath("NORMALIZE", b.combine(cx, cy, 0.0, x=-1200, y=-1300), x=-1000, y=-1300)
@@ -6358,7 +6500,7 @@ def build_pack_group():
                                                                      y=-2750), x=-400, y=-2500)
     case_pos = b.switch("VECTOR", is_top, b.switch("VECTOR", is_bottom, fallen, pos, x=-400, y=-1900), flipped,
                         x=-200, y=-2000)
-    case_geo = b.set_position(case.outputs["Mesh"], position=case_pos, x=0, y=-1000)
+    case_geo = b.set_position(case_cut, position=case_pos, x=0, y=-1000)
     case_geo = mark(case_geo, opened, 200, -1000)
 
     # --- the fruit: six segments opening out from its bottom like petals
@@ -6375,7 +6517,7 @@ def build_pack_group():
                                                                                     y=-3100), x=-1800, y=-3100),
                            x=-1800, y=-2600)
     fruit = split_by(fruit, wedge, -1600, -2600)
-    _island, f_middle = pieces_of(fruit, -800, -2900)
+    fruit, f_middle = pieces_of(fruit, -800, -2900)
     mx, my, _mz = b.split_xyz(f_middle, x=-200, y=-2900)
     radial = b.vmath("NORMALIZE", b.combine(mx, my, 0.0, x=0, y=-2900), x=200, y=-2900)
     bottom = b.combine(0.0, 0.0, b.math("MULTIPLY", size, -0.56, x=0, y=-3100), x=200, y=-3100)
@@ -6406,7 +6548,7 @@ def build_pack_group():
     cell = b.math("FLOOR", b.math("MULTIPLY", b.split_xyz(crack.outputs["Color"], x=-800, y=-4700)[0], 997.0,
                                   x=-600, y=-4700), x=-400, y=-4700)
     egg = split_by(egg, cell, -800, -4200)
-    _island, e_middle = pieces_of(egg, 0, -4500)
+    egg, e_middle = pieces_of(egg, 0, -4500)
     e_rnd = b.white_noise(b.vmath("SCALE", e_middle, scale=3.7, x=600, y=-4700), x=800, y=-4700)[1]
     # each piece from its own moment (from the top down) a little before it opens all the way
     _ex2, _ey2, emz = b.split_xyz(e_middle, x=600, y=-4900)
@@ -6476,6 +6618,14 @@ def build_pack_group():
     ring_geo = b.switch("GEOMETRY", b.compare("GREATER_THAN", shown, 0.0, x=200, y=-6300), None,
                         ring_set.outputs["Geometry"], x=400, y=-6000)
 
+    # --- (1.50) the magic circle: it opens up from its middle and closes again as the rings do
+    circle_grown = b.node("GeometryNodeTransform", 1200, -9000)
+    b.feed(circle_grown.inputs["Geometry"], _magic_circle(b, ring_r, frame, b.math(
+        "MULTIPLY", size, MAGIC_LINE, x=-1200, y=-9000), gi.outputs["Ring Material"], 0, -11000))
+    b.feed(circle_grown.inputs["Scale"], b.combine(shown, shown, 1.0, x=1000, y=-9200))
+    circle_geo = b.switch("GEOMETRY", b.compare("GREATER_THAN", shown, 0.0, x=1200, y=-9300), None, mark(
+        circle_grown.outputs["Geometry"], 0.0, 1400, -9000), x=1600, y=-9000)
+
     def is_style(k, yy):
         return b.compare("EQUAL", style, float(k), x=3000, y=yy)
 
@@ -6492,7 +6642,9 @@ def build_pack_group():
     there = b.compare("GREATER_THAN", shown, 0.0, x=3800, y=600)
     shell = b.switch("GEOMETRY", there, None, shaded.outputs["Geometry"], x=4200, y=300)
     b.feed(go.inputs["Geometry"], b.join([shell, b.switch("GEOMETRY", is_style(4, -300), None, ring_geo, x=4200,
-                                                          y=-300)], x=4400, y=0))
+                                                          y=-300),
+                                          b.switch("GEOMETRY", is_style(5, -600), None, circle_geo, x=4200, y=-600)],
+                                         x=4400, y=0))
     return ng
 
 
@@ -7766,9 +7918,11 @@ def build_slime_group():
     two halves of points at its middle on her face (their position), mmdd_upper 1 on the half off the upper teeth, 0 the
     lower, mmdd_w 0 at its teeth .. 1 at the middle; mmdd_gap how far the jaws part there (half, wide open), mmdd_teeth
     how far into that its roots are (up the teeth), mmdd_thick its radius there, mmdd_snap the frame it snaps (its halves
-    then pull back in Pull Frames: a drop hanging off the upper teeth, a stub on the lower), mmdd_seed. The jaws part
+    then pull back in Pull Frames: a drop hanging off the upper teeth, a stub on the lower; 1.50: the drop lets go a
+    little later and falls), mmdd_seed. The jaws part
     as the face's Mouth Open (Start over Open Frames, shut over Close Frames by End) along Up; stretched, a strand is
-    thinner, most in its middle, bows out a little (Out) and sways. Nothing while the jaws are shut."""
+    thinner, most in its middle, bows out a little (Out) and sways. Nothing while the jaws are shut (but a drop still
+    falling)."""
     ng = _new_group(SLIME_GROUP, is_modifier=True)
     _add_socket(ng, "Geometry", "INPUT", "NodeSocketGeometry")
     for spec in SLIME_INPUTS:
@@ -7810,12 +7964,20 @@ def build_slime_group():
         "MULTIPLY", b.math("MULTIPLY", recede, half, x=-1400, y=-150), half, x=-1200, y=-150), x=-1000, y=-150),
         x=-900, y=-250)
     # snapped: its halves pull back to their teeth
-    pulled = b.map_range(frame, snap, b.math("ADD", snap, b.math("MAXIMUM", gi.outputs["Pull Frames"], 1e-3,
-                                                                 x=-2000, y=-1350), x=-1800, y=-1300), x=-1600,
-                         y=-1250, smooth=True)
-    keep = b.math("MULTIPLY_ADD", upper, SLIME_KEEP[0] - SLIME_KEEP[1], SLIME_KEEP[1], x=-1600, y=-1450)
+    pull = b.math("MAXIMUM", gi.outputs["Pull Frames"], 1e-3, x=-2000, y=-1350)
+    pulled = b.map_range(frame, snap, b.math("ADD", snap, pull, x=-1800, y=-1300), x=-1600, y=-1250, smooth=True)
     # (1.33) mmdd_short 1 (across the splitting mask): both halves pull back almost all the way, no hanging drop
     short = b.named_attribute("mmdd_short", "FLOAT", x=-2400, y=-1550)[0]
+    # (1.50) the drop hanging off the upper teeth lets go a little later: what is left of that half pulls in after it
+    let_go = b.math("MULTIPLY_ADD", b.math("MULTIPLY_ADD", seed, SLIME_FALL[1] - SLIME_FALL[0], SLIME_FALL[0] + 1.0,
+                                           x=-2200, y=-1750), pull, snap, x=-2000, y=-1750)
+    hangs = b.math("MULTIPLY", upper, b.math("SUBTRACT", 1.0, short, x=-2200, y=-1900), x=-2000, y=-1900)
+    dropped_off = b.math("MULTIPLY", b.map_range(frame, let_go, b.math("MULTIPLY_ADD", pull, 0.6, let_go, x=-1800,
+                                                                      y=-1850), x=-1600, y=-1750, smooth=True), hangs,
+                         x=-1400, y=-1800)
+    keep = b.math("MULTIPLY_ADD", b.math("MULTIPLY", upper, b.math("SUBTRACT", 1.0, dropped_off, x=-1200, y=-1700),
+                                         x=-1700, y=-1400), SLIME_KEEP[0] - SLIME_KEEP[1], SLIME_KEEP[1], x=-1600,
+                  y=-1450)
     keep = b.math("MULTIPLY", keep, b.math("MULTIPLY_ADD", short, -SLIME_SHORT, 1.0, x=-1800, y=-1550), x=-1700,
                   y=-1500)
     reach = b.math("MULTIPLY", length, b.math("MULTIPLY_ADD", pulled, b.math("SUBTRACT", keep, 0.5, x=-1400, y=-1450),
@@ -7878,7 +8040,7 @@ def build_slime_group():
                                                     x=800, y=-3650), x=1000, y=-3650),
                   b.math("MULTIPLY_ADD", w, -0.4, 1.0, x=1000, y=-3800), x=1200, y=-3700)
     end = b.math("MULTIPLY_ADD", b.math("SUBTRACT", drip, stub, x=1400, y=-3550), b.math(
-        "MULTIPLY", upper, b.math("SUBTRACT", 1.0, short, x=1400, y=-3700), x=1500, y=-3650), stub, x=1600,
+        "MULTIPLY", hangs, b.math("SUBTRACT", 1.0, dropped_off, x=1400, y=-3700), x=1500, y=-3650), stub, x=1600,
         y=-3550)
     shape = b.math("MULTIPLY_ADD", b.math("SUBTRACT", end, 1.0, x=1800, y=-3550), pulled, 1.0, x=2000, y=-3500)
     showing = b.map_range(half, 0.0, b.math("MAXIMUM", thick, 1e-6, x=600, y=-3200), x=800, y=-3200)
@@ -7920,6 +8082,45 @@ def build_slime_group():
                                            x=1300, y=-1300))
     feet_real = b.node("GeometryNodeRealizeInstances", 1500, -600)
     b.feed(feet_real.inputs["Geometry"], feet.outputs["Instances"])
+    # (1.50) the drops that have let go: from where the drop hung (the bulb near the half's end, before what is left of
+    # it pulled in), falling the world's way faster and faster, longish, gone by SLIME_FALL[2] Pull Frames
+    fall = b.math("DIVIDE", b.math("SUBTRACT", frame, let_go, x=900, y=-4300), b.math("MULTIPLY", pull, SLIME_FALL[2],
+                                                                                    x=900, y=-4450), x=1100, y=-4350)
+    falling = b.boolean("AND", b.boolean("AND", b.compare("GREATER_THAN", hangs, 0.5, x=1100, y=-4500),
+                                         b.compare("GREATER_THAN", w, 0.99, x=1100, y=-4650), x=1300, y=-4550),
+                        b.boolean("AND", b.compare("GREATER_THAN", fall, 0.0, x=1100, y=-4800),
+                                  b.compare("LESS_THAN", fall, 1.0, x=1100, y=-4950), x=1300, y=-4850), x=1500, y=-4700)
+    down_n = b.vmath("NORMALIZE", down, x=900, y=-5100)
+    # (along the strand: up from the half's end to its bulb, down by as much as that half has pulled in since)
+    hung = b.math("MULTIPLY", length, b.math("MULTIPLY_ADD", dropped_off, SLIME_KEEP[1] - SLIME_KEEP[0],
+                                             (1.0 - SLIME_DRIP[2]) * SLIME_KEEP[0], x=900, y=-5250), x=1100, y=-5200)
+    fallen = b.math("MULTIPLY", b.math("MULTIPLY", gap, SLIME_FALL[3], x=900, y=-5400), b.math(
+        "MULTIPLY", fall, fall, x=900, y=-5550), x=1100, y=-5450)
+    drops_at = b.set_position(ends.outputs["Points"], selection=falling, offset=b.vmath("ADD", b.vmath(
+        "SCALE", up, scale=hung, x=1300, y=-5200), b.vmath("SCALE", down_n, scale=fallen, x=1300, y=-5400), x=1500,
+        y=-5300), x=1700, y=-4300)
+    drop_ball = b.node("GeometryNodeMeshIcoSphere", 1500, -4000)
+    drop_ball.inputs["Subdivisions"].default_value = 2
+    drop_ball.inputs["Radius"].default_value = 1.0
+    drop_on = b.node("GeometryNodeInstanceOnPoints", 1900, -4300)
+    b.feed(drop_on.inputs["Points"], drops_at)
+    b.feed(drop_on.inputs["Selection"], falling)
+    b.feed(drop_on.inputs["Instance"], b.store(drop_ball.outputs["Mesh"], ATTR_FALL, 1.0, x=1700, y=-4000))
+    drop_turn = b.node("FunctionNodeAlignEulerToVector", 1700, -4600, axis="Z")
+    b.feed(drop_turn.inputs["Vector"], down_n)
+    b.feed(drop_on.inputs["Rotation"], drop_turn.outputs["Rotation"])
+    drop_r = b.math("MULTIPLY", b.math("MULTIPLY", thick, SLIME_FALL[4], x=1500, y=-5000), b.math("SQRT", b.math(
+        "MAXIMUM", b.math("SUBTRACT", 1.0, fall, x=1300, y=-5050), 0.0, x=1500, y=-5150), x=1700, y=-5100), x=1900,
+        y=-5000)
+    b.feed(drop_on.inputs["Scale"], b.combine(drop_r, drop_r, b.math("MULTIPLY", drop_r, 1.4, x=2000, y=-5150), x=2100,
+                                              y=-5000))
+    drop_real = b.node("GeometryNodeRealizeInstances", 2100, -4300)
+    b.feed(drop_real.inputs["Geometry"], drop_on.outputs["Instances"])
+    drop_smooth = b.node("GeometryNodeSetShadeSmooth", 2300, -4300)
+    b.feed(drop_smooth.inputs["Geometry"], drop_real.outputs["Geometry"])
+    drop_mat = b.node("GeometryNodeSetMaterial", 2500, -4300)
+    b.feed(drop_mat.inputs["Geometry"], drop_smooth.outputs["Geometry"])
+    b.feed(drop_mat.inputs["Material"], gi.outputs["Material"])
     smooth = b.node("GeometryNodeSetShadeSmooth", 1400, 0)
     b.feed(smooth.inputs["Geometry"], b.join([tube, feet_real.outputs["Geometry"]], x=1300, y=0))
     mat = b.node("GeometryNodeSetMaterial", 1700, 0)
@@ -7927,7 +8128,8 @@ def build_slime_group():
     b.feed(mat.inputs["Material"], gi.outputs["Material"])
     shown = b.switch("GEOMETRY", b.compare("GREATER_THAN", jaws, 0.01, x=1700, y=300), None, mat.outputs["Geometry"],
                      x=2100, y=0)
-    b.feed(go.inputs["Geometry"], shown)
+    # (1.50: a drop that has let go falls on after the jaws have shut)
+    b.feed(go.inputs["Geometry"], b.join([shown, drop_mat.outputs["Geometry"]], x=2250, y=0))
     return ng
 
 

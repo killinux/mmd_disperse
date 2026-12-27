@@ -240,6 +240,11 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                ("LIMBS", "Hands and Feet First", "The hands and feet, then the forearms and shins, the upper arms and "
                                                  "thighs, the hips, the body, the head last (a Symphogear's armour)")),
         default="UP")
+    part_beats: BoolProperty(name="Parts on the Beat", default=False,
+                             description="Each body part's pieces click on right on a beat of the music, one part a "
+                                         "beat (every other beat when they come very fast), and the finale comes with "
+                                         "the beat after the last: the change lasts as long as that takes (Sync to "
+                                         "Beat with the beats found; building time)")
     hand_side: EnumProperty(
         name="Hands",
         items=(("BOTH", "Both Hands", "Wherever either hand sweeps"),
@@ -291,6 +296,15 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
         description="Start the transformation on a move of the dance: building looks for it in the old model's motion "
                     "from the start frame on and moves the transformation there (the start and end frames follow; with "
                     "beat sync onto the nearest beat)")
+    trigger_at: EnumProperty(
+        name="Move Comes At",
+        items=(("SWAP", "The Swap", "The move comes as the outfits swap, or half way through the wave"),
+               ("DONE", "All of It On", "The move comes as all of the change is done and the finale starts: the armour "
+                                        "goes on in the air and she lands in it (the first such move the change has "
+                                        "the time to come before; when there is none it runs faster)")),
+        default="SWAP",
+        description="What the move of the dance is put on (Turn Away, Squat, Jump, Landing, Arms Open, Flash Step, Pull "
+                    "the Belt)")
     seeds: EnumProperty(
         name="Flow From",
         items=(("ORIGIN", "Start Point Only", "Flow from the start point only"),
@@ -419,6 +433,11 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                             "compositor nodes: Add Impact Frames)")
     impact_frames: IntProperty(name="Frames", default=3, min=1, max=12, update=_sync,
                                description="How many impact frames")
+    impact_shake: FloatProperty(name="Impact Shake", default=0.0, min=0.0, soft_max=30.0, update=_sync,
+                                description="The picture shakes by up to this many pixels at the big moment, as the "
+                                            "symbiote (or a new creature) roars, as the goo snaps back in and as the "
+                                            "creature turns back into her (0: none; the compositor: seen in the "
+                                            "render)")
     speed_lines: BoolProperty(name="Speed Lines", default=True, update=_sync,
                               description="Lines rush in from the edges of the picture towards the character during "
                                           "the impact frames (a sheet in front of the scene camera)")
@@ -997,6 +1016,11 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                     "Eye* out of the lock patterns). Back to the swap when it never does")),
         default="SWAP", update=_sync,
         description="Where the big moment the picture is cut on falls")
+    cue_markers: BoolProperty(name="Timeline Markers", default=True, update=_sync,
+                              description="Mark the moments on the timeline: the front setting off, the big moment, "
+                                          "the roar, the mask splitting, the goo snapping back, the creature turning "
+                                          "back, each body part of the armour clicking on (to put sounds and cuts on; "
+                                          "they switch no camera)")
     shot_enable: BoolProperty(name="Camera Move", default=False, update=_sync,
                               description="The camera moves at the big moment (the swap, or the new outfit complete): "
                                           "a camera of the add-on rides on the scene camera or circles the dancer and "
@@ -1351,6 +1375,10 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
     lock_shake: FloatProperty(name="Lock Shake", default=0.0, min=0.0, soft_max=12.0, update=_sync,
                               description="The picture shakes by up to this many pixels as the pieces click into "
                                           "place, harder when many land together (0: none; the compositor)")
+    lock_steam: IntProperty(name="Lock Steam", default=0, min=0, max=6, update=_sync,
+                            description="A hiss of white steam comes out of the bigger pieces just after they click "
+                                        "into place, clearing fast: how many puffs each (0: none)")
+    lock_steam_size: _distance("Steam Puff Size", "How big a puff of the lock steam grows", 0.6)
     chunk_force: _distance("Chunk Force", "How hard the old outfit's chunks are thrown off", 3.0, soft_max=50.0)
 
     # --- dark undersuit under the new outfit's final look
@@ -1363,6 +1391,11 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                              description="The undersuit never turns into the final look: the new outfit stays the "
                                          "dark undersuit, or the symbiote's goo (she becomes the symbiote: a copy of "
                                          "the same model makes a new outfit)")
+    layer_wait: BoolProperty(name="Final Look Waits", default=False, update=_sync,
+                             description="The final look waits until all of the undersuit is on, then runs over her "
+                                         "from where the change set off along the glowing seam, as if power came on "
+                                         "(Gundam SEED's phase shift armour); Undersuit Width counts only when it is "
+                                         "wider still")
     layer_color: FloatVectorProperty(name="Undersuit Color", subtype="COLOR", size=3, min=0.0, max=1.0,
                                      default=(0.02, 0.022, 0.026), update=_sync)
     layer_lines: FloatProperty(name="Undersuit Lines", default=1.5, min=0.0, soft_max=20.0, update=_sync,
@@ -1678,6 +1711,9 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                  description="The tongue and the big tendrils off her back swing behind the way her "
                                              "head and her back move (1.30): her dance is played through once and a "
                                              "spring follows them, so any frame shows the same; 0: no swing")
+    venom_whip: FloatProperty(name="Whip on the Beat", default=0.0, min=0.0, max=1.0, subtype="FACTOR", update=_sync,
+                              description="The big tendrils off her back lash out on the first beat of every bar of "
+                                          "the music, swing past and settle (Sync to Beat with the beats found)")
 
     # --- the old outfit's surface ahead of the edge
     old_surface: EnumProperty(
@@ -2008,6 +2044,8 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
         name="Keep Shared Parts", default=False,
         description="Parts whose material matches the patterns always come from the old model "
                     "(e.g. face and hair that both models share)")
+    lock_released: BoolProperty(name="Lock Released by a Preset", default=False, options={"HIDDEN"},
+                                description="A preset turned the shared parts' lock off (the next one puts it back)")
     lock_patterns: StringProperty(
         name="Materials", default=DEFAULT_LOCK_PATTERNS,
         description="Material name patterns separated by ';' (wildcards allowed, case-insensitive)")

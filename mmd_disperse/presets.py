@@ -29,6 +29,7 @@ _OFF = dict(
     venom_look="GOO", become_back=False, grow_palm_eye=False, bones_first=False,
     steam_enable=False, become_from="HER", land_moves=False, lock_sparks=0, lock_shake=0.0, cloud_enable=False,
     wings_enable=False, wings_fall=False, umbra_enable=False, belt_enable=False, origin_bone="",
+    lock_steam=0, part_beats=False, trigger_at="SWAP", layer_wait=False, venom_whip=0.0, impact_shake=0.0,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -99,7 +100,8 @@ PRESETS = (
           shot_style="CLOSEUP", shot_length=4.2,
           time_warp="SLOW", warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True,
           shockwave=False, surface_prelude=1.5, venom_back=4, venom_back_length=0.45, venom_roar=True, venom_slime=True,
-          venom_roar_time=1.4, body_grow=1.0, warp_effect=True, venom_inertia=1.0, venom_evil_eyes=True)),
+          venom_roar_time=1.4, body_grow=1.0, warp_effect=True, venom_inertia=1.0, venom_evil_eyes=True,
+          venom_whip=0.8, impact_shake=8.0)),
     ("VENOM_SNAP", "Symbiote, Then It Snaps Back", "The classic beats, then the goo snaps back into her chest in a "
                                                     "few frames (from her hands, feet and head inwards), the big "
                                                     "tendrils whip back in and she is herself again (Snaps Back)",
@@ -113,7 +115,7 @@ PRESETS = (
           time_warp="SLOW", warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True,
           shockwave=False, surface_prelude=1.5, venom_back=4, venom_back_length=0.45, venom_roar=True, venom_slime=True,
           venom_roar_time=1.4, body_grow=1.0, venom_retract=True, venom_retract_after=4.5, warp_effect=True,
-          venom_inertia=1.0, venom_evil_eyes=True)),
+          venom_inertia=1.0, venom_evil_eyes=True, venom_whip=0.8, impact_shake=8.0)),
     ("VENOM_BECOME", "Symbiote, Becoming It", "She turns into another model altogether, a creature with a skeleton "
                                               "of its own (the new outfit; give it the same dance; nothing of hers "
                                               "stays): veins throb under her skin, the goo climbs from her hands "
@@ -129,7 +131,8 @@ PRESETS = (
           warp_length=1.2, impact_enable=True, impact_frames=3, speed_lines=True, shockwave=False,
           surface_prelude=1.5, venom_roar_time=1.6, warp_effect=True, use_lock=False, become_fit=True,
           become_rise=1.3, become_rise_time=0.9, become_roar=True, venom_back=4, venom_back_length=0.45,
-          venom_inertia=1.0, venom_evil_eyes=True, become_swell=True, become_swell_width=Height(0.35))),
+          venom_inertia=1.0, venom_evil_eyes=True, become_swell=True, become_swell_width=Height(0.35),
+          venom_whip=0.8, impact_shake=8.0)),
     ("LIQUID_METAL", "Liquid Metal", "Liquid metal runs over the body from the chest in silver veins and tendrils, "
                                      "coats it and turns into the new outfit (Terminator 2's T-1000)",
      dict(_OFF, path="SURFACE", seeds="ORIGIN", venom_enable=True, venom_metallic=1.0, venom_color=(0.85, 0.87, 0.9),
@@ -1075,7 +1078,7 @@ PRESETS = (
           surface_prelude=1.5, venom_roar_time=1.6, warp_effect=True, use_lock=False, become_fit=True,
           become_rise=1.3, become_rise_time=0.9, become_roar=True, venom_back=4, venom_back_length=0.45,
           venom_inertia=1.0, venom_evil_eyes=True, become_swell=True, become_swell_width=Height(0.35),
-          become_back=True, become_back_after=1.5, become_back_time=1.2)),
+          become_back=True, become_back_after=1.5, become_back_time=1.2, venom_whip=0.8, impact_shake=8.0)),
     ("MUSCLE_FIBRES", "Muscle Fibres", "From her chest thin red-and-white muscle fibres shoot out along her limbs and "
                                        "wind round them, and the new outfit closes over them, red muscle first, then "
                                        "skin (a body built of synthetic muscle)",
@@ -1104,13 +1107,14 @@ PRESETS = (
           speed_lines=True, shockwave=True, finale=True, finale_white=0.9, glow_color=(1.0, 0.75, 0.4),
           use_lock=False, become_fit=True, become_rise=2.0, become_rise_time=0.6, become_roar=True,
           steam_enable=True, steam_time=3.0, steam_amount=180, become_back=True, become_back_after=2.5,
-          become_back_time=1.5)),
+          become_back_time=1.5, impact_shake=10.0)),
     ("MECH_DROP", "Mech From the Sky", "A mech (another model with the same dance) drops from the sky and lands where "
                                        "she stands at the big moment: she is gone in a burst of flakes, a shockwave "
                                        "runs over the floor, impact frames, and it dances on (Wuthering Waves)",
      dict(_OFF, path="SURFACE", seeds="ORIGIN", use_lock=False, become_fit=True, become_from="SKY",
           drop_height=4.0, drop_time=0.9, exit_timing="AT_ONCE", exit_style="FRAGMENTS", frag_glow=True,
-          edge_glow=False, shockwave=True, impact_enable=True, impact_frames=3, finale=True, finale_white=0.7)),
+          edge_glow=False, shockwave=True, impact_enable=True, impact_frames=3, finale=True, finale_white=0.7,
+          impact_shake=14.0)),
     # 1.44: the pieces landing as armour goes on, sparks and shakes as they lock; panels flipping on
     ("ARMOR_CLICK", "Armour Clicks On", "The mini armour from the case, its pieces going on as armour does: the "
                                         "breastplate closing round her, the greaves and gauntlets sliding on along her "
@@ -1190,11 +1194,108 @@ PRESETS = (
      dict(_OFF, path="SURFACE", seeds="ORIGIN", origin_mode="BONE", origin_bone="下半身", belt_enable=True,
           belt_glow=4.0, layer_enable=True, layer_style="NANO", layer_lines=3.0, edge_glow=True,
           edge_glow_strength=3.0, impact_enable=True, impact_frames=2, glow_color=(1.0, 0.3, 0.15))),
+    # 1.50: the armour going on with the beat, with steam, up out of a magic circle, done as she lands; power coming on;
+    # and combinations of what there was
+    ("FLOOR_SUMMON", "Summoning Circle", "A magic circle opens on the floor under her and the pieces of the new outfit "
+                                         "rise out of it one after another, clicking onto her from the feet up, each "
+                                         "with a flash (a magical girl's or a summoned knight's armour)",
+     dict(_OFF, path="PARTS", part_order="UP", entrance="ASSEMBLE", fly_from="RING", pack_place="FLOOR",
+          ring_count=1, pack_size=Height(0.9), pack_fold=0.3, lock_flash=1.5, land_moves=True, easing="LINEAR",
+          fly_range=Height(0.35), edge_glow_strength=3.0, edge_width=Height(0.02), finale=True, finale_white=0.4,
+          glow_color=(0.45, 0.75, 1.0))),
+    ("STEAM_ARMOR", "Steam Armour", "Heavy plates close in on her from all round, slide on along her limbs and click "
+                                    "into place from the feet up, each with sparks, a jolt of the picture and a hiss of "
+                                    "white steam (a power armour's assembly line)",
+     dict(_OFF, path="PARTS", part_order="UP", entrance="ASSEMBLE", fly_from="AROUND", piece_size=Height(0.08),
+          fly_distance=Height(0.35), fly_range=Height(0.3), land_moves=True, lock_flash=1.0, lock_sparks=4,
+          lock_shake=5.0, lock_steam=3, easing="LINEAR", edge_glow_strength=2.0, edge_width=Height(0.02), finale=True,
+          finale_white=0.3, glow_color=(1.0, 0.62, 0.25))),
+    ("BEAT_ARMOR", "Armour on the Beat", "The armour comes out of a case on her back and goes on with the music: one "
+                                         "body part a beat, each clicking on with a flash, sparks and a jolt, the last "
+                                         "flash on the beat after (find the beats of the music first)",
+     dict(_OFF, path="PARTS", part_order="LIMBS", part_beats=True, beat_sync=True, entrance="ASSEMBLE",
+          fly_from="PACK", pack_place="BACK", pack_shell="CASE", pack_scale=0.18, pack_size=Height(0.26), land_moves=True,
+          lock_flash=2.0, lock_sparks=4, lock_shake=6.0, lock_steam=2, easing="LINEAR", fly_range=Height(0.3),
+          edge_glow_strength=2.5, edge_width=Height(0.02), finale=True, finale_white=0.6, impact_enable=True,
+          impact_frames=2, impact_shake=8.0, glow_color=(1.0, 0.25, 0.45))),
+    ("SYMPHOGEAR_LAND", "Symphogear Landing", "The pendant on her chest lights up as she leaps, the armour forms on her "
+                                              "limbs and her body in the air, and the last of it is on as her feet "
+                                              "come down: impact frames, a shockwave and a jolt of the picture (戦姫絶"
+                                              "唱シンフォギア; needs a dance with a jump or a high kick)",
+     dict(_OFF, path="PARTS", part_order="LIMBS", trigger="LAND", trigger_at="DONE", entrance="ASSEMBLE",
+          fly_from="PACK", pack_place="CHEST", pack_shell="NONE", pack_scale=0.12, lock_flash=1.5, easing="LINEAR",
+          silhouette=True, exit_style="FRAGMENTS", frag_glow=True, particles="STAR", particle_count=300,
+          fly_range=Height(0.28), edge_glow_strength=2.5, edge_width=Height(0.02), finale=True, finale_white=0.5,
+          impact_enable=True, impact_frames=2, speed_lines=True, shockwave=True, impact_shake=12.0,
+          particle_color=(1.0, 0.8, 0.5), particle_glow=3.0, glow_color=(1.0, 0.6, 0.2))),
+    ("PHASE_SHIFT", "Phase Shift Armour", "The pieces of the new outfit fly onto her in dull grey metal and click into "
+                                          "place from the chest out; once all of it is on, power runs through it: a "
+                                          "glowing line sweeps from her chest over all of her and its colours come on "
+                                          "behind it (Gundam SEED's phase shift armour)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", entrance="ASSEMBLE", lock_flash=1.0, layer_enable=True,
+          layer_style="NANO", layer_wait=True, layer_color=(0.3, 0.31, 0.33), layer_lines=0.0, easing="LINEAR",
+          edge_glow_strength=3.0, finale=True, finale_white=0.3, glow_color=(0.55, 0.85, 1.0))),
+    ("EGG_ARMOR", "Egg Armour", "A glowing egg stands on the floor by her feet; its shell cracks and the top falls away "
+                                "in pieces, and the new outfit comes out of it folded up small, piece after piece "
+                                "unfolding as it flies and clicking onto her from the feet up, each with a flash and "
+                                "sparks (Kamen Rider MY-TH's egg)",
+     dict(_OFF, path="PARTS", part_order="UP", entrance="ASSEMBLE", fly_from="PACK", pack_place="CASE",
+          pack_shell="EGG", pack_scale=0.16, pack_size=Height(0.22), lock_flash=1.5, land_moves=True, lock_sparks=3,
+          lock_shake=3.0, easing="LINEAR", fly_range=Height(0.3), edge_glow_strength=2.5, edge_width=Height(0.02),
+          finale=True, finale_white=0.4, glow_color=(1.0, 0.88, 0.5))),
+    ("CARNAGE", "Symbiote, Carnage", "The classic symbiote beats in blood red: red veins throb under her skin, red goo "
+                                     "climbs from her hands and feet, tendrils coil up her limbs, white eyes and a "
+                                     "grin open on her face, she roars and more big tendrils lash out of her back "
+                                     "(Venom 2's Carnage; a copy of the same model as the new outfit)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", venom_enable=True, venom_color=(0.3, 0.01, 0.012),
+          old_surface="VEINS", surface_color=(0.25, 0.005, 0.01), layer_enable=True, layer_style="GOO",
+          edge_glow=False, venom_tendrils=260, venom_strands=90, venom_coil=0.5, venom_feelers=True, venom_pulse=1.2,
+          venom_sheen=0.2, venom_drips=True, venom_eyes=True, venom_teeth=True, venom_fangs=True, venom_hair=True,
+          layer_stay=True, layer_width=Height(0.3), surface_width=Height(0.18), moment_at="FACE", shot_enable=True,
+          shot_style="CLOSEUP", shot_length=3.6, time_warp="SLOW", warp_length=1.2, impact_enable=True,
+          impact_frames=3, speed_lines=True, shockwave=False, surface_prelude=1.5, venom_back=8,
+          venom_back_length=0.55, venom_roar=True, venom_slime=True, venom_roar_time=1.4, body_grow=1.0,
+          warp_effect=True, venom_inertia=1.0, venom_whip=1.0, impact_shake=8.0)),
+    ("AKUMA", "Dark Butterfly", "A single token flies round her and lands on her chest (a butterfly mesh as the Token "
+                                "Object), purple-black goo wells out from there, tendrils crawling over her, then falls "
+                                "away from her in the villain's outfit with a flash (Miraculous' akumatization)",
+     dict(_OFF, path="ORIGINS", origins_style="TOKENS", origins_count=1, origins_color=(0.5, 0.2, 0.9),
+          easing="LINEAR", venom_enable=True, venom_color=(0.05, 0.0, 0.07), venom_tendrils=160, venom_strands=40,
+          venom_coil=0.35, venom_feelers=True, venom_pulse=0.8, venom_sheen=0.8, venom_drips=True, layer_enable=True,
+          layer_style="GOO", layer_width=Height(0.25), edge_glow=False, finale=True, finale_white=0.6,
+          glow_color=(0.7, 0.3, 1.0))),
+    ("STORM_CREATURE", "Storm Creature", "Dark clouds gather over her and lightning strikes; a giant of cold blue light "
+                                         "in the new outfit rises behind her and dances along as the wind whips her "
+                                         "hair, then dives into her at the big moment and she changes in a flash "
+                                         "(Higgsfield's Storm Creature; another model as the new outfit makes it a "
+                                         "monster behind her)",
+     dict(_OFF, entrance="GIANT", easing="LINEAR", spirit_scale=2.3, spirit_color=(0.4, 0.55, 1.0), spirit_glow=2.5,
+          cloud_enable=True, cloud_light=0.8, arc_enable=True, arc_strike=True, lights_out=True, lights_level=0.3,
+          wind_style="FRONT", wind_strength=1.5, wind_time=2.0, impact_enable=True, speed_lines=False, shockwave=True,
+          impact_shake=8.0, finale=True, finale_white=0.6, glow_color=(0.55, 0.7, 1.0))),
+    ("KINTSUGI", "Kintsugi", "Before the big moment her old outfit cracks into chunks with molten gold in the cracks; "
+                             "they drift apart round a glowing golden core, turn into the new outfit's chunks and fuse "
+                             "back onto her on the moment, the gold seams glowing and fading (kintsugi, the mending of "
+                             "pottery with gold)",
+     dict(_OFF, path="SPHERE", entrance="SWAP", easing="LINEAR", edge_glow=False, peel_enable=True,
+          peel_style="SHATTER", peel_time=2.6, peel_chunks=9, peel_lining=(0.35, 0.24, 0.06), impact_enable=True,
+          glow_color=(1.0, 0.76, 0.28))),
+    ("ASH_BATS", "Ash and Bats", "Her old outfit chars from the hands and feet, red-hot cracks opening, and crumbles "
+                                 "into ash as a swarm of bats bursts off it; the new outfit comes behind a blood-red "
+                                 "edge (Marvel Rivals' Dracula)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", old_surface="CHAR", surface_color=(0.03, 0.022, 0.016),
+          exit_style="FRAGMENTS", frag_glow=False, particles="BAT", particle_count=400, glow_color=(0.9, 0.05, 0.1),
+          frag_wind_dir=(0.3, 0.6, 1.0))),
+    ("PAPER_CRANES", "Paper Cranes", "In a flash her old outfit bursts into a flock of red paper birds that flap up and "
+                                     "away round her, and she stands there in the new outfit (&TEAM's ORIGAMI)",
+     dict(_OFF, path="SPHERE", entrance="SWAP", easing="LINEAR", edge_glow=False, exit_style="FRAGMENTS",
+          frag_glow=False, particles="PAPER_BIRD", particle_count=900, finale=True, finale_white=0.3,
+          glow_color=(1.0, 0.85, 0.8), frag_wind_dir=(0.2, 0.3, 1.0))),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)
 BUILD_TIME = {"path", "seeds", "entrance", "exit_style", "particles", "spiral_pitch", "trigger", "garment_order",
-              "use_lock", "part_order", "first_limb",
+              "use_lock", "part_order", "first_limb", "part_beats", "trigger_at",
               "picture_front", "picture_angle", "picture_follow", "picture_brush", "spot_side", "spray_reach",
               "motion_amount", "cover_style", "origins_style", "origins_count", "print_layers", "print_supports"}
 WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPARKLE_SPIRAL", "BROOCH", "MARK50",
@@ -1207,7 +1308,8 @@ WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPAR
                "CHEST_BEAT", "FUMBLE", "SANDEVISTAN", "TERASTAL", "MINI_ARMOR", "FRUIT_ARMOR", "SAINT_CLOTH", "GARO",
                "BABYLON", "SYMPHOGEAR", "AWAKENING", "FLASH_STEP", "FINGER_GUN", "BELT_PULL", "CHAINSAW",
                "ATOMIC", "TITAN", "TITAN_STEAM", "MECH_DROP",
-               "ARMOR_CLICK", "CLOUD_BREAK", "LIGHT_SHELL", "ANGEL_WINGS"}
+               "ARMOR_CLICK", "CLOUD_BREAK", "LIGHT_SHELL", "ANGEL_WINGS", "FLOOR_SUMMON", "STEAM_ARMOR", "BEAT_ARMOR",
+               "SYMPHOGEAR_LAND", "PHASE_SHIFT", "EGG_ARMOR", "AKUMA", "STORM_CREATURE", "PAPER_CRANES"}
 REFRACTION = {"ICE", "OPTICAL_CAMO", "LIQUID_GLASS"}  # presets with clear ice or optical camouflage: EEVEE's raytracing (screen
 # space refraction before 4.2) goes on
 
@@ -1241,9 +1343,16 @@ def refit(settings, height):
 def apply(settings, key):
     """Set the panel values of preset `key`; True when a rebuild is needed for them to take effect. A Height value is
     a share of the model height (the panel's sizes are fitted to the model). The symbiote's presets with eyes take her
-    face out of the lock patterns (1.31)."""
+    face out of the lock patterns (1.31). Keep Shared Parts turned off by a preset is on again with the next one (1.50;
+    turned off by hand it stays off)."""
     values = next(values for k, _label, _description, values in PRESETS if k == key)
     rebuild = False
+    if values.get("use_lock", True):
+        if settings.lock_released and not settings.use_lock:
+            settings.use_lock = rebuild = True
+        settings.lock_released = False
+    elif settings.use_lock:
+        settings.lock_released = True
     height = None
     if settings.auto_size:  # (the sizes back at their share of the model height first: one preset's own sizes, like
         # the print's even layers without noise, do not carry over into the next preset)

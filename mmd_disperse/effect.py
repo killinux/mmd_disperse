@@ -29,8 +29,9 @@ from . import clouds  # noqa: E402  (1.45: the clouds part over her)
 from . import wings  # noqa: E402  (1.46: wings unfolding from her back)
 from . import umbra  # noqa: E402  (1.47: her shadow changes first)
 from . import belt  # noqa: E402  (1.49: the belt wrapping round her)
+from . import cues  # noqa: E402  (1.50: the big moments marked on the timeline, the picture shaking at them)
 from . import model as mdl
-from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, SPLAT_MOTIONS, TARGET_GROUP,
+from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, LOCK_STEAM, SPLAT_MOTIONS, TARGET_GROUP,
                           ensure_node_groups, input_identifiers)
 
 MOD_NAME = "MMD Disperse"
@@ -67,6 +68,10 @@ FLAKES = ("FRAGMENTS", "SUCK")  # exit styles that break the old outfit into fla
 DOTS = ("SPLATS", "BLOCKS")  # (1.41) exit styles / entrances that turn the outfit into dots or bricks
 P_LIT = "mmd_disperse_lit"  # 1.12, lit / sprayed / moved: what building found (the spot's aim, the palms' nozzles)
 P_STEPPED = "mmd_disperse_stepped"  # ... the interpolations of the mask's own keys while the flash steps hold them
+P_PARTS = "mmd_disperse_parts"  # (1.50) part by part: {"turns": the body parts of each turn ("FEET", "HANDS FEET" ...),
+# "slot": the front's way per turn, "lead": the way before the first}
+P_PART_PACE = "mmd_disperse_part_pace"  # ... clicking on with the beat: (the last beat's frame, the mask's radius then,
+# how far it goes in a frame after it)
 LIT = ("SPOTLIGHT", "SPRAY", "MOTION", "MIRROR")  # 1.12: lit by a follow spot, sprayed on, the moving parts first;
 # 1.13: swept by a mirror ball's spots
 SAMPLED = ("HAND", "PICTURE") + LIT  # paths found by playing the transformation (sampling.py), at the pace of P_SPEED
@@ -146,6 +151,7 @@ SIZE_RATIOS = {
     "flesh_width": 0.2,  # (1.42)
     "wings_span": 0.55,  # (1.46)
     "steam_size": 0.06,  # (1.43)
+    "lock_steam_size": 0.03,  # (1.50)
     "seam_depth": 0.002,
 }
 LOCK_TIME = 0.03  # (1.39) a piece's flash fades as the front moves this share of the model height on
@@ -157,6 +163,7 @@ STRIKE_FRAMES = 8  # how long the lightning strike lasts, in frames from the sta
 STRIKE_HEIGHT = 1.4  # how far above the start point the strike comes from, in model heights
 HOLO_LINE_SPACING = 0.006  # scan line spacing of the hologram, fraction of the model height
 LAYER_CELL = 0.012  # cell size of the line web on the undersuit, fraction of the model height
+LAYER_SOFT = 0.11  # (1.50) the final look comes in over at most this share of the height ahead of the undersuit's seam
 GOO_CELL = 0.02  # size of the goo's wet and dry smears, fraction of the model height
 SURFACE_CELL = 0.03  # cell size of the veins, frost and char ahead of the edge, fraction of the model height
 STRAND_LIFE = 2.0  # how far the edge moves on before a strand is gone, in tendril lengths
@@ -274,9 +281,24 @@ def _create_mask(settings, location, armature, bone, collection, radius_max, pat
     return mask
 
 
-def _layer(settings):
-    """How far the new outfit's final look trails behind the edge (the dark undersuit), in world units."""
-    return settings.layer_width if settings.layer_enable else 0.0
+def _layer(settings, wave=0.0):
+    """How far the new outfit's final look trails behind the edge (the dark undersuit), in world units: Undersuit Width,
+    or with Final Look Waits (1.50) at least the whole `wave` (it sets off once all of the undersuit is on)."""
+    if not settings.layer_enable:
+        return 0.0
+    return max(settings.layer_width, wave) if settings.layer_wait else settings.layer_width
+
+
+def _lock_steam(settings, mask=None):
+    """(1.50) How far the front moves on while a puff of the lock steam clears (0: none): LOCK_STEAM[1] Lock Times; the
+    parts clicking on with the beat (the front rushes through a part and waits for the next beat), PART_STEAM of a
+    part's way: gone before the next beat's rush."""
+    if settings.entrance != "ASSEMBLE" or settings.lock_steam <= 0:
+        return 0.0
+    parts = mask.get(P_PARTS) if mask is not None and mask.get(P_PART_PACE) is not None else None
+    if parts is not None:
+        return PART_STEAM * float(parts["slot"])
+    return LOCK_STEAM[1] * LOCK_TIME * max(settings.size_reference, 1e-3)
 
 
 def _old_at_once(settings):
@@ -327,7 +349,7 @@ def _finale_start(settings, wave, mask=None):
     wave has passed and the final look (behind the undersuit) is complete. On the beat with beat sync."""
     if settings.entrance in AT_ONCE:
         return _moment(settings, wave, mask)
-    return _on_beat(settings, mask, wave + _layer(settings))
+    return _on_beat(settings, mask, wave + _layer(settings, wave))
 
 
 def _extra(settings, wave, has_base, has_target):
@@ -346,7 +368,9 @@ def _extra(settings, wave, has_base, has_target):
             # it goes once the wave is done (give or take a few percent), then shrinks away or flies off
             extra = max(extra, settings.base_delete_offset) + (SHATTER_AT + 0.05 - 1.0) * wave
     if has_target:
-        extra = max(extra, _layer(settings) + (settings.finale_length * wave if settings.finale else 0.0))
+        extra = max(extra, _layer(settings, wave) + (settings.finale_length * wave if settings.finale else 0.0))
+    if has_target and _lock_steam(settings) > 0.0:  # (1.50) the last pieces' steam clears
+        extra = max(extra, _lock_steam(settings) + LOCK_STEAM[0] * LOCK_TIME * max(settings.size_reference, 1e-3))
     if has_target and settings.plates:  # the last plates rise and settle up to a plate width (and their jitter) behind
         extra = max(extra, settings.plate_width + 0.25 * settings.plate_size)
     if has_target and settings.entrance == "POOF":  # the smoke drifts up and thins out after the moment
@@ -354,7 +378,7 @@ def _extra(settings, wave, has_base, has_target):
     if settings.venom_enable:  # the last strands snap
         extra = max(extra, STRAND_LIFE * settings.venom_length)
     # 1.10: what goes on after the big moment (the swap, or the new outfit complete)
-    big = (CLAMP_AT * wave if settings.entrance in AT_ONCE else wave + _layer(settings))
+    big = (CLAMP_AT * wave if settings.entrance in AT_ONCE else wave + _layer(settings, wave))
     if settings.entrance == "LOTUS":  # the lotus opens and sinks away
         extra = max(extra, (LOTUS_END * CLAMP_AT - 1.0) * wave)
     if has_base and settings.exit_style == "HUSK":  # the husk holds, then crumbles or floats away
@@ -439,11 +463,22 @@ def _retime(settings, mask, objects):
     roles = {ob.get(P_ROLE) for ob in objects}
     radius = wave + _extra(settings, wave, "BASE" in roles, "TARGET" in roles)
     curves = _scale_curves(mask)
+    tail = mask.get(P_PART_PACE)  # (1.50) the parts click on with the beat: only the last key, after them, moves
+    if tail is not None:
+        radius = max(radius, float(tail[1]))
     if abs(radius - old) <= 1e-6 * radius or not curves:
         return
     ratio = radius / old
     speed = float(mask.get(P_SPEED, 0.0))  # the hand path keeps its pace: the keys move later instead
-    for fc in curves:
+    if tail is not None:
+        end = _part_tail(tail, radius)
+        for fc in curves:
+            key = fc.keyframe_points[-1]
+            key.co = (end, radius)
+            key.handle_left = key.handle_right = (end, radius)
+            fc.update()
+        settings.frame_end = int(math.ceil(end))
+    for fc in curves if tail is None else ():
         first = fc.keyframe_points[0].co[0]
         for key in fc.keyframe_points:
             key.co[1] *= ratio
@@ -684,7 +719,8 @@ def remove_effect(mask):
     wings.remove(mask)  # 1.46
     belt.remove(mask)  # 1.49
     umbra.remove(mask, [ob for m in _models(bpy.context.scene.mmd_disperse) for ob in m.meshes])  # 1.47
-    compositor.update_shake(bpy.context.scene, None, 0.0, landing.P_SHAKE)  # 1.44
+    compositor.update_shake(bpy.context.scene, [])  # 1.44
+    cues.clear(bpy.context.scene)  # 1.50
     glass.remove(mask)  # 1.41
     evil.remove_lamps(mask)  # 1.38
     clock.remove(mask)  # 1.30
@@ -902,7 +938,7 @@ SPARK_REACH = 0.06  # ... and its sparks fly this share of her height
 
 def _update_landing(settings, mask, objects):
     """(1.44) Mark the new outfit's points with how their pieces land (Landing Moves; none otherwise) and key the
-    picture's shake as they lock on (Lock Shake)."""
+    picture's shake as they lock on (Lock Shake): [what shakes it (compositor.update_shake)]."""
     pieces = settings.entrance == "ASSEMBLE"
     targets = [ob for ob in objects if ob.type == "MESH" and ob.get(P_ROLE) == "TARGET"]
     for ob in targets:
@@ -910,14 +946,69 @@ def _update_landing(settings, mask, objects):
             landing.mark(ob)
         else:
             landing.clear(ob)
-    scene = settings.id_data
     shake = pieces and settings.lock_shake > 0.0
     curves = _scale_curves(mask) if shake else []
     keys = curves[0].keyframe_points if curves else []
     values = landing.shake_values(mask, targets, curves[0], keys[0].co[0], keys[-1].co[0]) if len(keys) >= 2 else {}
     landing.key_shake(mask, values)
-    compositor.update_shake(scene, mask if values else None, settings.lock_shake if values else 0.0,
-                            landing.P_SHAKE)
+    return [(mask, landing.P_SHAKE, settings.lock_shake)] if values else []
+
+
+def _cues(settings, mask, big, face, back):
+    """(1.50) The moments worth a cue, in the scene's frames: [(kind (cues.NAMES), frame, frames it lasts, the body
+    parts clicking on)]. `big` the big moment's frame, `face` what the symbiote's face does (_face_beats), `back` when
+    the creature turns back into her (_back_frames)."""
+    out = []
+
+    def add(kind, frame, lasts=0.0, parts=""):  # (from the transformation's own time to the scene's)
+        at = clock.scene_frame(mask, frame)
+        out.append((kind, at, clock.scene_frame(mask, frame + lasts) - at if lasts > 0.0 else 0.0, parts))
+
+    first = _first_key(mask)
+    if first is not None:
+        add("START", first)
+    parts = mask.get(P_PARTS)
+    if parts is not None and settings.entrance == "ASSEMBLE":
+        for k, names in enumerate(parts["turns"]):
+            frame = _frame_at(mask, _part_mark(parts, k))
+            if frame is not None:
+                add("CLICK", frame, parts=names)
+    if big is not None:
+        out.append(("MOMENT", float(big), 0.0, ""))  # (the same frame in both times)
+    scene = settings.id_data
+    fps = scene.render.fps / scene.render.fps_base
+    span = face["roar"] if face is not None else None
+    if span is None and big is not None and mask.get(P_OWN) and settings.become_roar:
+        span = become.roar_frames(settings, big, fps)
+    if span is not None:
+        add("ROAR", span[0], span[1] - span[0])
+    if face is not None and face["split"] is not None:
+        add("SPLIT", face["split"][0])
+    retract = _retract_frames(settings, mask) if settings.venom_enable else None
+    if retract is not None:
+        add("SNAP_BACK", *retract)
+    if back is not None:
+        add("TURN_BACK", *back)
+    return out
+
+
+def _update_cues(settings, mask, big, face, back, shakes):
+    """(1.50) Mark the cues on the timeline (Timeline Markers) and shake the picture at them (Impact Shake, with the
+    impact frames) on top of `shakes`, what shakes it already (the pieces locking on)."""
+    scene = settings.id_data
+    found = _cues(settings, mask, big, face, back)
+    cues.mark(scene, found if settings.cue_markers else [])
+    pixels = settings.impact_shake if settings.impact_enable else 0.0
+    values = cues.shake_values(found, scene.render.fps / scene.render.fps_base) if pixels > 0.0 else {}
+    holder = clock.ensure(mask) if values else clock.find(mask)
+    if holder is not None:
+        clock.key_scalar(holder, clock.SHAKE, values)
+    try:
+        compositor.update_shake(scene, shakes + ([(holder, clock.SHAKE, pixels)] if values else []))
+    except RuntimeError:  # (no compositor output)
+        pass
+
+
 STEAM_RISE = 0.25  # ... how far a puff rises in its life (a share of her height)
 
 
@@ -1008,9 +1099,13 @@ def _back_lag_drivers(objects, mask, back):
 def _update_inertia(settings, mask, objects):
     """1.30: the tongue and the big tendrils off her back swing behind the way her head and her back move
     (inertia.py): her armature played through once, a spring following each, its lag keyed frame by frame; nothing
-    when Inertia is 0 or there is neither."""
+    when Inertia is 0 or there is neither. 1.50: Whip on the Beat kicks the big tendrils on the first beat of each bar
+    of the music (with Inertia at 0 too)."""
     scene = settings.id_data
     strength = float(getattr(settings, "venom_inertia", 0.0)) if settings.venom_enable else 0.0
+    whip = float(getattr(settings, "venom_whip", 0.0)) if settings.venom_enable and settings.beat_sync else 0.0
+    bars = beats.bar_starts()[0] if whip > 0.0 else []
+    whip = whip if bars else 0.0
     tongue = roar.tongue(mask)
     tmod = next((m for m in tongue.modifiers if m.type == "NODES"), None) if tongue is not None else None
     tid = input_identifiers(tmod.node_group).get("Lag") if tmod is not None and tmod.node_group else None
@@ -1023,7 +1118,7 @@ def _update_inertia(settings, mask, objects):
     head = next((n for n in motion.HEAD if arm is not None and n in arm.pose.bones), None)
     chest = next((n for n in venom.BACK_CHEST if arm is not None and n in arm.pose.bones), None)
     want_tongue = strength > 0.0 and tongue is not None and tid is not None and head is not None
-    want_back = strength > 0.0 and back is not None and chest is not None
+    want_back = (strength > 0.0 or whip > 0.0) and back is not None and chest is not None
     if not want_tongue and tongue is not None and tid is not None:
         inertia.clear(tongue, tmod, tid)
     if not want_back:
@@ -1038,14 +1133,14 @@ def _update_inertia(settings, mask, objects):
     start = int(first - INERTIA_LEAD * fps)
     last = max(scene.frame_end, settings.frame_end, int(retract[0] + retract[1]) + 2 if retract else 0)
     frames = list(range(start, min(last, start + INERTIA_MOST) + 1))
-    beats = _face_beats(settings, mask)
-    bones = [b for b in (head if want_tongue else None, chest if want_back else None) if b]
-    extra = (str(mask.get(timewarp.P_KEY, "")), str(beats.get("roar") if beats else None), round(settings.body_grow, 4),
-             str(retract), tuple(bones))
+    face = _face_beats(settings, mask)
+    joints = [b for b in (head if want_tongue else None, chest if want_back else None) if b]
+    extra = (str(mask.get(timewarp.P_KEY, "")), str(face.get("roar") if face else None), round(settings.body_grow, 4),
+             str(retract), tuple(joints))
     key = inertia._motion_key(scene, arm, frames, extra)
     hidden = list({ob for m in models for ob in m.meshes} | {ob for ob in objects if ob.type == "MESH"}
                   | {ob for ob in roar.objects(mask) if ob.type == "MESH"})
-    mats = inertia.play(scene, arm, bones, frames, hidden, key)
+    mats = inertia.play(scene, arm, joints, frames, hidden, key)
     height = max(settings.size_reference, 1e-3)
     if want_tongue:
         sig = repr((key, round(strength, 4)))
@@ -1055,12 +1150,15 @@ def _update_inertia(settings, mask, objects):
             tongue[inertia.P_KEY] = sig
     if want_back:
         holder = clock.ensure(mask)
-        sig = repr((key, round(strength, 4), back.name))
+        hits = [int(round(f)) - frames[0] for f in bars if frames[0] <= int(round(f)) <= frames[-1]]
+        sig = repr((key, round(strength, 4), back.name, round(whip, 4), hits))
         if holder.get(inertia.P_KEY) != sig:
-            spine, _forward, _up = venom.back_frame(back)
+            spine, forward, up = venom.back_frame(back)
             bone = arm.data.bones[chest]
+            turn = back.matrix_world.to_3x3().normalized()
+            axes = (turn @ Vector(-forward), turn @ Vector(up), turn @ Vector(up).cross(Vector(forward)))
             lag = inertia.back_lag(scene, chest, arm.matrix_world @ bone.matrix_local, back.matrix_world @ Vector(spine),
-                                   back, mats[chest], strength, settings.venom_back_length * height)
+                                   back, mats[chest], strength, settings.venom_back_length * height, whip, hits, axes)
             clock.key_vector(holder, clock.BACK_LAG, frames, lag)
             holder[inertia.P_KEY] = sig
         _back_lag_drivers(objects, mask, back)
@@ -1244,8 +1342,9 @@ def _symbiote_eye_frames(settings, mask):
     undersuit's width behind the edge. None when the goo never gets there."""
     meshes = [ob for ob in effect_objects(mask) if ob.type == "MESH" and ob.get(P_ROLE) == "TARGET"]
     stays = settings.layer_stay or getattr(settings, "venom_retract", False)  # (1.29: it stays until it snaps back)
+    layer = _layer(settings, float(mask.get(P_WAVE, 0.0)))
     key = (mask.name, float(mask.get(P_WAVE, 0.0)), mask.get(P_PATH, ""), settings.seeds, settings.frame_start,
-           settings.frame_end, round(_layer(settings), 6), stays, tuple(ob.name for ob in meshes))
+           settings.frame_end, round(layer, 6), stays, tuple(ob.name for ob in meshes))
     if key in _EYE_FRAMES:
         return _EYE_FRAMES[key]
     _EYE_FRAMES.clear()
@@ -1276,7 +1375,7 @@ def _symbiote_eye_frames(settings, mask):
     if reach is not None:
         cover = _frame_at(mask, reach)
         if cover is not None:
-            back = None if stays else _frame_at(mask, reach + _layer(settings))
+            back = None if stays else _frame_at(mask, reach + layer)
             when = (float(cover), float(back) if back is not None else float(cover) + 1e6)
     _EYE_FRAMES[key] = when
     return when
@@ -1829,7 +1928,7 @@ def _signatures(settings, role, s):
     if role == "BASE":
         at_once = (_moment(settings, wave, mask) / s,) if _old_at_once(settings) else ()
         return at_once, (settings.piece_size / s,) + at_once
-    layer = _layer(settings) / s  # the finale starts when the final look is complete
+    layer = _layer(settings, wave) / s  # the finale starts when the final look is complete
     if settings.finale_style == "SWEEP":
         stars = (1.0, settings.finale_length, settings.finale_width / s, layer)
     else:
@@ -2044,7 +2143,8 @@ def sync(settings):
         "Use Arrival": mask.get(P_PATH, "SPHERE") != "SPHERE",
         "Noise Scale": settings.noise_scale,
         "Noise Detail": settings.noise_detail,
-        "Noise Amount": settings.noise_amount * (PICTURE_NOISE if mask.get(P_PATH) == "PICTURE" else 1.0),
+        "Noise Amount": settings.noise_amount * (PICTURE_NOISE if mask.get(P_PATH) == "PICTURE" else 1.0)
+        * (PART_NOISE if mask.get(P_PART_PACE) is not None else 1.0),
         "Glitch": settings.glitch_enable,
         "Glitch Width": settings.glitch_width,
         "Slice Height": settings.glitch_slice,
@@ -2171,7 +2271,8 @@ def sync(settings):
             "Finale Sweep": settings.finale_style == "SWEEP",
             "Sweep Width": settings.finale_width,
             "Undersuit": settings.layer_enable,
-            "Undersuit Width": settings.layer_width,
+            "Undersuit Width": _layer(settings, wave_at) or settings.layer_width,
+            "Undersuit Soft": LAYER_SOFT * height,
             "Goo": settings.layer_enable and settings.layer_style == "GOO",
             "Clamp": settings.entrance == "CLAMP",
             "Ghosts": settings.entrance == "GHOSTS",
@@ -2198,12 +2299,16 @@ def sync(settings):
             "Hinge": settings.fly_from == "HINGE",
             "Lock Sparks": float(settings.lock_sparks),
             "Spark Reach": SPARK_REACH * height,
+            "Lock Steam": float(settings.lock_steam),  # 1.50
+            "Lock Steam Size": settings.lock_steam_size,
+            "Lock Steam Life": _lock_steam(settings, mask) or 1.0,
             "Pack Ring": settings.fly_from == "RING",
             "Pack Scale": settings.pack_scale,
             "Pack Fold": settings.pack_fold,
             "Ring Count": settings.ring_count if settings.fly_from == "RING" else 1,
             "Ring Radius": 0.5 * settings.pack_size,
             "Ring Spread": pack.ring_spread(settings),
+            "Ring Rise": pack.style(settings) == "MAGIC",  # 1.50: up out of the magic circle on the floor
             "Lock Flash": settings.lock_flash,
             "Lock Time": LOCK_TIME * height,
             "Seam Glow": settings.plates and settings.plate_awaken and settings.seam_glow > 0.0,
@@ -2290,7 +2395,8 @@ def sync(settings):
                mask.get(P_MOMENT, -1) if mask.get(P_MOMENT, -1) >= 0 else big_frame)  # 1.46: wings
     umbra.sync(settings, mask, _models(settings), mask.get(P_MOMENT, -1) if mask.get(P_MOMENT, -1) >= 0 else big_frame,
                height, bool(mask.get(P_OWN)))  # 1.47: her shadow changes first
-    _update_landing(settings, mask, objects)  # 1.44: how the pieces land, the picture shaking
+    shakes = _update_landing(settings, mask, objects)  # 1.44: how the pieces land, the picture shaking
+    _update_cues(settings, mask, big_frame, face_now, back, shakes)  # 1.50: marked on the timeline, shaking it too
     belt.sync(settings, mask, _models(settings), height, _first_key(mask))  # 1.49: the belt wrapping round her
     for ob in objects:  # 1.45: her skin marked on the old outfit for the empty clothes falling
         if ob.type == "MESH" and ob.get(P_ROLE) == "BASE":
@@ -2370,7 +2476,8 @@ def sync(settings):
                                   else 0.0) * s * s,
                 "Steam Size": settings.steam_size,
                 "Steam Rise": STEAM_RISE * height,
-                "Steam Material": materials.ensure_steam_material() if steam is not None else None,
+                "Steam Material": materials.ensure_steam_material() if steam is not None
+                or (settings.entrance == "ASSEMBLE" and settings.lock_steam > 0) else None,  # (1.50: as pieces lock too)
                 "Swell Done": swell_done,  # (all of it out by the big moment)
                 "Bone Object": bone_object,  # (1.42; None: the input stays as it was, Flesh Width 0)
                 "Flesh Width": settings.flesh_width if bone_object is not None else 0.0,
@@ -2456,17 +2563,21 @@ def _seeds(settings, location, model):
     return seeds or [location]
 
 
-def _find_move(context, settings, owner, meshes, height):
+def _find_move(context, settings, owner, meshes, height, least=None):
     """The first move of the kind the panel asks for (Start On) in the old model's motion, from the start frame to the
-    end of the scene: a dict with its frame (on the nearest beat with beat sync) and the rest positions and bone names
-    the front starts from; None when there is none."""
+    end of the scene (1.50: with `least` the first one at that frame or later, or the last before it): a dict with its
+    frame (on the nearest beat with beat sync) and the rest positions and bone names the front starts from; None when
+    there is none."""
     scene = context.scene
     fps = scene.render.fps / scene.render.fps_base
     first = settings.frame_start
     frames = list(range(first, max(scene.frame_end, first + 1) + 1))
     track = motion.play(scene, owner.armature, frames, hidden=meshes)
     motion.read_winks(track, owner.meshes)
-    hit = motion.find(track, settings.trigger, height, fps)
+    if least is None:
+        hit = motion.find(track, settings.trigger, height, fps)
+    else:
+        hit = motion.find_late(track, settings.trigger, height, fps, least)
     if hit is None:
         return None
     index, parts = hit
@@ -2475,6 +2586,17 @@ def _find_move(context, settings, owner, meshes, height):
         frame = motion.snap(frame, beats.beat_frames(), fps)
     points, names = motion.start_points(owner.armature, parts)
     return {"frame": frame, "points": points, "bones": names}
+
+
+DONE_SLACK = 3  # (1.50) frames a move may come before the change is quite done and still be the one it is done at (so a
+# rebuild finds the same one again)
+SQUEEZE_LEAST = 10  # ... and a change is squeezed in before a move that comes too soon when there are this many frames
+
+
+def _done_at_move(settings):
+    """(1.50) True when the move of the dance is to come as all of the change is done (Move Comes At), not as the
+    outfits swap: for the moves it is put on (motion.MOMENTS; not for the paths found by playing the dance)."""
+    return settings.trigger in motion.MOMENTS and settings.trigger_at == "DONE" and settings.path not in SAMPLED
 
 
 def _hand_arrival(context, settings, owner, meshes, height, location):
@@ -2622,6 +2744,102 @@ def _music_pace(mask):
     _insert_scale_keys(mask, [(float(f), start + (end - start) * float(d)) for f, d in zip(frames, done)], "LINEAR")
 
 
+PART_LEAD_IN = 0.35  # (1.50) Parts on the Beat: the first part clicks on with the first beat this many seconds at least
+# after the front sets off ...
+PART_QUICKEST = 0.3  # ... a part a beat, or every other beat when they come quicker than this (seconds) ...
+PART_RUSH = 0.85  # ... the front rushing through a part round its beat, hardly moving half way between (0: evenly) ...
+PART_NOISE = 0.3  # ... and the edge's noise this share of the panel's, so the pieces of a part click on together
+PART_STEAM = 0.6  # ... (the lock steam clears while the front goes this share of a part's way on)
+
+
+def _part_mark(parts, k):
+    """(1.50) The mask's radius at which the pieces of turn `k` click on: the middle of its stretch (`parts`:
+    P_PARTS)."""
+    return float(parts["lead"]) + (k + 0.5 * arrival.PART_SPREAD) * float(parts["slot"])
+
+
+def _part_beats(scene, turns, first, pin=None):
+    """(1.50) (the beats the `turns` body parts click on with and the next one, frames from one to the next, the frame
+    the front sets off): from frame `first` on, or with `pin` (turn, frame) that turn on the beat nearest to that frame
+    and the front setting off just before the first. None without beats (or past the last of them)."""
+    frames = beats.beat_frames()
+    if len(frames) < 2:
+        return None
+    fps = scene.render.fps / scene.render.fps_base
+    gap = float(np.median(np.diff(frames)))
+    step = 1
+    while gap * step < PART_QUICKEST * fps:
+        step += 1
+
+    def beat(i):  # (beyond the ones found they go on evenly)
+        if i < 0:
+            return float(round(frames[0] + i * gap))
+        if i >= len(frames):
+            return float(round(frames[-1] + (i - len(frames) + 1) * gap))
+        return float(frames[i])
+
+    if pin is None:
+        at = next((i for i, f in enumerate(frames) if f >= first + PART_LEAD_IN * fps - 0.25), None)
+        if at is None:
+            return None
+    else:
+        at = int(np.argmin(np.abs(np.asarray(frames) - pin[1]))) - pin[0] * step
+        first = math.floor(beat(at) - max(PART_LEAD_IN * fps, gap))
+    return [beat(at + k * step) for k in range(turns + 1)], gap * step, float(first)
+
+
+def _part_tail(tail, radius):
+    """(1.50) The frame the mask gets to `radius` after the parts have clicked on (`tail`: P_PART_PACE)."""
+    frame, done, pace = (float(v) for v in tail)
+    return max(frame + (radius - done) / max(pace, 1e-9), frame + 1.0)
+
+
+def _part_pace(settings, mask, pin=None):
+    """(1.50) Parts on the Beat (部位卡拍): the mask's keys redone frame by frame so the pieces of each body part click on
+    round a beat of the music and all of it is on (the finale starts) with the beat after the last; then on to the end
+    as fast. `pin`: _part_beats. False (the keys as they were) without the beats or the parts."""
+    parts = mask.get(P_PARTS)
+    curves = _scale_curves(mask)
+    keys = curves[0].keyframe_points if curves else []
+    if parts is None or len(keys) < 2 or settings.direction != "GROW":
+        return False
+    turns, radius = len(parts["turns"]), float(keys[-1].co[1])
+    if not settings.beat_sync:
+        return False
+    found = _part_beats(settings.id_data, turns, float(math.floor(keys[0].co[0])), pin)
+    if found is None:
+        return False
+    clicks, gap, first = found
+    marks = [min(_part_mark(parts, k), radius) for k in range(turns + 1)]
+    values = []
+    for frame in range(int(first), int(clicks[-1]) + 1):
+        if frame <= clicks[0]:
+            values.append((float(frame), marks[0] * ((frame - first) / max(clicks[0] - first, 1.0)) ** 2))
+            continue
+        k = max(i for i, c in enumerate(clicks[:-1]) if c < frame)
+        u = (frame - clicks[k]) / (clicks[k + 1] - clicks[k])
+        u = (1.0 - PART_RUSH) * u + PART_RUSH * (0.5 + 4.0 * (u - 0.5) ** 3)
+        values.append((float(frame), marks[k] + (marks[k + 1] - marks[k]) * u))
+    tail = [clicks[-1], marks[-1], float(parts["slot"]) / gap]
+    values.append((_part_tail(tail, radius), radius))
+    for fc in curves:
+        fc.keyframe_points.clear()
+    _insert_scale_keys(mask, values, "LINEAR")
+    mask[P_PART_PACE] = tail
+    settings.frame_start, settings.frame_end = int(first), int(math.ceil(values[-1][0]))
+    return True
+
+
+def _squeeze_keys(mask, pivot, ratio):
+    """(1.50) The mask's keys `ratio` times as far from frame `pivot` as they were."""
+    for fc in _scale_curves(mask):
+        for key in fc.keyframe_points:
+            key.co[0] = pivot + (key.co[0] - pivot) * ratio
+            key.handle_left[0] = pivot + (key.handle_left[0] - pivot) * ratio
+            key.handle_right[0] = pivot + (key.handle_right[0] - pivot) * ratio
+        fc.update()
+
+
 def _shift_keys(mask, delta):
     """Move the mask's keys `delta` frames later."""
     for fc in _scale_curves(mask):
@@ -2723,12 +2941,15 @@ def build(context, settings):
     layout = None
     gone = None  # (1.36) the radius at which the last of the old model is gone, when she becomes another creature
     starts = None  # the many starting points (origins.py)
+    turns = {}  # (1.50) part by part: {body part: its turn}
     t0 = time.time()
     # A move of the dance starts it (Start On): found from the start frame on. A clap, a kiss, a salute or a toss of
     # the head moves the transformation to start there, from the hands or the head; turning away moves it so the swap
     # (or the middle of the wave) comes as the back is turned to the camera (after the mask is made).
     found = None
-    if settings.trigger != "NONE" and owner.armature is not None:
+    # (1.50: a move that is to come as all of the change is done is looked for once it is known how long that takes)
+    done = owner.armature is not None and _done_at_move(settings)
+    if settings.trigger != "NONE" and owner.armature is not None and not done:
         found = _find_move(context, settings, owner, meshes, height)
     if found is not None and settings.trigger in motion.GESTURES:
         length = max(settings.frame_end - settings.frame_start, 1)
@@ -2756,6 +2977,8 @@ def build(context, settings):
             values, speed, lit = _lit_arrival(context, settings, owner, meshes, height, location)
         elif path == "ORIGINS":
             values, speed, starts = origins.arrival_field(context, settings, owner, meshes, height)
+        elif path == "PARTS" and settings.first_limb == "NONE":  # (1.50: and which part comes in which turn)
+            values = arrival.part_distances(meshes, height, settings.part_order, turns)
         else:
             patterns = mdl.split_patterns(settings.lock_patterns) if settings.use_lock else []
             keys = [[None if s.material is None or any(fnmatch.fnmatchcase(mdl.material_key(s.material), q)
@@ -2811,7 +3034,11 @@ def build(context, settings):
     collection = root.users_collection[0] if root.users_collection else context.scene.collection
     mask = _create_mask(settings, location, owner.armature, bone, collection, radius, path, owner.root,
                         layout["axis"] if layout else None, speed)
-    if settings.music_pace and speed <= 0.0:  # 1.13: the front runs with the music
+    if turns:  # 1.50: the body parts' turns, for the cues and the beats
+        names = [" ".join(p for p in cues.PARTS if turns.get(p) == k) for k in range(max(turns.values()) + 1)]
+        mask[P_PARTS] = {"turns": names, "slot": arrival.PART_SLOT * height, "lead": lead}
+    clicking = settings.part_beats and _part_pace(settings, mask)  # ... each clicking on with a beat of the music
+    if settings.music_pace and speed <= 0.0 and not clicking:  # 1.13: the front runs with the music
         _music_pace(mask)
     if speed > 0.0:  # the hand and picture paths run at their own pace: the transformation lasts as long as that takes
         mask[P_SPEED] = speed
@@ -2832,16 +3059,32 @@ def build(context, settings):
     if path == "PRINT":  # 1.14: the supports, picked on the rest pose, and what the laser heads aim by
         mask[printer.P_PRINT] = printer.build_record(settings, target, meshes, frame, height,
                                                      printer.layer_height(settings, height), lead)
-    if found is not None and settings.trigger in motion.MOMENTS and path not in SAMPLED:
+    if (found is not None or done) and settings.trigger in motion.MOMENTS and path not in SAMPLED:
         # the swap (or the middle of the wave) as the back is turned to the camera, at the bottom of the squat, the top
-        # of the jump, as the feet land
+        # of the jump, as the feet land; 1.50: or, with Move Comes At: All of It On, the end of the change (as the
+        # finale starts), a landing as its pose: the first such move it has the time to come before
         aim = _moment(settings, wave) if _old_at_once(settings) else 0.5 * wave
+        if done:
+            aim = _finale_start(settings, wave)
         at = _frame_at(mask, aim)
-        if at is not None:
+        if done and at is not None:
+            found = _find_move(context, settings, owner, meshes, height, at - DONE_SLACK)
+        if found is not None and clicking:  # (that turn of the parts on the move's beat)
+            count = len(mask[P_PARTS]["turns"])
+            _part_pace(settings, mask, (count if done else (count - 1) // 2, found["frame"]))
+        elif found is not None and at is not None:
             delta = found["frame"] + _moment_lead(settings, context.scene) - at
             _shift_keys(mask, delta)
             settings.frame_start = int(round(settings.frame_start + delta))
             settings.frame_end = int(round(settings.frame_end + delta))
+            first, opening = settings.frame_start, context.scene.frame_start
+            if done and first < opening and found["frame"] - opening >= SQUEEZE_LEAST:
+                # (it comes too soon for all of the change to come before it: that runs faster, from the scene's first
+                # frame on)
+                ratio = (found["frame"] - opening) / (found["frame"] - first)
+                _squeeze_keys(mask, found["frame"], ratio)
+                settings.frame_start = opening
+                settings.frame_end = int(math.ceil(found["frame"] + (settings.frame_end - found["frame"]) * ratio))
     if settings.cover_style != "NONE" and owner.armature is not None:
         _cover_watch(context, settings, mask, owner, meshes, wave, height)
     mask[P_TRIGGER] = found["frame"] if found is not None else -1.0

@@ -218,7 +218,9 @@ class MMDDISPERSE_OT_find_beats(bpy.types.Operator):
             return {"CANCELLED"}
         beats.write(scene, times, start, path, loudness)
         settings.beat_sync = True
-        if settings.music_pace and settings.mask is not None:  # the front's pace follows the music: build again
+        # the front's pace follows the music (1.50: or the parts click on with the beats): build again
+        parts = settings.part_beats and settings.path == "PARTS"
+        if (settings.music_pace or parts) and settings.mask is not None:
             try:
                 effect.build(context, settings)
             except effect.EffectError as err:

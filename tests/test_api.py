@@ -486,6 +486,59 @@ def locked_faces(ob):
     return int(values.sum())
 
 
+def settings_kept(s):
+    """(1.50) The panel's values as they are, for settings_back."""
+    return {p.identifier: tuple(v) if hasattr(v, "__len__") and not isinstance(v, (str, set)) else v
+            for p in s.bl_rna.properties if not p.is_readonly and p.type not in ("POINTER", "COLLECTION")
+            and p.identifier not in ("rna_type", "name") for v in (getattr(s, p.identifier),)}
+
+
+def settings_back(s, kept):
+    now = settings_kept(s)
+    for name, value in kept.items():
+        if now.get(name) != value:
+            try:
+                setattr(s, name, value)
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                pass
+
+
+def fresh_preset(s, key):
+    """(1.50) Preset `key` on models without an effect (setting its values syncs nothing: much faster)."""
+    if s.mask is not None:
+        bpy.ops.mmd_disperse.remove()
+    return presets.apply(s, key)
+
+
+def cue_marks(scene):
+    """(1.50) {name: [frames]} of the cues marked on the timeline."""
+    from mmd_disperse import cues
+
+    out = {}
+    for m in cues._ours(scene):
+        out.setdefault(m.name, []).append(m.frame)
+    return out
+
+
+def write_beats(scene, first, gap, count):
+    """(1.50) Made-up beats: `count` of them every `gap` frames from frame `first`."""
+    fps = scene.render.fps / scene.render.fps_base
+    return beats.write(scene, [k * gap / fps for k in range(count)], first, "made up")
+
+
+def stale_drivers(objects):
+    """(1.50) The drivers on `objects` that point at a modifier that is not there: ["object: data path"]."""
+    out = []
+    for ob in objects:
+        ad = ob.animation_data
+        for fc in (ad.drivers if ad is not None else []):
+            if fc.data_path.startswith('modifiers["'):
+                name = fc.data_path[len('modifiers["'):].split('"]', 1)[0]
+                if ob.modifiers.get(name) is None:
+                    out.append("%s: %s" % (ob.name, fc.data_path))
+    return out
+
+
 def our_modifiers(ob):
     return [m for m in ob.modifiers if m.type == "NODES" and m.node_group
             and m.node_group.name in (TARGET_GROUP, BASE_GROUP)]
@@ -5657,6 +5710,7 @@ def run():
             point belongs to the strand nearest it across her mouth)."""
             scene.frame_set(f_)
             pts_ = evaluated_positions(slime31_).astype(np.float64)
+            pts_ = pts_[world_vertices(slime31_, "mmdd_fall")[1] < 0.5]  # (1.50: not the drops falling off them)
             if not len(pts_):
                 return 0, 0, 0.0
             nearest_ = np.argmin(np.abs((pts_ @ side31_)[:, None] - across31_[None, :]), axis=1)
@@ -8640,6 +8694,510 @@ def run():
                 pass
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.49 checks")
+
+    # --- 1.50a: the armour (装甲): up out of a magic circle on the floor, a hiss of steam as pieces lock, the body parts
+    # clicking on with the beat of the music, all of it on as she lands, the final look waiting for all of the undersuit,
+    # the egg standing on the floor
+    from mmd_disperse import landing as landing50_, pack as pack50_
+
+    kept50_ = settings_kept(s)
+    end50_ = scene.frame_end
+    s.base, s.target = base_root, target_was33_
+    s.use_lock, s.follow_base, s.cue_markers = True, True, True
+    floor50_ = min(float(rest_points_world(ob_)[:, 2].min()) for ob_ in base.meshes)
+    fps50_ = scene.render.fps / scene.render.fps_base
+
+    def plain50_(first_, last_):
+        s.frame_start, s.frame_end, s.trigger, s.time_warp, s.warp_effect = first_, last_, "NONE", "NONE", False
+
+    fresh_preset(s, "FLOOR_SUMMON")
+    plain50_(40, 160)
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.50: built the summoning circle")
+    po50_ = next(iter(pack50_.objects(s.mask)), None)
+    scene.frame_set(60)
+    ring50_ = world_vertices(po50_)[0]
+    mid50_ = np.array(po50_.matrix_world.translation)
+    high50_ = float(np.abs(ring50_[:, 2] - floor50_).max()) / height if len(ring50_) else 9.0
+    wide50_ = float(np.linalg.norm((ring50_ - mid50_)[:, :2], axis=1).max()) / height if len(ring50_) else 0.0
+    check(pack50_.style(s) == "MAGIC" and len(ring50_) > 1000 and high50_ < 0.02 and 0.44 < wide50_ < 0.47,
+          "the magic circle lies on the floor under her (%d points, at most %.3f h off it, %.2f h round)"
+          % (len(ring50_), high50_, wide50_))
+
+    def rising50_(frame_):
+        """(how far from the middle the pieces in the air near the floor are (median), how far the lowest of those in
+        the air is over the floor; shares of her height; how many points they are) at frame `frame_`."""
+        scene.frame_set(frame_)
+        pts_, rim_ = (np.concatenate(v_) for v_ in zip(*[world_vertices(ob_) for ob_ in target.meshes]))
+        up_ = (pts_[:, 2] - floor50_) / height
+        fly_ = rim_ > 0.85
+        low_ = fly_ & (up_ < 0.15)
+        out_ = np.linalg.norm((pts_ - mid50_)[:, :2], axis=1) / height
+        return (float(np.median(out_[low_])) if low_.any() else -1.0, float(up_[fly_].min()) if fly_.any() else -1.0,
+                int(low_.sum()))
+
+    seen50_ = {f_: rising50_(f_) for f_ in range(70, 131, 6)}
+    best50_ = max(seen50_, key=lambda f_: seen50_[f_][2])
+    rim50_ = seen50_[best50_]
+    for ob_ in target.meshes:
+        m_ = our_modifiers(ob_)[0]
+        m_[input_identifiers(m_.node_group)["Ring Rise"]] = False
+        ob_.update_tag()
+    any50_ = rising50_(best50_)
+    under50_ = min(v_[1] for v_ in seen50_.values() if v_[1] > -0.9)
+    check(rim50_[2] > 20 and rim50_[0] > any50_[0] + 0.03 and rim50_[0] > 0.2 and under50_ > -0.005,
+          "the pieces come up near its rim (frame %d: %.2f h from its middle, %.2f h from random spots; %d points), none "
+          "under the floor at any frame (%.3f h)" % (best50_, rim50_[0], any50_[0], rim50_[2], under50_))
+
+    # a hiss of steam as the pieces lock
+    fresh_preset(s, "STEAM_ARMOR")
+    plain50_(40, 160)
+    s.lock_sparks, s.finale = 0, False
+    check(s.lock_steam == 3 and bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.50: built the steam armour")
+
+    def puffs50_(frame_):
+        scene.frame_set(int(round(frame_)))
+        bpy.context.view_layer.update()
+        names_ = {ob_.name for ob_ in target.meshes}
+        return sum(1 for i_ in bpy.context.evaluated_depsgraph_get().object_instances
+                   if i_.is_instance and i_.parent is not None and i_.parent.original.name in names_)
+
+    steam50_ = [puffs50_(f_) for f_ in (41, 80, 100, 120, s.frame_end)]
+    s.lock_steam = 1
+    one50_ = puffs50_(100)
+    s.lock_steam = 0
+    none50_ = puffs50_(100)
+    check(steam50_[0] == 0 and min(steam50_[1:4]) > 0 and steam50_[4] == 0 and none50_ == 0
+          and steam50_[2] == 3 * one50_ > 0 and steam50_[2] < 6000,
+          "steam as the pieces lock: %s puffs at the start, on the way and at the end (all cleared); with one puff a "
+          "piece %d, with none %d" % (steam50_, one50_, none50_))
+
+    # the parts on the beat: a beat every 15 frames
+    write_beats(scene, 7, 15, 40)
+    fresh_preset(s, "BEAT_ARMOR")
+    plain50_(40, 100)
+    check(s.part_beats and s.beat_sync and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+          "1.50: built the armour on the beat")
+    parts50_ = s.mask.get(effect.P_PARTS)
+    turns50_ = list(parts50_["turns"]) if parts50_ is not None else []
+
+    def clicks50_():
+        return [effect._frame_at(s.mask, effect._part_mark(parts50_, k_)) for k_ in range(len(turns50_))]
+
+    at50_ = clicks50_()
+    beat50_ = beats.beat_frames()
+    off50_ = max(min(abs(c_ - b_) for b_ in beat50_) for c_ in at50_) if at50_ and None not in at50_ else 99.0
+    big50_ = int(s.mask[effect.P_MOMENT])
+    check(len(turns50_) == 8 and "HANDS" in turns50_[0] and "FEET" in turns50_[0] and turns50_[-1] == "HEAD"
+          and off50_ <= 0.5 and all(abs(b_ - a_ - 15) <= 0.5 for a_, b_ in zip(at50_, at50_[1:]))
+          and at50_[-1] + 13 <= big50_ <= at50_[-1] + 17,
+          "%d turns (%s), each on a beat (%.2f frames off at most), a beat apart; the big moment %d with the beat after "
+          "the last (%.0f)" % (len(turns50_), turns50_, off50_, big50_, at50_[-1] if at50_ else -1))
+    fc50_ = next((fc_ for fc_ in s.mask.animation_data.action.fcurves
+                  if fc_.data_path == '["%s"]' % landing50_.P_SHAKE), None)
+    hit50_ = [max(fc50_.evaluate(c_ + d_) for d_ in (-2, -1, 0, 1, 2)) for c_ in at50_] if fc50_ else []
+    quiet50_ = [fc50_.evaluate(c_ + 7) for c_ in at50_[:-1]] if fc50_ else []
+    check(sum(v_ > 0.1 for v_ in hit50_) >= 6 and max(quiet50_) < 0.35 * float(np.median(hit50_)),
+          "the pieces really lock round the beats: the shake there %s, half way between at most %.2f"
+          % (["%.2f" % v_ for v_ in hit50_], max(quiet50_) if quiet50_ else -1))
+    marks50_ = cue_marks(scene)
+    said50_ = sorted(f_ for name_, frames_ in marks50_.items() if name_.startswith("MMDD Click") for f_ in frames_)
+    check(len(said50_) == 8 and all(abs(a_ - b_) <= 1 for a_, b_ in zip(said50_, at50_))
+          and marks50_.get("MMDD Big Moment") == [big50_] and marks50_.get("MMDD Sets Off") == [40]
+          and "MMDD Click Head" in marks50_, "marked on the timeline: %s" % marks50_)
+    last50_ = s.frame_end
+    s.finale_length = 0.5
+    check(max(abs(a_ - b_) for a_, b_ in zip(clicks50_(), at50_)) <= 0.25 and s.frame_end > last50_,
+          "a longer finale afterwards: the parts stay on their beats, the change ends later (%d -> %d)"
+          % (last50_, s.frame_end))
+    s.cue_markers = False
+    gone50_ = cue_marks(scene)
+    s.cue_markers = True
+    check(not gone50_ and cue_marks(scene), "Timeline Markers off: none; on again: there")
+    check(not draw_panels(bpy.context), "panels draw with the parts on the beat")
+    beats.remove()
+    s.beat_sync = False
+    plain50_(40, 100)
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"} and s.mask.get(effect.P_PART_PACE) is None
+          and s.frame_end == 100, "without beats: the even pace, frames 40 to 100")
+
+    # all of it on as she lands: two jumps (the model's root goes up and down, an arm held up: not the rest pose)
+    arm50_ = base.armature
+    pose50_ = arm50_.animation_data.action if arm50_.animation_data else None
+    root50_ = base_root.animation_data.action if base_root.animation_data else None
+    place50_ = base_root.location.copy()
+    held50_ = bpy.data.actions.new("MMDD Test Held")
+    if arm50_.animation_data is None:
+        arm50_.animation_data_create()
+    arm50_.animation_data.action = held50_
+    limb50_ = arm50_.pose.bones.get("腕.L") or arm50_.pose.bones.get("左腕")
+    mode50_ = limb50_.rotation_mode
+    limb50_.rotation_mode = "QUATERNION"
+    limb50_.rotation_quaternion = Quaternion((1.0, 0.0, 0.0), math.radians(-40.0))
+    limb50_.keyframe_insert("rotation_quaternion", frame=1)
+    leap50_ = bpy.data.actions.new("MMDD Test Leap")
+    if base_root.animation_data is None:
+        base_root.animation_data_create()
+    base_root.animation_data.action = leap50_
+    for frame_, up_ in ((14, 0.0), (20, 0.3), (26, 0.0), (150, 0.0), (156, 0.3), (162, 0.0)):
+        base_root.location.z = place50_.z + up_ * height
+        base_root.keyframe_insert("location", index=2, frame=frame_)
+    try:
+        scene.frame_end = 260
+        fresh_preset(s, "SYMPHOGEAR_LAND")
+        s.frame_start, s.frame_end, s.time_warp, s.warp_effect = 1, 100, "NONE", False
+        check(s.trigger_at == "DONE" and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+              "1.50: built the armour done as she lands")
+        first50_ = (float(s.mask[effect.P_TRIGGER]), int(s.mask[effect.P_MOMENT]), s.frame_start, s.frame_end)
+        bpy.ops.mmd_disperse.build()
+        again50_ = (float(s.mask[effect.P_TRIGGER]), int(s.mask[effect.P_MOMENT]), s.frame_start, s.frame_end)
+        check(160 <= first50_[0] <= 163 and abs(first50_[1] - first50_[0]) <= 2 and first50_[2] > 40
+              and all(abs(a_ - b_) <= 1 for a_, b_ in zip(first50_, again50_)),
+              "all of it on as she lands from the second jump (the first comes too soon): landing %.0f, the big moment "
+              "%d, frames %d to %d; built again: %s" % (first50_ + (again50_,)))
+        scene.frame_end = 120
+        s.frame_start, s.frame_end = 1, 100
+        bpy.ops.mmd_disperse.build()
+        soon50_ = (float(s.mask[effect.P_TRIGGER]), int(s.mask[effect.P_MOMENT]), s.frame_start, s.frame_end)
+        check(24 <= soon50_[0] <= 28 and abs(soon50_[1] - soon50_[0]) <= 2 and soon50_[2] == scene.frame_start,
+              "only the first jump: the change runs faster, from the scene's start: landing %.0f, the big moment %d, "
+              "frames %d to %d" % soon50_)
+        scene.frame_end = 260
+        s.trigger_at, s.frame_start, s.frame_end = "SWAP", 1, 100
+        bpy.ops.mmd_disperse.build()
+        half50_ = effect._frame_at(s.mask, 0.5 * float(s.mask[effect.P_WAVE]))
+        check(24 <= float(s.mask[effect.P_TRIGGER]) <= 28 and abs(half50_ - float(s.mask[effect.P_TRIGGER])) <= 1.0,
+              "Move Comes At: The Swap: half way through the wave as she first lands (%.1f, %.1f), as before 1.50"
+              % (half50_, float(s.mask[effect.P_TRIGGER])))
+        check(not draw_panels(bpy.context), "panels draw with a landing")
+        # with the parts on the beat: the beat after the last one is the landing's
+        write_beats(scene, 2, 10, 60)
+        s.beat_sync, s.part_beats, s.trigger_at, s.frame_start, s.frame_end = True, True, "DONE", 1, 100
+        bpy.ops.mmd_disperse.build()
+        parts50_ = s.mask.get(effect.P_PARTS)
+        turns50_ = list(parts50_["turns"])
+        at50_ = clicks50_()
+        found50_ = float(s.mask[effect.P_TRIGGER])
+        check(160 <= found50_ <= 163 and all(min(abs(c_ - b_) for b_ in beats.beat_frames()) <= 0.5 for c_ in at50_)
+              and abs(at50_[-1] + 10 - found50_) <= 1.0,
+              "on the beat and as she lands: the parts at %s, the landing's beat %.0f" % (at50_, found50_))
+    finally:
+        beats.remove()
+        s.trigger, s.beat_sync, s.part_beats = "NONE", False, False
+        arm50_.animation_data.action, base_root.animation_data.action = pose50_, root50_
+        bpy.data.actions.remove(held50_)
+        bpy.data.actions.remove(leap50_)
+        limb50_.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+        limb50_.rotation_mode = mode50_
+        base_root.location = place50_
+        scene.frame_end = end50_
+        bpy.context.view_layer.update()
+
+    # the final look waits for all of the undersuit, then runs over her
+    fresh_preset(s, "PHASE_SHIFT")
+    plain50_(40, 200)
+    check(s.layer_wait and bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.50: built the phase shift armour")
+    wave50_ = float(s.mask[effect.P_WAVE])
+
+    def grey50_(radius_):
+        scene.frame_set(int(math.ceil(effect._frame_at(s.mask, radius_))))
+        v_ = np.concatenate([world_vertices(ob_, ATTR_LAYER)[1] for ob_ in target.meshes])
+        return float((v_ > 0.5).mean()) if len(v_) else -1.0
+
+    share50_ = [grey50_(k_ * wave50_) for k_ in (1.0, 1.4, 2.02)]
+    done50_ = effect._frame_at(s.mask, 2.0 * wave50_)
+    check(share50_[0] > 0.85 and 0.05 < share50_[1] < share50_[0] - 0.1 and share50_[2] < 0.001
+          and abs(int(s.mask[effect.P_MOMENT]) - done50_) <= 3,
+          "all of it on in grey first (%.0f %%), then its colours run over it (%.0f %% grey on the way, %.1f %% at the "
+          "end), the big moment %d as they are all on (%.1f)" % (100 * share50_[0], 100 * share50_[1], 100 * share50_[2],
+                                                               int(s.mask[effect.P_MOMENT]), done50_))
+
+    # the egg stands on the floor by her feet
+    fresh_preset(s, "EGG_ARMOR")
+    plain50_(60, 160)
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.50: built the egg armour")
+    scene.frame_set(60)
+    egg50_ = world_vertices(pack50_.objects(s.mask)[0])[0]
+    under50_ = (float(egg50_[:, 2].min()) - floor50_) / height if len(egg50_) else 9.0
+    check(abs(under50_) < 0.006 and len(egg50_) > 100, "the egg stands on the floor (its bottom %.4f h over it)" % under50_)
+    check(not draw_panels(bpy.context), "panels draw with the 1.50 armour options")
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not cue_marks(scene), "removed: no markers left")
+    settings_back(s, kept50_)
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.50a checks")
+
+    # --- 1.50b: the symbiote (毒液): its moments marked on the timeline and shaking the picture, the big tendrils off her
+    # back whipping on the first beat of each bar, the strands between its jaws sagging and dripping, Carnage
+    from mmd_disperse import clock as clock50_, compositor as compositor50_, inertia as inertia50_, roar as roar50_
+
+    kept50_ = settings_kept(s)
+    s.base, s.target = base_root, target_was33_
+    s.use_lock, s.follow_base, s.cue_markers = True, True, True
+    fps50_ = scene.render.fps / scene.render.fps_base
+    arm50_ = base.armature
+    hips50_ = motion.find_bone(arm50_, ("センター", "center", "Center"))
+    if arm50_.animation_data is None:
+        arm50_.animation_data_create()
+    pose50_ = arm50_.animation_data.action
+    sway50_ = bpy.data.actions.new("MMDD Test Sway")
+    arm50_.animation_data.action = sway50_
+    for frame_ in range(1, 260, 12):  # (she sways: the tendrils have something to lag behind)
+        hips50_.location = (0.02 * height * math.sin(frame_ / 15.0), 0.0, 0.0)
+        hips50_.keyframe_insert("location", frame=frame_)
+    write_beats(scene, 22, 12, 30)  # (a bar every 48 frames, from frame 22)
+    fresh_preset(s, "VENOM_CLASSIC")
+    s.frame_start, s.frame_end, s.shot_enable, s.beat_sync = 40, 100, False, True
+    s.venom_tendrils, s.venom_strands = 60, 20
+    check(s.impact_shake > 0.0 and s.venom_whip > 0.0 and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+          "1.50: built the classic symbiote beats")
+    big50_ = int(s.mask[effect.P_MOMENT])
+    face50_ = effect._face_beats(s, s.mask)
+    marks50_ = cue_marks(scene)
+    hold50_ = clock50_.find(s.mask)
+    time50_ = clock50_._curve(hold50_, '["%s"]' % clock50_.TIME) if hold50_ is not None else None
+    roars50_ = marks50_.get("MMDD Roars", [0])[0]
+    check(marks50_.get("MMDD Big Moment") == [big50_] and marks50_.get("MMDD Mask Splits") and time50_ is not None
+          and face50_["roar"] is not None and abs(time50_.evaluate(roars50_) - face50_["roar"][0]) <= 1.0
+          and roars50_ > face50_["roar"][0] + 3,
+          "marked on the timeline: %s; the roar where its own slowed time gets to it (%.1f at frame %d)"
+          % (marks50_, face50_["roar"][0] if face50_ and face50_["roar"] else -1, roars50_))
+    fc50_ = clock50_._curve(hold50_, '["%s"]' % clock50_.SHAKE) if hold50_ is not None else None
+    node50_ = compositor50_._existing_tree(scene).nodes.get(compositor50_.SHAKE)
+    drive50_ = [d_ for d_ in compositor50_._existing_tree(scene).animation_data.drivers
+                if compositor50_.SHAKE in d_.data_path]
+    ends50_ = int(clock50_.scene_frame(s.mask, face50_["roar"][1]))
+    shaken50_ = [round(fc50_.evaluate(f_), 3) for f_ in (big50_ - 3, big50_, roars50_, (roars50_ + ends50_) // 2,
+                                                         ends50_ + 12)] if fc50_ else []
+    check(shaken50_ and shaken50_[0] == 0.0 and shaken50_[1] == 1.0 and shaken50_[2] >= 0.69 and shaken50_[3] >= 0.25
+          and shaken50_[4] == 0.0 and node50_ is not None and len(drive50_) == 2,
+          "the picture shakes at the big moment, at the roar and all through it: %s; %d drivers on its Translate node "
+          "(%s)" % (shaken50_, len(drive50_), node50_ is not None))
+    moved50_ = 0.0
+    for f_ in (big50_, big50_ + 1, big50_ + 2):
+        scene.frame_set(f_)
+        bpy.context.view_layer.update()
+        moved50_ = max([moved50_] + ([abs(node50_.inputs[k_].default_value) for k_ in (1, 2)] if node50_ else []))
+    scene.frame_set(big50_ - 5)
+    still50_ = max(abs(node50_.inputs[k_].default_value) for k_ in (1, 2)) if node50_ else 9.0
+    check(0.2 < moved50_ <= s.impact_shake and still50_ == 0.0 and all(d_.driver.is_valid for d_ in drive50_),
+          "moved by up to %.1f pixels in the three frames from the moment, not at all before it (%.1f); its drivers: %s"
+          % (moved50_, still50_, [(d_.driver.is_valid, d_.driver.expression) for d_ in drive50_]))
+    s.venom_retract, s.venom_retract_after = True, 3.0
+    back50_ = effect._retract_frames(s, s.mask)
+    ends50_ = clock50_.scene_frame(s.mask, back50_[0] + back50_[1])
+    fc50_ = clock50_._curve(clock50_.find(s.mask), '["%s"]' % clock50_.SHAKE)
+    marks50_ = cue_marks(scene)
+    check(marks50_.get("MMDD Goo Snaps Back") and abs(marks50_["MMDD Goo Snaps Back"][0]
+                                                      - clock50_.scene_frame(s.mask, back50_[0])) <= 1.0
+          and abs(fc50_.evaluate(math.ceil(ends50_)) - 0.6) < 1e-3,
+          "the goo snapping back: marked as it starts (%s), a jolt as it is all in (frame %.1f)"
+          % (marks50_.get("MMDD Goo Snaps Back"), ends50_))
+    s.venom_retract, s.impact_shake = False, 0.0
+    check(compositor50_._existing_tree(scene).nodes.get(compositor50_.SHAKE) is None
+          and clock50_.SHAKE not in (clock50_.find(s.mask) or {}), "Impact Shake 0: no node, no keys")
+
+    # the lag keyed on the clock reaches the back mesh while the dance is slowed too (the clock empty is made before the
+    # dance is played: what was keyed on it afterwards was not on its evaluated copy, the drivers reading it invalid)
+    back50_ = next((ob_ for ob_ in base.meshes if venom.skeleton(ob_) is not None
+                    and venom.skeleton(ob_).get(venom.P_BACK, 0)), None)
+    bmod50_ = our_modifiers(back50_)[0] if back50_ is not None else None
+    lag_id50_ = input_identifiers(bmod50_.node_group).get("Back Lag") if bmod50_ is not None else None
+    keyed50_ = [clock50_._curve(clock50_.find(s.mask), '["%s"]' % clock50_.BACK_LAG, k_) for k_ in range(3)]
+    if lag_id50_ is not None and None not in keyed50_:
+        most50_ = max(range(41, 200), key=lambda f_: sum(abs(fc_.evaluate(f_)) for fc_ in keyed50_))
+        scene.frame_set(most50_)
+        bpy.context.view_layer.update()
+        got50_ = [float(v_) for v_ in bmod50_[lag_id50_]]
+        want50_ = [fc_.evaluate(most50_) for fc_ in keyed50_]
+        path50_ = 'modifiers["%s"]["%s"]' % (bmod50_.name, lag_id50_)
+        valid50_ = [d_.driver.is_valid for d_ in back50_.animation_data.drivers if d_.data_path == path50_]
+        check(clock50_.has_time(s.mask) and len(valid50_) == 3 and all(valid50_)
+              and max(abs(v_) for v_ in want50_) > 1e-3 * height
+              and max(abs(a_ - b_) for a_, b_ in zip(got50_, want50_)) < 1e-5 * height,
+              "the dance slowed: the lag keyed on the clock drives the back mesh (frame %d: %s on the mesh, %s keyed; "
+              "drivers valid %s)" % (most50_, ["%.4f" % v_ for v_ in got50_], ["%.4f" % v_ for v_ in want50_], valid50_))
+    else:
+        check(False, "the big tendrils' lag is keyed and the back mesh takes it (%s, %s)" % (lag_id50_, keyed50_))
+
+    # the big tendrils whip on the first beat of each bar
+    def lags50_():
+        hold_ = clock50_.find(s.mask)
+        curves_ = [clock50_._curve(hold_, '["%s"]' % clock50_.BACK_LAG, k_) for k_ in range(3)] if hold_ else [None]
+        if None in curves_:
+            return None
+        return np.array([[fc_.evaluate(f_) for fc_ in curves_] for f_ in range(0, 260)])
+
+    s.time_warp, s.venom_whip = "NONE", 1.0
+    on50_ = lags50_()
+    s.venom_whip = 0.0
+    off50_ = lags50_()
+    long50_ = s.venom_back_length * s.size_reference
+    bars50_ = [f_ for f_ in beats.bar_starts()[0] if f_ <= min(200, scene.frame_end - 20)]
+    both50_ = on50_ is not None and off50_ is not None
+    swung50_ = on50_ - off50_ if both50_ else np.zeros((260, 3))
+    peaks50_ = [swung50_[int(b_):int(b_) + 16][int(np.linalg.norm(swung50_[int(b_):int(b_) + 16], axis=1).argmax())]
+                for b_ in bars50_]
+    sides50_ = [float(p_[0]) for p_ in peaks50_]
+    sizes50_ = [float(np.linalg.norm(p_)) / long50_ for p_ in peaks50_]
+    before50_ = float(np.abs(swung50_[:int(bars50_[0])]).max()) if bars50_ else 9.0
+    most50_ = float(np.linalg.norm(on50_, axis=1).max()) / long50_ if both50_ else 9.0
+    check(len(bars50_) >= 3 and min(sizes50_) > 0.15 and most50_ <= inertia50_.LIMIT * 1.001 and before50_ < 1e-6
+          and all(a_ * b_ < 0.0 for a_, b_ in zip(sides50_, sides50_[1:])),
+          "whipping on the first beat of each bar (%s): out by %s of their length, to one side and the other in turn, "
+          "never more than %.2f" % (bars50_, ["%.2f" % v_ for v_ in sizes50_], most50_))
+    s.venom_inertia, s.venom_whip = 0.0, 1.0
+    alone50_ = lags50_()
+    s.beat_sync = False
+    silent50_ = lags50_()
+    check(alone50_ is not None and float(np.abs(alone50_).max()) > 0.1 * long50_ and silent50_ is None,
+          "Whip on the Beat works without Inertia; without beat sync there is none")
+    s.venom_inertia, s.venom_whip = 1.0, 0.0
+    beats.remove()
+
+    # the strands between its jaws sag; the drops hanging off the snapped ones let go and fall
+    slime50_ = roar50_.slime(s.mask)
+    face50_ = effect._face_beats(s, s.mask)
+    told50_ = {}
+    if slime50_ is not None:
+        for name_ in ("mmdd_sag", "mmdd_snap", "mmdd_seed", "mmdd_upper"):
+            told50_[name_] = np.zeros(len(slime50_.data.vertices), dtype=np.float32)
+            slime50_.data.attributes[name_].data.foreach_get("value", told50_[name_])
+    pull50_ = roar50_.SLIME_PULL * fps50_
+    low_, high_ = node_groups.SLIME_FALL[:2]
+    goes50_ = sorted({round(float(a_ + (1.0 + low_ + (high_ - low_) * b_) * pull50_), 2) for a_, b_, up_ in zip(
+        told50_["mmdd_snap"], told50_["mmdd_seed"], told50_["mmdd_upper"]) if a_ < 1e8 and up_ > 0.5}) if told50_ else []
+
+    def drops50_(frame_):
+        scene.frame_set(int(frame_), subframe=float(frame_) - int(frame_))
+        pts_, fall_ = world_vertices(slime50_, node_groups.ATTR_FALL)
+        return pts_[fall_ > 0.5], pts_[fall_ <= 0.5]
+
+    if goes50_ and face50_ and face50_["roar"]:
+        lasts_ = node_groups.SLIME_FALL[2] * pull50_
+        none50_ = len(drops50_(face50_["roar"][0] + roar50_.SLIME_FIRST * materials.ROAR_OPEN[0] * fps50_)[0])
+        early50_, held50_ = drops50_(goes50_[0] + 0.1 * lasts_)
+        late50_, _held = drops50_(goes50_[0] + 0.7 * lasts_)
+        shut50_ = len(drops50_(face50_["roar"][1] + 2)[1])
+        after50_ = len(drops50_(max(max(goes50_) + lasts_, face50_["roar"][1]) + 2)[0])
+        fell50_ = (float(early50_[:, 2].min() - late50_[:, 2].min()) / height) if len(early50_) and len(late50_) else 0.0
+        eye50_ = float(np.ptp(held50_[:, 2])) / height if len(held50_) else 9.0
+        check(float(told50_["mmdd_sag"].min()) > 0.05 and none50_ == 0 and len(early50_) >= 12 and fell50_ > 0.01
+              and shut50_ == 0 and after50_ == 0,
+              "the strands sag (%.2f to %.2f of their length); no drops as the jaws part, the first lets go at frame %.1f "
+              "of %s and falls %.3f h (the open mouth %.3f h); the jaws shut, no strands; the last drop fallen, none"
+              % (told50_["mmdd_sag"].min(), told50_["mmdd_sag"].max(), goes50_[0], goes50_, fell50_, eye50_))
+    else:
+        check(False, "the slime between its jaws: strands that snap (%s)" % goes50_)
+    check(not draw_panels(bpy.context), "panels draw with the 1.50 symbiote options")
+
+    fresh_preset(s, "CARNAGE")
+    s.frame_start, s.frame_end = 40, 100
+    s.venom_tendrils, s.venom_strands = 60, 20
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.50: built Carnage")
+    backs50_ = [int(venom.skeleton(ob_)[venom.P_BACK]) for ob_ in base.meshes if venom.skeleton(ob_) is not None
+                and venom.skeleton(ob_).get(venom.P_BACK, 0)]
+    check(sum(backs50_) >= 4 and s.venom_color[0] > 0.2 > 10 * s.venom_color[1],
+          "Carnage: blood red, %s big tendrils off her back" % backs50_)
+    check(bpy.ops.mmd_disperse.remove() == {"FINISHED"} and not cue_marks(scene)
+          and compositor50_._existing_tree(scene).nodes.get(compositor50_.SHAKE) is None, "removed: no markers, no shake")
+    arm50_.animation_data.action = pose50_
+    bpy.data.actions.remove(sway50_)
+    hips50_.location = (0.0, 0.0, 0.0)
+    settings_back(s, kept50_)
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.50b checks")
+
+    # --- 1.50c: the other new presets build; a preset that turns the shared parts' lock off does not leave it off; the
+    # cues in Chinese
+    from mmd_disperse import clouds as clouds50_, cues as cues50_
+
+    kept50_ = settings_kept(s)
+    s.base, s.target = base_root, target_was33_
+    s.use_lock, s.follow_base, s.cue_markers = True, True, True
+    fresh_preset(s, "AKUMA")
+    s.frame_start, s.frame_end, s.venom_tendrils, s.venom_strands = 40, 140, 80, 20
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.50: built the dark butterfly")
+    grown50_ = [len(goo_points(ob_)) for f_ in (80, 100) if scene.frame_set(f_) is None for ob_ in base.meshes]
+    check(sum(grown50_) > 100, "tendrils crawl out from where the token lands (%d points)" % sum(grown50_))
+    for key_, seen_ in (("STORM_CREATURE", lambda: bool(clouds50_.objects(s.mask))), ("KINTSUGI", None),
+                        ("ASH_BATS", None), ("PAPER_CRANES", None)):
+        fresh_preset(s, key_)
+        s.frame_start, s.frame_end = 40, 140
+        built_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+        scene.frame_set(int(s.mask.get(effect.P_MOMENT, 90)) + 3 if built_ else 1)
+        there_ = sum(evaluated_counts(ob_) for ob_ in target.meshes) if built_ else 0
+        check(built_ and there_ > 1000 and (seen_ is None or seen_()),
+              "1.50: built %s (the new outfit there just after its big moment: %d points)" % (key_, there_))
+    check(not draw_panels(bpy.context), "panels draw with them")
+
+    # a modifier of ours taken off her meshes takes the driver on its input with it (Kintsugi's peel hide left its own
+    # on the old outfit, invalid from then on; the fumble's hide, the morph and the flat figure's did the same)
+    import fnmatch as fnmatch50_
+
+    from mmd_disperse import fumble as fumble50_, model as mdl50_, morph as morph50_, peel as peel50_
+    from mmd_disperse import shadowplay as shadow50_
+
+    hers50_ = list(base.meshes) + list(target.meshes)
+    left50_ = stale_drivers(hers50_)  # (after Kintsugi, the bats and the cranes)
+    locks50_ = mdl50_.split_patterns(s.lock_patterns) + mdl50_.split_patterns(mdl50_.DEFAULT_KEEP)
+    sizes50_ = {}
+    for ob_ in target.meshes:  # (a part of the new outfit to come loose: its smallest material that is not locked)
+        index_ = np.zeros(len(ob_.data.polygons), dtype=np.int32)
+        ob_.data.polygons.foreach_get("material_index", index_)
+        counts_ = np.bincount(index_, minlength=len(ob_.material_slots))
+        for k_, slot_ in enumerate(ob_.material_slots):
+            name_ = mdl50_.material_key(slot_.material) if slot_.material is not None else ""
+            if name_ and counts_[k_] > 50 and not any(fnmatch50_.fnmatchcase(name_, p_) for p_ in locks50_):
+                sizes50_[name_] = sizes50_.get(name_, 0) + int(counts_[k_])
+    part50_ = "".join("?" if c_ in "[]*?" else c_ for c_ in min(sizes50_, key=sizes50_.get)) if sizes50_ else ""
+    driven50_ = {}
+    for key_, mod_ in (("SHATTER_FUSE", peel50_.HIDE), ("FUMBLE", fumble50_.HIDE), ("MORPH_SHAPE", morph50_.NAME),
+                       ("SHADOW_PLAY", shadow50_.MOD)):
+        fresh_preset(s, key_)  # (takes the one before away)
+        s.frame_start, s.frame_end = 40, 140
+        if key_ == "FUMBLE":
+            s.fumble_parts = part50_
+        built_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+        driven50_[key_] = sum(1 for ob_ in hers50_ if ob_.animation_data is not None
+                              for fc_ in ob_.animation_data.drivers
+                              if fc_.data_path.startswith('modifiers["%s"]' % mod_)) if built_ else -1
+        left50_ += stale_drivers(hers50_)
+    # Blender 3.6's Mesh Island node now and then leaves one island in two (a join lost between its threads): it is
+    # asked only inside node_groups._islands, twice, each answer captured (an island named by its first point, the
+    # smaller name of the two); nothing else reads it
+    asked50_ = [(g_.name, n_) for g_ in bpy.data.node_groups if g_.get("mmd_disperse_version") is not None
+                for n_ in g_.nodes if n_.bl_idname == "GeometryNodeInputMeshIsland"]
+    loose50_ = ["%s: %s" % (name_, l_.to_node.bl_idname) for name_, n_ in asked50_ for l_ in n_.outputs[0].links
+                if l_.to_node.bl_idname != "GeometryNodeCaptureAttribute"]
+    bpy.ops.mmd_disperse.remove()
+    left50_ += stale_drivers(hers50_)
+    check(not left50_ and min(driven50_.values()) > 0,
+          "our modifiers off her meshes take the drivers on their inputs with them (driven while on: %s; the loose part "
+          "%s; left behind: %s)" % (driven50_, part50_, left50_))
+    check(len(asked50_) >= 4 and not loose50_,
+          "Mesh Island is only asked where its answer is captured (%d nodes in %d groups; read elsewhere: %s)"
+          % (len(asked50_), len({name_ for name_, _n in asked50_}), loose50_))
+    s.use_lock = True
+    fresh_preset(s, "VANISH")
+    freed50_ = s.use_lock
+    fresh_preset(s, "MECH_DROP")
+    fresh_preset(s, "NANOTECH")
+    locked50_ = s.use_lock
+    s.use_lock = False
+    fresh_preset(s, "DUST")
+    check(not freed50_ and locked50_ and not s.use_lock and not s.lock_released,
+          "Keep Shared Parts turned off by a preset is on again with the next other one; turned off by hand it stays off")
+    view50_ = bpy.context.preferences.view
+    was50_ = (view50_.language, view50_.use_translate_interface, view50_.use_translate_new_dataname)
+    try:
+        view50_.language = "zh_CN" if bpy.app.version < (4, 0, 0) else "zh_HANS"
+        view50_.use_translate_interface = True
+        named50_ = (cues50_.label("CLICK", "FEET HANDS"), cues50_.label("MOMENT"), cues50_.label("ROAR"))
+    finally:
+        view50_.language, view50_.use_translate_interface, view50_.use_translate_new_dataname = was50_
+    check(named50_ == ("MMDD 咔 脚/手", "MMDD 关键时刻", "MMDD 咆哮"), "the cues in Chinese: %s" % (named50_,))
+    settings_back(s, kept50_)
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.50c checks")
 
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along

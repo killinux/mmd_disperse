@@ -16,6 +16,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from . import materials
+from . import model as mdl
 
 P_SHADOW = "mmd_disperse_shadowplay"  # on our objects: the mask of their effect ...
 P_KIND = "mmd_disperse_shadowplay_kind"  # ... PLANE, SCREEN, RODS, HOOK_L, HOOK_R
@@ -46,7 +47,7 @@ def _unflatten(mask, keep=()):
     for ob in [o for o in bpy.data.objects if o.get(P_FLAT) == mask and o not in keep]:
         mod = ob.modifiers.get(MOD)
         if mod is not None:
-            ob.modifiers.remove(mod)
+            mdl.remove_modifier(ob, mod)  # (1.50: with the driver on its Flat)
         del ob[P_FLAT]
 
 

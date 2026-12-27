@@ -215,6 +215,22 @@ def loudness_at(frames):
     return np.where(inside, track[np.clip(index, 0, len(track) - 1)], float(track.min()))
 
 
+def bar_starts():
+    """(frames the bars of the music start on, in order; frames between two beats): a bar every BAR beats from the
+    first, each start put on the beat nearest to it (a beat missed in a quiet passage does not shift the bars after
+    it). ([], 0.0) with fewer than two beats."""
+    beat = np.asarray(beat_frames(), dtype=np.float64)
+    if len(beat) < 2:
+        return [], 0.0
+    gap = float(np.median(np.diff(beat)))
+    starts = [float(beat[0])]
+    while starts[-1] + BAR * gap <= beat[-1] + 0.5 * gap:
+        want = starts[-1] + BAR * gap
+        near = float(beat[np.argmin(np.abs(beat - want))])
+        starts.append(near if abs(near - want) < 0.3 * gap else want)
+    return starts, gap
+
+
 SPANS = {"MIDDLE": (0.55, 0.8), "START": (0.03, 0.35), "END": (0.8, 0.97)}
 LATEST = 0.88  # the surge after the quiet bars mid-song no later than this share of the song
 
@@ -231,15 +247,7 @@ def suggest(where="MIDDLE"):
         return None
     first = float(ob.get(P_LOUD_START, 0.0))
     length = float(len(track))
-    gap = float(np.median(np.diff(frames)))
-    # the bars every BAR beats from the first, each start put on the beat nearest to it (a beat missed in a quiet
-    # passage does not shift the bars after it)
-    beat = np.asarray(frames, dtype=np.float64)
-    starts = [float(beat[0])]
-    while starts[-1] + BAR * gap <= beat[-1] + 0.5 * gap:
-        want = starts[-1] + BAR * gap
-        near = float(beat[np.argmin(np.abs(beat - want))])
-        starts.append(near if abs(near - want) < 0.3 * gap else want)
+    starts, gap = bar_starts()
     bars = list(zip(starts, starts[1:] + [starts[-1] + BAR * gap]))
     level = np.array([float(loudness_at(np.arange(a, max(b, a + 1))).mean()) for a, b in bars])
     lo, hi = SPANS[where]

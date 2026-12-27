@@ -277,3 +277,13 @@ def remove_lock_attribute(ob):
     attr = ob.data.attributes.get(ATTR_LOCK)
     if attr is not None:
         ob.data.attributes.remove(attr)
+
+
+def remove_modifier(ob, mod):
+    """(1.50) Our modifier `mod` off `ob`, with the drivers on its inputs: Blender leaves those on the object when the
+    modifier goes, each an invalid driver from then on (it warns of it in the console)."""
+    ad = ob.animation_data
+    prefix = 'modifiers["%s"]' % mod.name
+    for fc in [fc for fc in (ad.drivers if ad is not None else []) if fc.data_path.startswith(prefix)]:
+        ad.drivers.remove(fc)
+    ob.modifiers.remove(mod)

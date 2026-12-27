@@ -59,7 +59,7 @@ def objects(mask, kind=None):
 def _unhide(ob):
     mod = ob.modifiers.get(HIDE) if ob.type == "MESH" else None
     if mod is not None:
-        ob.modifiers.remove(mod)
+        mdl.remove_modifier(ob, mod)  # (1.50: with the driver on its Time)
 
 
 def clear_tear(meshes):

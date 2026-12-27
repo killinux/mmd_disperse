@@ -33,7 +33,7 @@ def clear(meshes):
             continue
         mod = ob.modifiers.get(NAME)
         if mod is not None:
-            ob.modifiers.remove(mod)
+            mdl.remove_modifier(ob, mod)  # (1.50: with the driver on its Time)
         for name in (ATTR_MORPH, ATTR_SKIRT):
             if ob.data.attributes.get(name) is not None:
                 ob.data.attributes.remove(ob.data.attributes[name])

@@ -260,13 +260,14 @@ SHAKE = "MMD Disperse Shake"  # 1.44: the picture shaking as the pieces lock on
 SHAKE_RATES = ((2.3, 0.0), (3.1, 1.7))  # its jitter: sideways and up and down, radians a frame and a phase
 
 
-def update_shake(scene, mask, pixels, prop):
-    """(1.44) Move the picture by up to `pixels` as the mask's custom property `prop` (0 .. 1, keyed) says, a quick
-    jitter (a Translate node before the output, wrapping round so no edge shows); taken out when `pixels` is 0 or
-    there is no mask."""
+def update_shake(scene, sources):
+    """(1.44) Move the picture, a quick jitter (a Translate node before the output, wrapping round so no edge shows):
+    `sources` are (object, its custom property 0 .. 1 (keyed), up to this many pixels), added up (1.50: the pieces
+    locking on and the big moments); taken out without any."""
     tree = _existing_tree(scene)
     node = tree.nodes.get(SHAKE) if tree is not None else None
-    if mask is None or pixels <= 0.0:
+    sources = [(ob, prop, pixels) for ob, prop, pixels in sources if ob is not None and pixels > 0.0]
+    if not sources:
         if node is not None:
             image_in, image_out = _sockets(node)
             source = image_in.links[0].from_socket if image_in.links else None
@@ -286,13 +287,16 @@ def update_shake(scene, mask, pixels, prop):
         socket.driver_remove("default_value")
         driver = socket.driver_add("default_value").driver
         driver.type = "SCRIPTED"
-        var = driver.variables.new()
-        var.name = "shake"
-        var.type = "SINGLE_PROP"
-        var.targets[0].id_type = "OBJECT"
-        var.targets[0].id = mask
-        var.targets[0].data_path = '["%s"]' % prop
-        driver.expression = "%.3f * shake * sin(frame * %.2f + %.2f)" % (pixels, rate, phase)
+        terms = []
+        for k, (ob, prop, pixels) in enumerate(sources):
+            var = driver.variables.new()
+            var.name = "shake%d" % k
+            var.type = "SINGLE_PROP"
+            var.targets[0].id_type = "OBJECT"
+            var.targets[0].id = ob
+            var.targets[0].data_path = '["%s"]' % prop
+            terms.append("%.3f * %s" % (pixels, var.name))
+        driver.expression = "(%s) * sin(frame * %.2f + %.2f)" % (" + ".join(terms), rate, phase)
 
 
 CAMERA_BLUR = "MMD Disperse Camera Blur"

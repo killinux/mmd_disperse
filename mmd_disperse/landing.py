@@ -11,7 +11,7 @@ of their flight.
 
 The shake: how many points land at each frame (the mask's radius passing over the new outfit's arrival distances)
 keyed on the mask (P_SHAKE, 0 .. 1, the busiest frame 1); the compositor moves the picture by up to Lock Shake pixels
-by it (compositor.update_shake).
+by it (compositor.update_shake; 1.50: the big moments shake it too, cues.py).
 """
 
 import bpy
@@ -148,6 +148,7 @@ def key_shake(mask, values):
             del mask[P_SHAKE]
         return
     mask[P_SHAKE] = 0.0
+    mask.update_tag()  # (1.50: a new custom property is not on the evaluated copy of a mask evaluated before)
     if action is None:
         if mask.animation_data is None:
             mask.animation_data_create()

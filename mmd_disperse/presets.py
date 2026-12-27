@@ -30,6 +30,7 @@ _OFF = dict(
     steam_enable=False, become_from="HER", land_moves=False, lock_sparks=0, lock_shake=0.0, cloud_enable=False,
     wings_enable=False, wings_fall=False, umbra_enable=False, belt_enable=False, origin_bone="",
     lock_steam=0, part_beats=False, trigger_at="SWAP", layer_wait=False, venom_whip=0.0, impact_shake=0.0,
+    twin_style="NONE", venom_mask_only=False, venom_mask_stripes=False, skin_tint=False,
 )
 # (the finishing pose is not reset: it is a layer over any preset)
 
@@ -1291,11 +1292,75 @@ PRESETS = (
      dict(_OFF, path="SPHERE", entrance="SWAP", easing="LINEAR", edge_glow=False, exit_style="FRAGMENTS",
           frag_glow=False, particles="PAPER_BIRD", particle_count=900, finale=True, finale_white=0.3,
           glow_color=(1.0, 0.85, 0.8), frag_wind_dir=(0.2, 0.3, 1.0))),
+    # --- 1.51
+    ("SHADOW_DUO", "Black and White Twins", "Her mirror image in the new outfit steps out of her and her old outfit "
+                                            "goes dark as a shadow; the two dance side by side, then a line of light "
+                                            "opens between them and sweeps both ways, and they swap outfits; the "
+                                            "shadow twin steps back into her (名探偵プリキュア's キュアアルカナ・シャドウ)",
+     dict(_OFF, path="RIGHT_LEFT", easing="LINEAR", twin_style="SHADOW", twin_side="RIGHT", twin_lead=2.5,
+          twin_distance=Height(0.8), twin_color=(0.04, 0.035, 0.05), ring_enable=True, ring_style="PANEL",
+          finale=True, finale_white=0.5, glow_color=(0.9, 0.9, 1.0))),
+    ("FIRE_TWIN", "Fire Twin", "A twin of her in the new outfit flares up beside her, wrapped in flames, and mirrors "
+                               "her; when she holds a hand out and it meets the twin's, the fire runs up her arm and "
+                               "over all of her, her old outfit charring away into embers, as the twin burns down to "
+                               "embers too (Higgsfield's Burning man; needs a dance with a hand held out to the "
+                               "side)",
+     dict(_OFF, path="SURFACE", trigger="TWIN", easing="LINEAR", twin_style="FIRE", twin_side="RIGHT",
+          twin_lead=2.0, twin_distance=Height(0.8), twin_embers=600, flame_enable=True, flame_mode="EDGE",
+          flame_color=(1.0, 0.38, 0.06), old_surface="CHAR", surface_color=(0.03, 0.022, 0.016),
+          exit_style="FRAGMENTS", frag_glow=True, particles="EMBER", particle_count=500,
+          particle_color=(1.0, 0.45, 0.1), particle_glow=6.0, glow_color=(1.0, 0.45, 0.1),
+          frag_wind_dir=(0.0, 0.3, 1.0), finale=True, finale_white=0.4)),
+    ("COLOR_CARD", "Colour Card Change", "A colour card shows up in her hand and flips over on the beats: three "
+                                         "colours of the new outfit, all her clothes turning each in its turn; the "
+                                         "fourth flip is the photo of her in the new outfit, and the new outfit "
+                                         "spreads over her from that hand (色卡变装, 陶阿狗君's 「给点颜色瞧瞧」)",
+     dict(_OFF, path="SPHERE", easing="LINEAR", cover_style="SWATCH", swatch_end="HAND", swatch_pace="BEAT",
+          beat_sync=True, finale=True, finale_white=0.35, glow_color=(1.0, 0.95, 0.9))),
+    ("COLOR_CARD_SNAP", "Colour Card, Snap", "The same colour card, but its fourth flip is the swap: the whole new "
+                                             "outfit is there on that beat, in a flash (色卡卡点)",
+     dict(_OFF, path="SPHERE", entrance="SWAP", easing="LINEAR", edge_glow=False, cover_style="SWATCH",
+          swatch_end="SNAP", swatch_pace="BEAT", beat_sync=True, finale=True, finale_white=0.4,
+          glow_color=(1.0, 0.95, 0.9))),
+    ("BACK_SPLIT", "Back Splits Open", "Lumps crawl under her old outfit; as her back turns to the camera it splits "
+                                       "open down her spine and the halves peel forward round her sides and fly off, "
+                                       "sticky threads stretching, the new outfit already on under it (The "
+                                       "Substance; needs a dance with a turn)",
+     dict(_OFF, path="SPHERE", entrance="SWAP", easing="LINEAR", edge_glow=False, trigger="TURN", peel_enable=True,
+          peel_style="BACK", peel_time=0.8, peel_threads=0.8, peel_thread_color=(0.95, 0.7, 0.65), old_bulges=1.2,
+          bulge_size=Height(0.07), impact_enable=True, impact_frames=2, glow_color=(1.0, 0.85, 0.75))),
+    ("BRACELET", "Bracelet Change", "She presses the bracelet on her wrist: the change runs up that arm first, a "
+                                    "green ribbon of light winding round it, pauses, then takes the rest of her in "
+                                    "a green flash (an alien bracelet: ARCHETYPE, Ben 10; without a fingertip "
+                                    "pressed on a wrist in the dance her left arm goes first, from the start frame)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", trigger="WRIST", first_limb="LEFT", ribbon_enable=True,
+          ribbon_turns=4.0, ribbon_strength=4.0, edge_glow_strength=5.0, exit_style="FRAGMENTS", frag_glow=True,
+          finale=True, finale_white=0.7, impact_enable=True, glow_color=(0.25, 1.0, 0.35))),
+    ("HOLLOW_MASK", "Hollow Mask", "White goo wells up over her from her head, runs down her and is gone again, but on "
+                                   "her face it sets into a bone-white mask, two red stripes down one cheek, teeth "
+                                   "drawn on it; at the big moment its eyes go black with a burning core as the "
+                                   "camera pushes in (Bleach's hollow mask; a copy of the same model as the new "
+                                   "outfit)",
+     dict(_OFF, path="SURFACE", seeds="ORIGIN", origin_mode="BONE", origin_bone="頭", layer_enable=True,
+          layer_style="GOO", layer_stay=True, layer_width=Height(0.12), venom_color=(0.86, 0.84, 0.78),
+          venom_sheen=0.0, venom_pulse=0.0, venom_eyes=True, venom_teeth=True, venom_fangs=False, venom_hair=False,
+          venom_mask_only=True, venom_mask_stripes=True, venom_evil_eyes=True, venom_evil_color=(0.0, 0.0, 0.0),
+          venom_evil_glow=3.0, venom_evil_light=0.0, edge_glow=False, moment_at="FACE", shot_enable=True,
+          shot_style="CLOSEUP", shot_length=2.0, impact_enable=True, impact_frames=2, speed_lines=True,
+          shockwave=False)),
+    ("ZOMBIE", "Zombie Bite", "Dark veins spread from her right hand, throbbing, lumps crawl under her skin, and her "
+                              "arm turns first, then the rest of her, her skin a dead grey-green (a zombie: "
+                              "Thriller; her face is taken out of the shared parts so that it turns too)",
+     dict(_OFF, path="SURFACE", seeds="LIMBS", first_limb="RIGHT", old_surface="VEINS", surface_color=(0.1, 0.03, 0.12),
+          surface_width=Height(0.2), surface_prelude=1.5, old_bulges=0.8, skin_tint=True,
+          skin_tint_color=(0.42, 0.5, 0.4), edge_glow=True, edge_glow_strength=2.0, glow_color=(0.55, 0.9, 0.3),
+          impact_enable=True, impact_frames=2)),
 )
 
 ITEMS = tuple((key, label, description) for key, label, description, _values in PRESETS)
 BUILD_TIME = {"path", "seeds", "entrance", "exit_style", "particles", "spiral_pitch", "trigger", "garment_order",
-              "use_lock", "part_order", "first_limb", "part_beats", "trigger_at",
+              "use_lock", "part_order", "first_limb", "part_beats", "trigger_at", "twin_style", "twin_side",
+              "twin_distance", "swatch_end",
               "picture_front", "picture_angle", "picture_follow", "picture_brush", "spot_side", "spray_reach",
               "motion_amount", "cover_style", "origins_style", "origins_count", "print_layers", "print_supports"}
 WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPARKLE_SPIRAL", "BROOCH", "MARK50",
@@ -1309,7 +1374,8 @@ WHITE_FLASH = {"NANO_FINALE", "CLAMP", "GHOSTS", "BEAT_DROP", "EVOLUTION", "SPAR
                "BABYLON", "SYMPHOGEAR", "AWAKENING", "FLASH_STEP", "FINGER_GUN", "BELT_PULL", "CHAINSAW",
                "ATOMIC", "TITAN", "TITAN_STEAM", "MECH_DROP",
                "ARMOR_CLICK", "CLOUD_BREAK", "LIGHT_SHELL", "ANGEL_WINGS", "FLOOR_SUMMON", "STEAM_ARMOR", "BEAT_ARMOR",
-               "SYMPHOGEAR_LAND", "PHASE_SHIFT", "EGG_ARMOR", "AKUMA", "STORM_CREATURE", "PAPER_CRANES"}
+               "SYMPHOGEAR_LAND", "PHASE_SHIFT", "EGG_ARMOR", "AKUMA", "STORM_CREATURE", "PAPER_CRANES",
+               "SHADOW_DUO", "FIRE_TWIN", "COLOR_CARD", "COLOR_CARD_SNAP", "BRACELET"}
 REFRACTION = {"ICE", "OPTICAL_CAMO", "LIQUID_GLASS"}  # presets with clear ice or optical camouflage: EEVEE's raytracing (screen
 # space refraction before 4.2) goes on
 
@@ -1343,8 +1409,8 @@ def refit(settings, height):
 def apply(settings, key):
     """Set the panel values of preset `key`; True when a rebuild is needed for them to take effect. A Height value is
     a share of the model height (the panel's sizes are fitted to the model). The symbiote's presets with eyes take her
-    face out of the lock patterns (1.31). Keep Shared Parts turned off by a preset is on again with the next one (1.50;
-    turned off by hand it stays off)."""
+    face out of the lock patterns (1.31), as do those with a new colour of skin (1.51). Keep Shared Parts turned off by
+    a preset is on again with the next one (1.50; turned off by hand it stays off)."""
     values = next(values for k, _label, _description, values in PRESETS if k == key)
     rebuild = False
     if values.get("use_lock", True):
@@ -1368,7 +1434,8 @@ def apply(settings, key):
         if name in BUILD_TIME and getattr(settings, name) != value:
             rebuild = True
         setattr(settings, name, value)
-    if values.get("venom_eyes") and _unlock_face(settings):
+    # (1.51: and a new colour of skin: her face is to be the new outfit's, which has it)
+    if (values.get("venom_eyes") or values.get("skin_tint")) and _unlock_face(settings):
         rebuild = True
     settings.last_preset = key
     return rebuild

@@ -64,6 +64,9 @@ def parse_args():
     p.add_argument("--view", type=float, default=1.1, help="picture height in model heights (the split self needs ~2)")
     p.add_argument("--aim", type=float, default=0.5,
                    help="height the camera looks at, in model heights (a giant behind the dancer needs ~1.4)")
+    p.add_argument("--aim-x", type=float, default=0.0,
+                   help="(1.51) the picture's middle this far to the right of the model, in model heights (a twin "
+                        "beside her: half the Twin Distance, 0.4, with --view 2.5)")
     p.add_argument("--angle", type=float, default=0.0,
                    help="camera angle around the model in degrees (0 = from the front, 90 = from its left)")
     p.add_argument("--save", default="")
@@ -358,8 +361,8 @@ def setup_stage(scene, bounds, args):
     cam.data.sensor_fit = "VERTICAL"
     view_h = height * args.view
     dist = view_h / (cam.data.sensor_height / cam.data.lens)
-    aim = Vector((0.0, 0.0, height * args.aim))
-    cam.location = Vector((0.0, -dist, height * (args.aim + 0.02)))
+    aim = Vector((height * args.aim_x, 0.0, height * args.aim))
+    cam.location = Vector((height * args.aim_x, -dist, height * (args.aim + 0.02)))
     cam.rotation_euler = (aim - cam.location).to_track_quat("-Z", "Y").to_euler()
     cam.parent = pivot
     scene.collection.objects.link(cam)

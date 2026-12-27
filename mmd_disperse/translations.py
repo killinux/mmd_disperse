@@ -1370,7 +1370,116 @@ _ZH = {
     ("*", 'Kintsugi'): '金缮',
     ("*", 'Ash and Bats'): '化灰成蝠',
     ("*", 'Paper Cranes'): '纸鹤群',
+    # 1.51: her twin beside her
+    ("*", 'Twin'): '分身',
+    ("*", 'No twin'): '没有分身',
+    ("*", 'Shadow Twin'): '黑白双版',
+    ("*", 'Fire Twin'): '火焰分身',
+    ("*", 'Her mirror image steps out of her in the new outfit and her old outfit goes dark, a shadow of itself; the two dance side by side, then the front sets off between them and they swap outfits from the middle out, and the shadow twin steps back into her (黑白双版同框; give the path a sweep across her)'):
+        '她的镜像分身穿着新衣服从她身上走出来，她的旧衣服变暗，像自己的影子；两人并排跳，然后前沿从两人中间出发，两边从中间往外同时互换衣服，最后影子分身走回她身上（黑白双版同框；路线请选横着扫过她的那两种）',
+    ("*", "A twin in the new outfit, wrapped in flames, flares up beside her; as she changes the twin goes where she does, embers rising off it, and is gone as she is done (火焰分身; with Start On: Twin's Touch the front sets off from her hand as it meets the twin's)"):
+        '她身边燃起一个穿着新衣服、全身包着火焰的分身；她变到哪里，分身就在哪里消失、飘起余烬，她变完分身也正好没了（火焰分身；「开始时机」选「双手相碰」时，前沿从她碰到分身的那只手出发）',
+    ("*", 'Her mirror image beside her, dancing along in the outfit she is not wearing (set at Build)'):
+        '她的镜像分身站在旁边一起跳，穿着她没穿的那一套（生成时生效）',
+    ("*", 'Twin Stands'): '分身站在',
+    ("*", 'Which side of her the twin stands on, as the scene camera sees it (set at Build)'):
+        '分身站在她的哪一侧，按场景相机看到的左右（生成时生效）',
+    ("*", 'Twin Distance'): '分身距离',
+    ("*", 'How far beside her the twin stands, middle to middle (set at Build)'):
+        '分身离她多远，按两人的中心算（生成时生效）',
+    ("*", 'Twin Ahead'): '分身提前',
+    ("*", 'Seconds before the front sets off that the twin steps out of her (the fire twin: flares up)'):
+        '前沿出发前多少秒，分身从她身上走出来（火焰分身：燃起来）',
+    ("*", 'Shadow Colour'): '影子颜色',
+    ("*", "The colour her old outfit's clothes go while the shadow twin is out (their own shading kept; EEVEE)"):
+        '黑白双版期间，她的旧衣服染成的颜色（保留原来的明暗；只在 EEVEE 里有效）',
+    ("*", 'Twin Embers'): '分身余烬',
+    ("*", 'How many embers come off the fire twin as it goes, about (0: none)'):
+        '火焰分身消失时大约飘出多少颗余烬（0：没有）',
+    ("*", 'Twin Beside Her'): '分身同框',
+    ("*", 'To the right of the picture'): '画面的右侧',
+    ("*", 'To the left of the picture'): '画面的左侧',
+    ("*", 'Give the path a sweep across her'): '路线请选横着扫过她的那两种',
+    ("*", 'Build again after changing these'): '改了这些要重新生成',
+    ("*", "Twin's Touch"): '双手相碰',
+    ("*", 'Start when a hand is held out to the side her twin stands on, as far as it goes: the mirror between the two is put there, so their hands meet, and the front sets off from that hand (for the Fire Twin)'):
+        '她朝分身那一侧伸手、伸到最远的那一帧开始：两人中间的镜面就放在那里，所以两只手正好碰上，前沿从那只手出发（配「火焰分身」用）',
+    ("*", "A twin of her in the new outfit flares up beside her, wrapped in flames, and mirrors her; when she holds a hand out and it meets the twin's, the fire runs up her arm and over all of her, her old outfit charring away into embers, as the twin burns down to embers too (Higgsfield's Burning man; needs a dance with a hand held out to the side)"):
+        '她身边燃起一个穿着新衣服、全身包着火焰的分身，和她做镜像的动作；她伸出手碰到分身的手，火顺着她的手臂烧遍全身，旧衣服烧焦、化成余烬，分身也同时烧成余烬散掉（Higgsfield 的 Burning man；舞蹈里要有向侧面伸手的动作）',
+    ("*", 'Black and White Twins'): '黑白双版同框',
+    ("*", "Her mirror image in the new outfit steps out of her and her old outfit goes dark as a shadow; the two dance side by side, then a line of light opens between them and sweeps both ways, and they swap outfits; the shadow twin steps back into her (名探偵プリキュア's キュアアルカナ・シャドウ)"):
+        '穿着新衣服的镜像分身从她身上走出来，她的旧衣服变暗成影子；两人并排对跳，随后两人中间亮起一道光，向两边扫开，两人互换衣服；最后影子分身走回她身上（《名探偵プリキュア！》的キュアアルカナ・シャドウ）',
+    # 1.51: the colour card
+    ("*", 'Colour Card'): '色卡',
+    ("*", "A colour card shows up in her hand and flips over on the beats: three times it shows a block of one of the new outfit's main colours with its code, and all her clothes turn that colour; the fourth time the photo of her in the new outfit, as the new outfit comes (色卡变装, 「给点颜色瞧瞧」; it takes the place of Recolour)"):
+        '她手里出现一张色卡，卡着节拍翻面：前三次翻出新衣服的一种主色和它的色号，全身衣服跟着变成这个颜色；第四次翻出她穿新衣服的照片，新衣服登场（色卡变装，「给点颜色瞧瞧」；用它时「换色」不起作用）',
+    ("*", 'Card Flips'): '翻卡节奏',
+    ("*", 'On Every Beat'): '每拍翻一次',
+    ("*", 'On each of the beats before the new outfit comes (with Sync to Beat and the beats found; else twice a second)'):
+        '新衣服出现前的每一拍翻一次（要打开「卡音乐节拍」并已找到节拍；否则每秒翻两次）',
+    ("*", 'On Every Other Beat'): '每两拍翻一次',
+    ("*", 'On every other beat (else once a second)'): '每两拍翻一次（否则每秒翻一次）',
+    ("*", 'How fast the colour card flips through its three colours'): '色卡翻过三种颜色的快慢',
+    ("*", 'Card Ends'): '翻到照片时',
+    ("*", 'From Her Hand'): '从手上蔓延',
+    ("*", 'The change sets off as the card flips to the photo: with Wave Path: Sphere Growth it spreads from the hand that holds the card (set at Build)'):
+        '色卡翻到照片的那一帧开始换装：「路径」选「球形扩散」时，从拿卡的那只手蔓延开（生成时生效）',
+    ("*", 'Snap Change'): '卡点全换',
+    ("*", 'The card flips to the photo at the big moment: with New Outfit Entrance: All at Once the whole new outfit is there on that frame'):
+        '色卡在关键时刻翻到照片：「新服装登场」选「瞬间换装」时，这一帧整套新衣服一下换好',
+    ("*", 'Fills the Picture'): '盖满画面',
+    ("*", 'After flipping to the photo the card flies at the camera like the polaroid, the outfits swap behind it and it tumbles away'):
+        '翻到照片后，色卡像拍立得那样冲向镜头盖满画面，衣服在它后面换好，然后它翻落',
+    ("*", "What comes with the colour card's last flip, to the photo of her in the new outfit"):
+        '色卡最后一次翻面（翻出她穿新衣服的照片）时发生什么',
+    ("*", 'Pair it with New Outfit Entrance: All at Once'): '请搭配「新服装登场：瞬间换装」',
+    ("*", "Outfit's Colours"): '用新衣服的颜色',
+    ("*", "The card's three colours are the new outfit's main ones (found at Build); a grey among them (a black outfit gives three) is replaced by one of the three below. Off: the three below"):
+        '色卡的三个颜色取新衣服的主色（生成时取）；其中没什么彩度的灰色（黑色的衣服会取到三个灰）换成下面三个颜色里的一个。关掉：直接用下面三个颜色',
+    ("*", 'Card Colour 1'): '色卡颜色 1',
+    ("*", "The colour card's first colour of its own"): '色卡自带的第一个颜色',
+    ("*", 'Card Colour 2'): '色卡颜色 2',
+    ("*", "The colour card's second colour of its own"): '色卡自带的第二个颜色',
+    ("*", 'Card Colour 3'): '色卡颜色 3',
+    ("*", "The colour card's third colour of its own"): '色卡自带的第三个颜色',
+    ("*", 'Colour Card Change'): '色卡变装',
+    ("*", "A colour card shows up in her hand and flips over on the beats: three colours of the new outfit, all her clothes turning each in its turn; the fourth flip is the photo of her in the new outfit, and the new outfit spreads over her from that hand (色卡变装, 陶阿狗君's 「给点颜色瞧瞧」)"):
+        '她手里出现一张色卡，卡着节拍翻面：三次翻出新衣服的三种颜色，全身衣服依次变成这三种颜色；第四次翻出她穿新衣服的照片，新衣服从拿卡的那只手蔓延到全身（色卡变装，陶阿狗君的「给点颜色瞧瞧」）',
+    ("*", 'Colour Card, Snap'): '色卡卡点',
+    ("*", 'The same colour card, but its fourth flip is the swap: the whole new outfit is there on that beat, in a flash (色卡卡点)'):
+        '同一张色卡，但第四次翻面就是换装的那一下：整套新衣服在这一拍上随着闪白一下换好（色卡卡点）',
+    # 1.51: split down the back, the bracelet
+    ("*", 'Split Down the Back'): '后背裂开',
+    ("*", 'Split down the middle of her back, the halves swing forward round her sides and fly off (后背裂开: The Substance; pair it with Start On: Turn Away)'):
+        '沿后背中线裂开，两半绕着身侧往前翻开、飞走（后背裂开：《某种物质》；「开始时机」请选「转身背对镜头」）',
+    ("*", 'Touch the Wrist'): '按手腕',
+    ("*", 'Start when a fingertip presses the other wrist and stays a moment (a bracelet, a watch), from that wrist; with One Arm First it is that arm'):
+        '一只手的指尖按在另一只手腕上、停一下的那一刻开始（手环、手表），从那只手腕出发；开着「一只手先变」时，先变的就是这只手臂',
+    ("*", 'Back Splits Open'): '后背裂开',
+    ("*", 'Lumps crawl under her old outfit; as her back turns to the camera it splits open down her spine and the halves peel forward round her sides and fly off, sticky threads stretching, the new outfit already on under it (The Substance; needs a dance with a turn)'):
+        '旧衣服下面先有鼓包游走；她背对镜头的那一下，旧衣服沿脊柱裂开，两半绕着身侧往前翻开飞走，拉出黏丝，新衣服早已穿在下面（《某种物质》；舞里要有转身）',
+    ("*", 'Bracelet Change'): '手环变身',
+    ("*", 'She presses the bracelet on her wrist: the change runs up that arm first, a green ribbon of light winding round it, pauses, then takes the rest of her in a green flash (an alien bracelet: ARCHETYPE, Ben 10; without a fingertip pressed on a wrist in the dance her left arm goes first, from the start frame)'):
+        '她按下手腕上的手环：那只手臂先变，一道绿色光带缠着它往上绕，停一下，再一道绿光闪过全身（外星手环：ARCHETYPE、少年骇客；舞里没有指尖按手腕的动作时，从开始帧起左臂先变）',
+    # 1.51: the hollow mask, a new colour of skin
+    ("*", 'Mask Only'): '只留面具',
+    ("*", "With the eyes and Undersuit Stays: the goo stays on her face alone, a mask; over the rest of her it passes with the edge and the final look comes (Bleach's hollow mask: goo in bone white)"):
+        '要开着眼睛和「黏液留在身上」：黏液只留在她脸上，成了一张面具；身上别处的黏液跟着边缘走过去就退掉，露出最终外观（《死神》的虚化面具：黏液用骨白色）',
+    ("*", 'Red Stripes'): '红纹',
+    ("*", 'With the eyes: two red stripes down one cheek of the goo over her face'): '要开着眼睛：脸上的黏液一侧画两道竖的红纹',
+    ("*", 'New Skin Colour'): '新皮肤换色',
+    ("*", "The new outfit's bare skin (her body and face; not her hair, eyes, brows and mouth) takes another colour, flat and stylised: a zombie's grey-green, a vampire's white (EEVEE). Her face is the new outfit's only when it is not among the shared parts kept from the old one"):
+        '新衣服的皮肤（身体和脸；不含头发、眼睛、眉毛和嘴）换成另一种颜色，平涂的风格化效果：僵尸的灰绿、吸血鬼的苍白（只在 EEVEE 里有效）。脸要不在「保留共用部分」里，才是新衣服自己的脸、才会变色',
+    ("*", 'Skin Colour'): '皮肤颜色',
+    ("*", 'The colour her new skin takes'): '新皮肤换成的颜色',
+    ("*", 'Hollow Mask'): '虚化面具',
+    ("*", "White goo wells up over her from her head, runs down her and is gone again, but on her face it sets into a bone-white mask, two red stripes down one cheek, teeth drawn on it; at the big moment its eyes go black with a burning core as the camera pushes in (Bleach's hollow mask; a copy of the same model as the new outfit)"):
+        '白色黏液从头上涌出、流过全身又退掉，只在脸上凝成骨白色面具，一侧两道红纹，画着一排牙；关键时刻眼睛变黑、中心燃起一点橙光，镜头推近（《死神》的虚化；新衣服用同一个模型的副本）',
+    ("*", 'Zombie Bite'): '僵尸化',
+    ("*", 'Dark veins spread from her right hand, throbbing, lumps crawl under her skin, and her arm turns first, then the rest of her, her skin a dead grey-green (a zombie: Thriller; her face is taken out of the shared parts so that it turns too)'):
+        '暗紫色血管从右手蔓延、一跳一跳，皮下鼓包游走，那只手臂先变，然后是全身，皮肤变成死灰的青绿（僵尸，《颤栗》；会把脸从共用部分里拿掉，脸才会一起变）',
     # (the cues' names: a context of their own, Blender's own words for these would come first)
+    ("MMDDCue", 'Card Flips'): '翻卡',
     ("MMDDCue", 'Sets Off'): '出发',
     ("MMDDCue", 'Big Moment'): '关键时刻',
     ("MMDDCue", 'Roars'): '咆哮',

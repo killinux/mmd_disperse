@@ -1,8 +1,9 @@
 """The dance itself: when and from where the transformation starts (a clap, a blown kiss, a salute, a toss of the head,
 the back turned to the camera; 1.11: a squat, a jump, landing, a footfall, a hand thrown up to the sky, a finger heart,
 a wink, a cord pulled on the chest; 1.18: a fingertip at an ear, the corner of an eye or the bridge of the nose, fists
-drummed on the chest; 1.39: the flash step's slide and brake with a twist of the waist, a finger gun, a belt pulled),
-and where the hands sweep over the body (the hand path).
+drummed on the chest; 1.39: the flash step's slide and brake with a twist of the waist, a finger gun, a belt pulled;
+1.51: a hand held out to her twin, a fingertip pressed on the other wrist), and where the hands sweep over the body
+(the hand path).
 
 Short-video outfit changes are set off by a move of the dance (#拍手变装 "clap change", #飞吻变装 "kiss change" ...), and
 Lynda Carter's Wonder Woman changed in the middle of a spin. The build looks for the move in the old model's motion,
@@ -22,10 +23,10 @@ from . import arrival
 from .model import ORIGIN_BONES
 
 TRIGGERS = ("NONE", "CLAP", "KISS", "SALUTE", "FLIP", "TURN", "SQUAT", "JUMP", "LAND", "STEP", "RAISE", "HEART",
-            "WINK", "PULL", "GAZE", "OPEN", "TOUCH", "BEAT", "DASH", "GUN", "BELT")
+            "WINK", "PULL", "GAZE", "OPEN", "TOUCH", "BEAT", "DASH", "GUN", "BELT", "TWIN", "WRIST")
 # moves the front starts from (where they are made) ...
 GESTURES = ("CLAP", "KISS", "SALUTE", "FLIP", "STEP", "RAISE", "HEART", "WINK", "PULL", "GAZE", "TOUCH", "BEAT",
-            "GUN")
+            "GUN", "TWIN", "WRIST")
 # ... and moves the big moment (the swap, or the middle of the wave) is put on
 MOMENTS = ("TURN", "SQUAT", "JUMP", "LAND", "OPEN", "DASH", "BELT")
 OPEN_WIDE = 0.32  # 1.13: both wrists this far out from the body's middle (a share of the height), at about the chest
@@ -126,6 +127,13 @@ BELT_NEAR = 0.16
 BELT_LEVEL = 0.1
 BELT_AWAY = 0.1
 BELT_TIME = 0.35
+# (1.51) a hand held out to her twin: its fingertips this far out to the twin's side of her chest ...
+TWIN_OUT = 0.3
+TWIN_ARM = 0.2  # ... the wrist this far from the chest (the arm held out), above the hips ...
+TWIN_TIME = 0.1  # ... for this long; the frame it is furthest out is the touch
+# (1.51) a bracelet pressed: a forefinger's tip this close to the other hand's wrist ...
+WRIST_NEAR = 0.045
+WRIST_TIME = 0.15  # ... for this long
 GAZE_ON = 15.0  # degrees: the face turned this close to the way to the camera ...
 GAZE_OFF = 30.0  # ... after it was turned further away than this: eye contact (1.12)
 
@@ -865,9 +873,58 @@ def _belt(track, height, fps):
     return None
 
 
-def find(track, kind, height, fps):
+def _twin(track, height, fps, toward):
+    """(1.51) A hand held out to her twin, who stands to the side `toward` (a level unit vector, world): the wrist or
+    the fingertips TWIN_OUT out that way from the chest, the wrist TWIN_ARM from the chest and above the hips, for
+    TWIN_TIME; (the frame of the first such reach at which the hand is furthest out, that hand)."""
+    if toward is None:
+        return None
+    way = np.asarray(toward, dtype=np.float64)
+    hold = max(2, int(round(TWIN_TIME * fps)))
+    settled = _settled(track, height, fps)
+    hips = np.nan_to_num(track.hips[:, 2], nan=-np.inf)
+    best = None
+    for side in SIDES:
+        out = np.fmax((track.tip[side] - track.chest) @ way, (track.wrist[side] - track.chest) @ way)
+        out = np.nan_to_num(out, nan=-np.inf)
+        arm = np.nan_to_num(_distance(track.wrist[side], track.chest), nan=0.0)
+        held = (out > TWIN_OUT * height) & (arm > TWIN_ARM * height) & (track.wrist[side][:, 2] > hips) & settled
+        for start, end in _runs(held):
+            if end - start + 1 >= hold:
+                peak = start + int(np.argmax(out[start:end + 1]))
+                if best is None or peak < best[0]:
+                    best = (peak, (side,))
+                break
+    return best
+
+
+def _wrist(track, height, fps):
+    """(1.51) A fingertip pressed on the other wrist (a bracelet, a watch): the forefinger's tip of one hand (its
+    fingertips, without that bone) within WRIST_NEAR of the other hand's wrist for WRIST_TIME; (the first frame of
+    it, the hand whose wrist is pressed)."""
+    hold = max(2, int(round(WRIST_TIME * fps)))
+    settled = _settled(track, height, fps)
+    best = None
+    for side in SIDES:
+        other = SIDES[1 - SIDES.index(side)]
+        tip = np.where(np.isfinite(track.index[side]), track.index[side], track.tip[side])
+        near = np.nan_to_num(_distance(tip, track.wrist[other]), nan=np.inf)
+        at = (near < WRIST_NEAR * height) & settled
+        run = 0
+        for i, close in enumerate(at):
+            run = run + 1 if close else 0
+            if run >= hold:
+                start = i - hold + 1
+                if best is None or start < best[0]:
+                    best = (start, (other,))
+                break
+    return best
+
+
+def find(track, kind, height, fps, toward=None):
     """(index into the track's frames, what it starts from: hand sides "L" / "R", "HEAD", "HIPS", "FEET", "FOOT_L" /
-    "FOOT_R" or "EYE_L" / "EYE_R") of the first `kind` of move in the track, None when there is none."""
+    "FOOT_R" or "EYE_L" / "EYE_R") of the first `kind` of move in the track, None when there is none. `toward` (1.51):
+    the side her twin stands on, for the hand held out to it."""
     if kind == "SQUAT":
         return _squat(track, height, fps)
     if kind == "JUMP":
@@ -908,6 +965,10 @@ def find(track, kind, height, fps):
         return _gun(track, height, fps)
     if kind == "BELT":
         return _belt(track, height, fps)
+    if kind == "TWIN":
+        return _twin(track, height, fps, toward)
+    if kind == "WRIST":
+        return _wrist(track, height, fps)
     return None
 
 

@@ -29,6 +29,18 @@ def is_skin(name):
     return bool(words & set(SKIN_WORDS)) or any(part in n for part in SKIN_PARTS)
 
 
+# (1.51) of those, what is not her bare skin: her hair, eyes, brows, lashes, the inside of her mouth
+NOT_BARE = ("hair", "eye", "brow", "lash", "mouth", "teeth", "tooth", "tongue", "髪", "髮", "头发", "目", "瞳", "眉", "睫",
+            "まつげ", "歯", "牙", "舌")
+
+
+def is_bare_skin(name):
+    """(1.51) True when a material of that name is her bare skin (her body, her face, her lips): what another colour
+    of skin goes on (tint.sync_skin)."""
+    n = name.lower()
+    return is_skin(name) and not any(part in n for part in NOT_BARE)
+
+
 def mark(ob):
     """Mark mesh `ob`'s faces whose material is her skin, hair or face (once for its materials)."""
     if ob.type != "MESH":

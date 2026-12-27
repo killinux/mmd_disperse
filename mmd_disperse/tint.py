@@ -9,6 +9,10 @@
   white, neon, gold, ...), appear beside and behind her one after another and dance along; just before the big moment
   they fly into her and the outfits swap.
 
+Two effects of 1.51 use the same tint in their own time, whatever the style here: the shadow twin's dark old outfit
+(twin.py) and the colour card, whose colours her clothes take as it flips (photo.py; _card). And the new outfit's bare
+skin can have another colour all through (sync_skin: a zombie's grey-green).
+
 It all happens in the Tint Time before the big moment. The timing is in drivers on the frame on the tint's values in
 each material of the old outfit (short simple expressions, which Blender runs without Python); the copies are a
 Geometry Nodes object of ours per mesh of the old outfit. Removing the effect takes them all away."""
@@ -70,6 +74,14 @@ def _tinted(settings, ob, whole):
     return [mat for mat in _materials(ob) if not any(fnmatch.fnmatchcase(mdl.material_key(mat), p) for p in patterns)]
 
 
+def cloth(settings, ob):
+    """(1.51) The materials of the mesh that are her clothes: not the locked parts, nor her skin, hair and face (by
+    their names: vanish.is_skin)."""
+    from .vanish import is_skin
+
+    return [mat for mat in _tinted(settings, ob, False) if not is_skin(mat.name)]
+
+
 def _fps(scene):
     return scene.render.fps / scene.render.fps_base
 
@@ -104,6 +116,13 @@ def _face(start, moment, count, beat_frames):
     edges = [e for e in edges if e < moment - 0.5]
     return {"On": "%s*(frame<%s)" % (_past(start), _num(moment + 1.0)),
             "A": "+".join(_past(e) for e in edges) or "0", "B": 0.0, "Front": 2.0, "Side": 1.0}
+
+
+def _card(flips, moment):
+    """(1.51) The colour card: her clothes take the card's first colour (slot 0 of the palette) from its first flip
+    on, the next at the second and the third (A counts them), until the moment."""
+    return {"On": "%s*(frame<%s)" % (_past(flips[0]), _num(moment + 1.0)),
+            "A": "%s+%s" % (_past(flips[1]), _past(flips[2])), "B": 0.0, "Front": 2.0, "Side": 1.0}
 
 
 def _tug(start, moment, count, fps, beat_frames):
@@ -214,12 +233,64 @@ def _eras(settings, mask, model, start, moment, height, beat_frames, collection)
             _delete(ob)
 
 
-def sync(settings, mask, models, moment):
-    """The recolouring as the panel says, the big moment at frame `moment`: the tint in the old outfit's materials
-    driven on the frame, and the copies of the dancers of every era; all taken away without it."""
+def sync_skin(settings, mask):
+    """(1.51) The new outfit's bare skin in another colour (僵尸皮肤: a zombie's grey-green): the tint in the materials
+    of her body and face there (vanish.is_bare_skin: not her hair, eyes, brows, lashes and mouth), always on; her new
+    skin shows where the front has passed. Only the new outfit's own materials (one it shares with the old outfit is
+    the recolouring's); taken away without it."""
+    from .vanish import is_bare_skin
+
+    if mask is None:
+        return
+    new = mdl.resolve(settings.target) if settings.target else None
+    old = mdl.resolve(settings.base) if settings.base else None
+    shared = {mat for ob in (old.meshes if old is not None else ()) for mat in _materials(ob)}
+    on = bool(getattr(settings, "skin_tint", False))
+    drivers = {"On": 1.0, "A": 0.0, "B": 0.0, "Front": 2.0, "Side": 1.0}
+    for ob in (new.meshes if new is not None else ()):
+        middle, half = _across(ob)
+        for mat in _materials(ob):
+            if mat in shared:
+                continue
+            if on and is_bare_skin(mat.name):
+                materials.add_tint(mat)
+                materials.update_tint(mat, (tuple(settings.skin_tint_color),), middle, half, drivers)
+            else:
+                materials.remove_tint(mat)
+
+
+def sync(settings, mask, models, moment, start=None):
+    """The recolouring as the panel says, the big moment at frame `moment` (the change setting off at frame `start`):
+    the tint in the old outfit's materials driven on the frame, and the copies of the dancers of every era; all taken
+    away without it."""
     style = getattr(settings, "tint_style", "NONE")
     model = mdl.resolve(settings.base) if settings.base else None
     meshes = list(model.meshes) if model is not None else []
+    if getattr(settings, "twin_style", "NONE") == "SHADOW" and meshes and mask is not None:
+        # (1.51) the shadow twin has the old outfit's tint (twin.py sets it once the twin's frames are known)
+        for ob in objects(mask):
+            _delete(ob)
+        return
+    if getattr(settings, "cover_style", "NONE") == "SWATCH" and moment is not None and meshes and mask is not None:
+        camera = shots.carrier(settings.id_data, mask)
+        if camera is not None and camera.type == "CAMERA":
+            # (1.51) the colour card (photo.py) has it: her clothes turn the colour the card shows, as it flips
+            from . import photo
+
+            palette = photo.swatch_colors(settings, mask)
+            drivers = _card(photo.plan_for(settings, float(moment), start)["flips"], float(moment))
+            for ob in meshes:
+                middle, half = _across(ob)
+                clothes = cloth(settings, ob)
+                for mat in _materials(ob):
+                    if mat in clothes:
+                        materials.add_tint(mat)
+                        materials.update_tint(mat, palette, middle, half, drivers)
+                    else:
+                        materials.remove_tint(mat)
+            for ob in objects(mask):
+                _delete(ob)
+            return
     if style == "NONE" or moment is None or not meshes or mask is None:
         if mask is not None:
             remove(mask, meshes)

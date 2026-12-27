@@ -9199,6 +9199,752 @@ def run():
     s.base, s.target = base_root, target_was33_
     check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.50c checks")
 
+    # --- 1.51a: her twin beside her (分身同框), the shadow twin: her mirror image steps out of her in the new outfit as
+    # her old outfit goes dark, the front sets off at the mirror between the two and they swap outfits, it steps back
+    from mmd_disperse import cover_nodes as nodes51_, tint as tint51_, twin as twin51_, vanish as vanish51_
+
+    kept51_ = settings_kept(s)
+    s.base, s.target = base_root, target_was33_
+    s.use_lock, s.follow_base = True, True
+    fresh_preset(s, "SHADOW_DUO")
+    s.frame_start, s.frame_end, s.twin_distance = 100, 160, 1.2 * height  # (the mirror beyond her arms' reach)
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "1.51: built the shadow twin")
+    mask51_ = s.mask
+    fps51_ = scene.render.fps / scene.render.fps_base
+    hers51_ = list(base.meshes) + list(target.meshes)
+    glass51_ = next(iter(twin51_.objects(mask51_, "PLANE")), None)
+    copies51_ = {o_.get(twin51_.P_SOURCE): o_ for o_ in twin51_.objects(mask51_, "COPY")}
+    check(glass51_ is not None and len(twin51_.objects(mask51_, "TWIN")) == len(hers51_)
+          and sorted(copies51_) == sorted(o_.name for o_ in hers51_),
+          "a mirror between the two, and for each mesh of both outfits a twin and its mirror image (%d meshes)"
+          % len(hers51_))
+
+    def faces51_(meshes_):
+        """(faces of the parts kept from the old model, the other faces) of the meshes as they are."""
+        locked_ = total_ = 0
+        for ob_ in meshes_:
+            lock_ = np.zeros(len(ob_.data.polygons), dtype=bool)
+            attr_ = ob_.data.attributes.get(ATTR_LOCK)
+            if attr_ is not None and attr_.domain == "FACE" and len(lock_):
+                attr_.data.foreach_get("value", lock_)
+            locked_ += int(lock_.sum())
+            total_ += len(lock_)
+        return locked_, total_ - locked_
+
+    def worn51_(meshes_):
+        """What the twin shows now of `meshes_` (their mirror images): (world positions of its points, of the points
+        of its faces that are not of the kept parts, how many faces of the kept parts, how many others, the era the
+        tint paints it in: the largest on it)."""
+        all_, free_, locked_, loose_, era_ = [np.zeros((0, 3))], [np.zeros((0, 3))], 0, 0, 0.0
+        deps_ = bpy.context.evaluated_depsgraph_get()
+        for ob_ in meshes_:
+            copy_ = copies51_[ob_.name]
+            ev_ = copy_.evaluated_get(deps_)
+            me_ = ev_.to_mesh()
+            try:
+                co_ = np.zeros(len(me_.vertices) * 3, dtype=np.float32)
+                me_.vertices.foreach_get("co", co_)
+                lock_ = np.zeros(len(me_.polygons), dtype=bool)
+                attr_ = me_.attributes.get(ATTR_LOCK)
+                if attr_ is not None and attr_.domain == "FACE" and len(lock_):
+                    attr_.data.foreach_get("value", lock_)
+                totals_ = np.zeros(len(me_.polygons), dtype=np.int32)
+                me_.polygons.foreach_get("loop_total", totals_)
+                corner_ = np.zeros(len(me_.loops), dtype=np.int32)
+                me_.loops.foreach_get("vertex_index", corner_)
+                painted_ = me_.attributes.get("mmdd_era")
+                if painted_ is not None and painted_.domain == "POINT" and len(me_.vertices):
+                    values_ = np.zeros(len(me_.vertices), dtype=np.float32)
+                    painted_.data.foreach_get("value", values_)
+                    era_ = max(era_, float(values_.max()))
+            finally:
+                ev_.to_mesh_clear()
+            mw_ = np.array(copy_.matrix_world, dtype=np.float64)
+            world_ = co_.reshape(-1, 3) @ mw_[:3, :3].T + mw_[:3, 3]
+            all_.append(world_)
+            free_.append(world_[np.unique(corner_[np.repeat(~lock_, totals_)])])
+            locked_ += int(lock_.sum())
+            loose_ += int((~lock_).sum())
+        return np.concatenate(all_), np.concatenate(free_), locked_, loose_, era_
+
+    def glass_at51_():
+        """(a point of the mirror, its unit normal toward the twin), world, at the current frame."""
+        bpy.context.view_layer.update()
+        turn_ = glass51_.matrix_world.to_3x3().normalized()
+        return np.array(glass51_.matrix_world.translation), np.array(turn_ @ Vector((1.0, 0.0, 0.0)))
+
+    def hidden51_(ob_, frame_):
+        curves_ = fcurves(ob_, "hide_render")
+        return bool(curves_) and curves_[0].evaluate(frame_) > 0.5
+
+    axes51_ = twin51_.frame_of(base_root, hers51_)
+    first51_ = effect._first_key(mask51_)
+    done51_ = effect._frame_at(mask51_, float(mask51_[effect.P_WAVE]))
+    out0_, out1_, back0_, back1_ = twin51_.times(s, first51_, done51_)
+    gap51_ = twin51_.gap(s, hers51_, axes51_, s.path)
+    layout51_ = mask51_.get(effect.P_LAYOUT)
+    check(s.path == twin51_.sweep(s, axes51_) and len(mask51_.get(twin51_.P_PLANE, ())) == 9
+          and gap51_ > 0.05 * height and layout51_ is not None and float(layout51_["mirror"]) == 1.0
+          and abs(float(layout51_["span_back"]) - float(layout51_["span"])) < 1e-6,
+          "the sweep is the one that sets off on the twin's side (%s), from the mirror %.2f h beyond her; the front's "
+          "decoration runs both ways from it" % (s.path, gap51_ / height))
+    check(first51_ == 100.0 and abs(out0_ - (100.0 - 2.5 * fps51_)) < 1e-6
+          and abs(out1_ - out0_ - twin51_.STEP_OUT * fps51_) < 1e-6 and done51_ > first51_
+          and abs(back0_ - done51_ - twin51_.HOLD * fps51_) < 1e-6
+          and abs(back1_ - back0_ - twin51_.STEP_BACK * fps51_) < 1e-6,
+          "the twin steps out 2.5 s before the front sets off, and back once all of her has changed (frames %.0f to "
+          "%.0f, %.0f to %.0f; the change %.0f to %.1f)" % (out0_, out1_, back0_, back1_, first51_, done51_))
+    check(all(hidden51_(o_, out0_ - 2) and not hidden51_(o_, out0_) and not hidden51_(o_, done51_)
+              and hidden51_(o_, math.ceil(back1_) + 2) for o_ in copies51_.values()),
+          "the mirror images show only while the twin is out")
+    # stepping out: the mirror slides out from her middle, the twin's faces coming at random
+    stepping51_ = []
+    for frame_ in (int(out0_), int(round(0.5 * (out0_ + out1_))), int(out1_)):
+        scene.frame_set(frame_)
+        point_, normal51_ = glass_at51_()
+        stepping51_.append((float(point_ @ normal51_), sum(worn51_(hers51_)[2:4])))
+    check(stepping51_[0][1] == 0 < stepping51_[1][1] < stepping51_[2][1]
+          and abs(stepping51_[2][0] - stepping51_[0][0] - 0.5 * s.twin_distance) < 1e-3 * height,
+          "it steps out of her: the mirror slides half the Twin Distance out from her middle while its faces come "
+          "(faces %s, the mirror %.2f h out)" % ([n_ for _p, n_ in stepping51_],
+                                                 (stepping51_[2][0] - stepping51_[0][0]) / height))
+    # all out, before the change: the whole new outfit and the kept parts of the old model, her mirror image
+    scene.frame_set(int(out1_) + 5)
+    point_, normal51_ = glass_at51_()
+    old_locked51_, old_free51_ = faces51_(base.meshes)
+    new_locked51_, new_free51_ = faces51_(target.meshes)
+    in_new51_, in_old51_ = worn51_(target.meshes), worn51_(base.meshes)
+    check(in_new51_[2:4] == (0, new_free51_) and in_old51_[2:4] == (old_locked51_, 0) and new_free51_ > 1000
+          and old_locked51_ > 100,
+          "before the change the twin wears all of the new outfit (%d of %d faces) on the kept parts of the old model "
+          "(%d of %d faces), none of the old outfit (%d)"
+          % (in_new51_[3], new_free51_, in_old51_[2], old_locked51_, in_old51_[3]))
+    her51_ = np.concatenate([world_vertices(ob_)[0] for ob_ in base.meshes])
+    its51_ = np.concatenate([in_new51_[0], in_old51_[0]])
+    her_c51_, its_c51_ = (her51_ - point_) @ normal51_, (its51_ - point_) @ normal51_
+    check(her_c51_.max() < 0.0 < its_c51_.min() and abs(its_c51_.max() + her_c51_.min()) < 0.05 * height
+          and abs(its_c51_.min() + her_c51_.max()) < 0.05 * height
+          and abs(its51_[:, 2].max() - her51_[:, 2].max()) < 0.03 * height
+          and abs(its51_[:, 2].min() - her51_[:, 2].min()) < 0.03 * height,
+          "it is her mirror image: as far beyond the mirror as she is before it (%.2f to %.2f h; she %.2f to %.2f h), "
+          "as tall" % (its_c51_.min() / height, its_c51_.max() / height, -her_c51_.max() / height,
+                       -her_c51_.min() / height))
+    check(in_new51_[4] == 0.0 and in_old51_[4] == 1.0,
+          "the old outfit on the twin is painted the shadow's colour, the new one is not (eras %.0f, %.0f)"
+          % (in_old51_[4], in_new51_[4]))
+    # her own old outfit: its clothes dark while the twin is out, her skin, hair and face as they are
+    dark51_ = [m_ for ob_ in base.meshes for m_ in tint51_._materials(ob_) if m_.get(materials.P_TINT)]
+    skin51_ = [m_.name for ob_ in base.meshes for m_ in tint51_._materials(ob_) if vanish51_.is_skin(m_.name)]
+    on51_ = []
+    for m_ in dark51_:
+        drivers_ = m_.node_tree.animation_data.drivers if m_.node_tree.animation_data else []
+        on51_ += [d_.driver.expression for d_ in drivers_ if (materials.TINT + " On") in d_.data_path]
+    lit51_ = [[eval(e_, {"frame": f_, "__builtins__": {}}) for f_ in (out0_ - 1, out0_, back1_, back1_ + 2)]
+              for e_ in on51_]
+    ramp51_ = dark51_[0].node_tree.nodes[materials.TINT + " Palette"].color_ramp if dark51_ else None
+    check(dark51_ and skin51_ and not [m_.name for m_ in dark51_ if vanish51_.is_skin(m_.name)]
+          and len(on51_) == len(dark51_) and all(v_ == [0, 1, 1, 0] for v_ in lit51_)
+          and np.allclose(ramp51_.elements[0].color[:3], tuple(s.twin_color), atol=1e-4),
+          "her old outfit's clothes go dark from the frame the twin steps out till it is back (%d materials), her "
+          "skin, hair and face do not (%d)" % (len(dark51_), len(skin51_)))
+    # half way through the change: on both the new outfit comes from the mirror's side, the two of them swapping
+    scene.frame_set(int(round(0.5 * (first51_ + done51_))))
+    point_, normal51_ = glass_at51_()
+    in_new51_, in_old51_ = worn51_(target.meshes), worn51_(base.meshes)
+    her_new51_ = np.concatenate([world_vertices(ob_)[0] for ob_ in target.meshes])
+    her_old51_ = np.concatenate([world_vertices(ob_)[0] for ob_ in base.meshes])
+
+    def beyond51_(points_):
+        return float(np.median((points_ - point_) @ normal51_)) / height if len(points_) else float("nan")
+
+    check(0 < in_new51_[3] < new_free51_ and 0 < in_old51_[3] < old_free51_ and in_old51_[2] == old_locked51_
+          and beyond51_(in_old51_[1]) < beyond51_(in_new51_[0]) and beyond51_(her_new51_) > beyond51_(her_old51_),
+          "half way: they swap from the mirror out (on the twin the old outfit %.2f h beyond it, what is left of the "
+          "new one %.2f h; on her the new outfit %.2f h before it, what is left of the old one %.2f h)"
+          % (beyond51_(in_old51_[1]), beyond51_(in_new51_[0]), -beyond51_(her_new51_), -beyond51_(her_old51_)))
+    scene.frame_set(int(math.ceil(done51_)) + 2)
+    in_new51_, in_old51_ = worn51_(target.meshes), worn51_(base.meshes)
+    check(in_new51_[2:4] == (0, 0) and in_old51_[2:4] == (old_locked51_, old_free51_),
+          "all of her changed: the twin wears all of the old outfit (%d of %d faces), none of the new one (%d)"
+          % (in_old51_[3], old_free51_, in_new51_[3]))
+    check(not draw_panels(bpy.context) and "Build again after changing these" in draw_panels(bpy.context, labels=True),
+          "panels draw with a twin")
+    # the twin off without building again, then the effect removed: nothing of it left
+    s.twin_style = "NONE"
+    left51_ = [o_.name for o_ in bpy.data.objects if o_.get(twin51_.P_TWIN) is not None]
+    still51_ = [m_.name for ob_ in base.meshes for m_ in tint51_._materials(ob_) if m_.get(materials.P_TINT)]
+    check(not left51_ and not still51_ and nodes51_.TWIN_GROUP not in bpy.data.node_groups,
+          "the twin switched off: its objects, its group and the shadow's tint are gone (%s, %s)" % (left51_, still51_))
+    s.twin_style = "SHADOW"
+    back51_ = len(twin51_.objects(mask51_, "COPY"))
+    bpy.ops.mmd_disperse.remove()
+    left51_ = [o_.name for o_ in bpy.data.objects if o_.get(twin51_.P_TWIN) is not None]
+    check(back51_ == len(hers51_) and not left51_ and not stale_drivers(hers51_)
+          and nodes51_.TWIN_GROUP not in bpy.data.node_groups,
+          "switched on again it is back (%d mirror images); removing the effect takes it all away" % back51_)
+    s.path = "UP"
+    hint51_ = "Give the path a sweep across her" in draw_panels(bpy.context, labels=True)
+    s.path = "RIGHT_LEFT"
+    check(hint51_ and "Give the path a sweep across her" not in draw_panels(bpy.context, labels=True),
+          "the panel asks for a sweep across her when the path is another")
+    settings_back(s, kept51_)
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.51a checks")
+
+    # --- 1.51b: the fire twin (火焰分身握手): a twin in the new outfit wrapped in flames; with Start On: Twin's Touch the
+    # mirror stands where her hand is held out furthest, so their hands meet, and the front sets off from that hand
+    from mmd_disperse import cover_nodes as nodes51_, tint as tint51_, twin as twin51_
+
+    kept51_ = settings_kept(s)
+    s.base, s.target = base_root, target_was33_
+    s.use_lock, s.follow_base = True, True
+    was_camera51_ = scene.camera
+    camera51_ = bpy.data.objects.new("MMDD Test Camera 51", bpy.data.cameras.new("MMDD Test Camera 51"))
+    scene.collection.objects.link(camera51_)  # (in front of her: the right of the picture is her left)
+    camera51_.location = (float(centre_xy[0]), float(centre_xy[1]) - 2.5 * height, 0.55 * height)
+    camera51_.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+    scene.camera = camera51_
+    hers51_ = list(base.meshes) + list(target.meshes)
+    arm51_ = base.armature
+    fps51_ = scene.render.fps / scene.render.fps_base
+
+    def glass51b_():
+        """(a point of the mirror, its unit normal toward the twin), world, at the current frame."""
+        glass_ = next(iter(twin51_.objects(s.mask, "PLANE")))
+        bpy.context.view_layer.update()
+        turn_ = glass_.matrix_world.to_3x3().normalized()
+        return np.array(glass_.matrix_world.translation), np.array(turn_ @ Vector((1.0, 0.0, 0.0)))
+
+    def twin51b_(meshes_):
+        """What the twin shows now of `meshes_`: (world positions of its points, how many faces, how many tongues of
+        flame and embers it carries)."""
+        deps_ = bpy.context.evaluated_depsgraph_get()
+        points_, faces_, extras_ = [np.zeros((0, 3))], 0, 0
+        for ob_ in meshes_:
+            copy_ = next(o_ for o_ in twin51_.objects(s.mask, "COPY") if o_.get(twin51_.P_SOURCE) == ob_.name)
+            ev_ = copy_.evaluated_get(deps_)
+            me_ = ev_.to_mesh()
+            try:
+                co_ = np.zeros(len(me_.vertices) * 3, dtype=np.float32)
+                me_.vertices.foreach_get("co", co_)
+                faces_ += len(me_.polygons)
+            finally:
+                ev_.to_mesh_clear()
+            mw_ = np.array(copy_.matrix_world, dtype=np.float64)
+            points_.append(co_.reshape(-1, 3) @ mw_[:3, :3].T + mw_[:3, 3])
+            extras_ += instance_count(copy_)
+        return np.concatenate(points_), faces_, extras_
+
+    # no hand held out in the dance: the front sets off at the start frame, the mirror half the Twin Distance away
+    fresh_preset(s, "FIRE_TWIN")
+    s.frame_start, s.frame_end = 20, 80
+    built51_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+    lo51_ = np.min([rest_points_world(ob_).min(axis=0) for ob_ in hers51_], axis=0)
+    hi51_ = np.max([rest_points_world(ob_).max(axis=0) for ob_ in hers51_], axis=0)
+    point_, normal51_ = glass51b_() if built51_ else (np.zeros(3), np.zeros(3))
+    check(built51_ and float(s.mask.get(effect.P_TRIGGER, 0.0)) < 0.0 and s.frame_start == 20
+          and abs((point_ - 0.5 * (lo51_ + hi51_)) @ normal51_ - 0.5 * s.twin_distance) < 1e-3 * height
+          and normal51_[0] > 0.99,
+          "1.51: built the fire twin; no hand held out to it: the front sets off at the start frame, the mirror half "
+          "the Twin Distance to the right of the picture")
+    pose51_ = arm51_.animation_data.action if arm51_.animation_data else None
+    reach51_ = bpy.data.actions.new("MMDD Test Reach")
+    if arm51_.animation_data is None:
+        arm51_.animation_data_create()
+    arm51_.animation_data.action = reach51_
+    limb51_ = arm51_.pose.bones.get("腕.L") or arm51_.pose.bones.get("左腕")
+    mode51_ = limb51_.rotation_mode
+    limb51_.rotation_mode = "QUATERNION"
+    for frame_, angle_ in ((1, -40.0), (50, -40.0), (60, 60.0), (70, -40.0)):  # (her left arm out to the side and up)
+        limb51_.rotation_quaternion = Quaternion((1.0, 0.0, 0.0), math.radians(angle_))
+        limb51_.keyframe_insert("rotation_quaternion", frame=frame_)
+    try:
+        s.frame_start, s.frame_end = 1, 60
+        built51_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+        touch51_ = float(s.mask.get(effect.P_TRIGGER, -1.0)) if built51_ else -1.0
+        check(built51_ and 52.0 <= touch51_ <= 66.0 and s.frame_start == int(round(touch51_))
+              and s.frame_end == s.frame_start + 59,
+              "Twin's Touch: her left hand held out to the twin's side found at frame %.0f (the arm goes out from 50 "
+              "to 70), the change starts there (frames %d to %d)" % (touch51_, s.frame_start, s.frame_end))
+        scene.frame_set(int(round(touch51_)))
+        point_, normal51_ = glass51b_()
+        wrist_, finger_ = motion._hand(arm51_, "L")
+        tip51_ = np.array(arm51_.matrix_world @ (wrist_.head + 2.0 * (finger_.head - wrist_.head)))
+        seen51_ = twin51b_(target.meshes)
+        near51_ = float(np.linalg.norm(seen51_[0] - tip51_, axis=1).min()) if len(seen51_[0]) else 9e9
+        soonest51_ = []  # (where the front comes first: the point of the old outfit with the least way to go)
+        for ob_ in base.meshes:
+            way_ = np.zeros(len(ob_.data.vertices), dtype=np.float32)
+            ob_.data.attributes[ATTR_ARRIVAL].data.foreach_get("value", way_)
+            soonest51_.append((float(way_.min()), rest_points_world(ob_)[int(way_.argmin())]))
+        start51_ = np.array(min(soonest51_, key=lambda p_: p_[0])[1])
+        rest_wrist51_ = np.array(arm51_.matrix_world @ wrist_.bone.head_local)
+        check(abs((tip51_ - point_) @ normal51_) < 0.005 * height and near51_ < 0.04 * height
+              and seen51_[1] > 1000 and seen51_[2] > 20,
+              "the mirror stands at her fingertips then (%.3f h off), so the twin's hand meets hers (%.3f h away); the "
+              "twin wears the new outfit (%d faces) and burns (%d tongues of flame)"
+              % (abs((tip51_ - point_) @ normal51_) / height, near51_ / height, seen51_[1], seen51_[2]))
+        check(s.path == "SURFACE" and np.linalg.norm(start51_ - rest_wrist51_) < 0.08 * height
+              and not [m_.name for ob_ in base.meshes for m_ in tint51_._materials(ob_) if m_.get(materials.P_TINT)],
+              "the front sets off from that hand (it comes first %.3f h from her left wrist); her old outfit keeps "
+              "its colours" % (np.linalg.norm(start51_ - rest_wrist51_) / height))
+        first51_ = effect._first_key(s.mask)
+        done51_ = effect._frame_at(s.mask, float(s.mask[effect.P_WAVE]))
+        scene.frame_set(int(round(0.5 * (first51_ + done51_))))
+        half51_ = twin51b_(target.meshes)
+        s.twin_embers = 0
+        scene.frame_set(int(round(0.5 * (first51_ + done51_))))
+        bare51_ = twin51b_(target.meshes)
+        s.twin_embers = 600
+        copy_ = next(iter(twin51_.objects(s.mask, "COPY")))
+        check(0 < half51_[1] < seen51_[1] and half51_[2] > bare51_[2] > 0
+              and fcurves(copy_, "hide_render")[0].evaluate(math.ceil(done51_) + 2) > 0.5
+              and fcurves(copy_, "hide_render")[0].evaluate(math.floor(done51_)) < 0.5,
+              "as she changes the twin goes where she does (%d of %d faces left half way), embers coming off it (%d "
+              "more than its %d tongues of flame), and it is gone as she is done"
+              % (half51_[1], seen51_[1], half51_[2] - bare51_[2], bare51_[2]))
+        check(not draw_panels(bpy.context), "panels draw with the fire twin")
+    finally:
+        arm51_.animation_data.action = pose51_
+        bpy.data.actions.remove(reach51_)
+        limb51_.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+        limb51_.rotation_mode = mode51_
+    bpy.ops.mmd_disperse.remove()
+    left51_ = [o_.name for o_ in bpy.data.objects if o_.get(twin51_.P_TWIN) is not None]
+    check(not left51_ and not stale_drivers(hers51_) and nodes51_.TWIN_GROUP not in bpy.data.node_groups,
+          "removed: nothing of the fire twin left (%s)" % left51_)
+    scene.camera = was_camera51_
+    data51_ = camera51_.data
+    bpy.data.objects.remove(camera51_)
+    bpy.data.cameras.remove(data51_)
+    settings_back(s, kept51_)
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.51b checks")
+
+    # --- 1.51c: the colour card (色卡变装): a card in her hand flips over on the beats, three colours of the new outfit
+    # with their codes, her clothes turning each; the fourth flip is the photo, and the new outfit comes
+    from mmd_disperse import clock as clock51_, cover as cover51_, cues as cues51_, photo as photo51_
+    from mmd_disperse import tint as tint51_, vanish as vanish51_
+
+    kept51_ = settings_kept(s)
+    s.base, s.target = base_root, target_was33_
+    s.use_lock, s.follow_base, s.cue_markers = True, True, True
+    was_camera51_ = scene.camera
+    camera51_ = bpy.data.objects.new("MMDD Test Camera 51", bpy.data.cameras.new("MMDD Test Camera 51"))
+    scene.collection.objects.link(camera51_)
+    camera51_.location = (float(centre_xy[0]), float(centre_xy[1]) - 2.5 * height, 0.55 * height)
+    camera51_.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+    scene.camera = camera51_
+    fps51_ = scene.render.fps / scene.render.fps_base
+    write_beats(scene, 4, 12, 40)  # (a beat every 12 frames: 4, 16 .. 100, 112 ..)
+    beat51_ = set(beats.beat_frames())
+
+    def card_plan51_():
+        """(the card's plan as the effect syncs it, the big moment's frame)."""
+        wave_ = float(s.mask[effect.P_WAVE])
+        moment_ = effect._frame_at(s.mask, effect._finale_start(s, wave_, s.mask))
+        return photo51_.plan_for(s, moment_, clock51_.scene_frame(s.mask, effect._first_key(s.mask))), moment_
+
+    def showing51_(frame_):
+        """The kinds of the card's chips and figures that show at `frame_`."""
+        out_ = set()
+        for o_ in cover51_.objects(s.mask):
+            kind_ = o_.get(cover51_.P_KIND)
+            curves_ = fcurves(o_, "hide_render")
+            if (kind_.startswith("CHIP") or kind_ == "PHOTO_FIGURE") and curves_ and curves_[0].evaluate(frame_) < 0.5:
+                out_.add(kind_)
+        return sorted(out_)
+
+    fresh_preset(s, "COLOR_CARD_SNAP")
+    s.frame_start, s.frame_end = 100, 130
+    check(s.cover_style == "SWATCH" and s.swatch_end == "SNAP" and bpy.ops.mmd_disperse.build() == {"FINISHED"},
+          "1.51: built the colour card, the new outfit all at once on its last flip")
+    plan51_, moment51_ = card_plan51_()
+    flips51_ = [int(f_) for f_ in plan51_["flips"]]
+    kinds51_ = sorted({o_.get(cover51_.P_KIND) for o_ in cover51_.objects(s.mask)})
+    check(kinds51_ == sorted(set(cover51_.KINDS["SWATCH"])) and cover51_.seen_of(s.mask) is not None,
+          "its pieces: the card, four chips, the photo's figure (%s)" % kinds51_)
+    check(flips51_[3] == math.ceil(moment51_ - 1e-6) and all(f_ in beat51_ for f_ in flips51_[:3])
+          and [b_ - a_ for a_, b_ in zip(flips51_, flips51_[1:3])] == [12, 12] and 6 <= flips51_[3] - flips51_[2] <= 18,
+          "it flips on the three beats before the big moment and to the photo with it (%s; the moment %.2f)"
+          % (flips51_, moment51_))
+    card51_ = next(iter(cover51_.objects(s.mask, "POLAROID")))
+    colors51_ = photo51_.swatch_colors(s, s.mask)
+    kept_colors51_ = [float(v_) for v_ in s.mask.get(photo51_.P_SWATCH, ())]
+    found51_ = [tuple(kept_colors51_[3 * k_:3 * k_ + 3]) for k_ in range(len(kept_colors51_) // 3)]
+    own51_ = [tuple(s.swatch_color_a), tuple(s.swatch_color_b), tuple(s.swatch_color_c)]
+    chips51_ = [next(iter(cover51_.objects(s.mask, "CHIP_%d" % k_))) for k_ in range(4)]
+    apart51_ = min(float(np.linalg.norm(np.subtract(a_, b_))) for k_, a_ in enumerate(colors51_)
+                   for b_ in colors51_[k_ + 1:])
+    check(len(found51_) == 3 and apart51_ > 0.05 and s.swatch_auto
+          and np.allclose(colors51_, photo51_.card_colors(found51_, own51_), atol=1e-6)
+          and all(np.allclose(chips51_[k_ + 1].color[:3], colors51_[k_], atol=1e-4) for k_ in range(3))
+          and np.allclose(chips51_[0].color[:3], photo51_.SWATCH_BLANK, atol=1e-4)
+          and all(c_.parent == card51_ for c_ in chips51_),
+          "three colours on the card, a chip for each and a blank one: the new outfit's own (%s), its greys replaced "
+          "by the panel's (on the card: %s)" % ([photo51_.hex_code(c_) for c_ in found51_],
+                                               [photo51_.hex_code(c_) for c_ in colors51_]))
+    inked51_ = []
+    for k_, chip_ in enumerate(chips51_):
+        ink_ = np.zeros(len(chip_.data.polygons), dtype=np.float32)
+        chip_.data.attributes["mmdd_ink"].data.foreach_get("value", ink_)
+        co_ = np.zeros(len(chip_.data.vertices) * 3, dtype=np.float32)
+        chip_.data.vertices.foreach_get("co", co_)
+        code_ = co_.reshape(-1, 3)[4:]
+        inside_ = (not len(code_)) or bool(
+            np.abs(code_[:, 0]).max() <= 0.5 * photo51_.CODE[2] + 1e-4
+            and np.abs(code_[:, 1] - photo51_.CODE[1]).max() <= 0.5 * photo51_.CODE[0] + 1e-4)
+        inked51_.append((int(ink_.sum()), inside_,
+                         chip_.get(cover51_.P_KEY) == "chip:1:" + (photo51_.hex_code(colors51_[k_ - 1]) if k_ else "")))
+    check(inked51_[0][0] == 0 and all(n_ > 20 and in_ and key_ for n_, in_, key_ in inked51_[1:]),
+          "each colour's code is written under its block, on the card's white margin (faces of ink: %s)"
+          % [n_ for n_, _in, _key in inked51_])
+    shows51_ = [showing51_(f_) for f_ in (flips51_[0] - 1, flips51_[0], flips51_[1] - 1, flips51_[1], flips51_[2],
+                                           flips51_[3] - 1, flips51_[3])]
+    check(shows51_ == [["CHIP_0"], ["CHIP_1"], ["CHIP_1"], ["CHIP_2"], ["CHIP_3"], ["CHIP_3"], ["PHOTO_FIGURE"]],
+          "the card shows one thing at a time: blank, the three colours from their flips on, then the photo (%s)"
+          % shows51_)
+    turn51_ = next(fc_ for fc_ in fcurves(card51_, "rotation_euler") if fc_.array_index == 1)
+    half51_ = plan51_["half"]
+    turns51_ = [[math.degrees(turn51_.evaluate(f_ + d_)) for d_ in (-half51_, -1, 0, half51_ - 1)] for f_ in flips51_]
+    edge51_ = max(abs(math.degrees(turn51_.evaluate(f_)))
+                  for f_ in range(int(plan51_["first"]), int(math.ceil(plan51_["gone"])) + 1))
+    check(all(abs(t_[0]) < 1e-3 and t_[1] > 30.0 and t_[2] < -30.0 and abs(t_[3]) < 1e-3 for t_ in turns51_)
+          and edge51_ < 89.0,
+          "each flip turns the card away and back from the other side on its frame (never edge on at a whole frame: "
+          "%.0f degrees at most; the first: %s)" % (edge51_, ["%.0f" % t_ for t_ in turns51_[0]]))
+    scene.frame_set(flips51_[1] + 3)
+    bpy.context.view_layer.update()
+    wrist_, finger_ = motion._hand(base.armature, "R")
+    palm51_ = np.array(base.armature.matrix_world @ (wrist_.head + 0.6 * (finger_.head - wrist_.head)))
+    held51_ = np.array(card51_.matrix_world.translation) - palm51_ - np.array((0.0, 0.0, 0.06 * height))
+    check(np.linalg.norm(held51_) < 0.03 * height and not showing51_(plan51_["first"] - 2)
+          and fcurves(card51_, "hide_render")[0].evaluate(flips51_[1] + 3) < 0.5
+          and fcurves(card51_, "hide_render")[0].evaluate(plan51_["first"] - 2) > 0.5,
+          "the card is in her right hand, just over her palm (%.3f h off)" % (np.linalg.norm(held51_) / height))
+    # her clothes: the card's colours from its flips on, her own again after the moment; her skin, hair and face not
+    dyed51_ = [m_ for ob_ in base.meshes for m_ in tint51_._materials(ob_) if m_.get(materials.P_TINT)]
+    on51_, slot51_ = [], []
+    for m_ in dyed51_:
+        drivers_ = m_.node_tree.animation_data.drivers if m_.node_tree.animation_data else []
+        on51_ += [d_.driver.expression for d_ in drivers_ if (materials.TINT + " On") in d_.data_path]
+        slot51_ += [d_.driver.expression for d_ in drivers_ if (materials.TINT + " A") in d_.data_path]
+    after51_ = int(math.ceil(moment51_ + 1.0)) + 1
+    lit51_ = [[eval(e_, {"frame": f_, "__builtins__": {}}) for f_ in (flips51_[0] - 1, flips51_[0], flips51_[3],
+                                                                        after51_)] for e_ in on51_]
+    which51_ = [[eval(e_, {"frame": f_, "__builtins__": {}}) for f_ in (flips51_[0], flips51_[1] - 1, flips51_[1],
+                                                                          flips51_[2], flips51_[3])] for e_ in slot51_]
+    ramp51_ = dyed51_[0].node_tree.nodes[materials.TINT + " Palette"].color_ramp if dyed51_ else None
+    check(dyed51_ and len(on51_) == len(slot51_) == len(dyed51_) and all(v_ == [0, 1, 1, 0] for v_ in lit51_)
+          and all(v_ == [0, 0, 1, 2, 2] for v_ in which51_)
+          and all(np.allclose(ramp51_.elements[k_].color[:3], colors51_[k_], atol=1e-4) for k_ in range(3))
+          and not [m_.name for m_ in dyed51_ if vanish51_.is_skin(m_.name)],
+          "her clothes turn the colour the card shows at each flip, till the new outfit is on (%d materials; not her "
+          "skin, hair and face)" % len(dyed51_))
+    # Outfit's Colours off: the panel's three, on the card and on her clothes, without building again
+    s.swatch_auto, s.swatch_color_b = False, (0.1, 0.8, 0.3)
+    own51_ = [tuple(s.swatch_color_a), tuple(s.swatch_color_b), tuple(s.swatch_color_c)]
+    chips51_ = [next(iter(cover51_.objects(s.mask, "CHIP_%d" % k_))) for k_ in range(4)]
+    ramp51_ = dyed51_[0].node_tree.nodes[materials.TINT + " Palette"].color_ramp if dyed51_ else None
+    check(all(np.allclose(chips51_[k_ + 1].color[:3], own51_[k_], atol=1e-4) for k_ in range(3))
+          and chips51_[2].get(cover51_.P_KEY) == "chip:1:" + photo51_.hex_code(own51_[1])
+          and ramp51_ is not None
+          and all(np.allclose(ramp51_.elements[k_].color[:3], own51_[k_], atol=1e-4) for k_ in range(3)),
+          "Outfit's Colours off: the panel's three on the card (the second: %s) and on her clothes"
+          % photo51_.hex_code(own51_[1]))
+    s.swatch_auto, s.swatch_color_b = True, (1.0, 0.72, 0.12)
+    card51_ = next(iter(cover51_.objects(s.mask, "POLAROID")))
+    marks51_ = cue_marks(scene)
+    check(sorted(marks51_.get(cues51_.label("FLIP"), [])) == flips51_,
+          "the flips are marked on the timeline (%s)" % sorted(marks51_.get(cues51_.label("FLIP"), [])))
+    check(not draw_panels(bpy.context), "panels draw with the colour card")
+    # Card Ends: Fills the Picture: the photo in her hand a moment, then the card flies at the lens like the polaroid
+    s.swatch_end = "POLAROID"
+    plan51_, moment51_ = card_plan51_()
+    card51_ = next(iter(cover51_.objects(s.mask, "POLAROID")))
+    size51_ = next(fc_ for fc_ in fcurves(card51_, "scale") if fc_.array_index == 0)
+    depth51_ = next(fc_ for fc_ in fcurves(card51_, "location") if fc_.array_index == 2)
+
+    def looks51_(frame_):
+        """How big the card looks at `frame_`: its size over how far in front of the camera it is."""
+        return size51_.evaluate(frame_) / max(-depth51_.evaluate(frame_), 1e-9)
+
+    check(plan51_["flips"][3] == math.ceil(moment51_ - (photo51_.FLY + photo51_.SWATCH_SHOW) * fps51_ - 1e-6)
+          and looks51_(moment51_ - 1.0) > 4.0 * looks51_(plan51_["flips"][3])
+          and showing51_(plan51_["flips"][3]) == ["PHOTO_FIGURE"],
+          "Fills the Picture: the photo %.1f s before the moment, the card over the lens by then (it looks %.0f times "
+          "as big)" % ((moment51_ - plan51_["flips"][3]) / fps51_,
+                       looks51_(moment51_ - 1.0) / max(looks51_(plan51_["flips"][3]), 1e-9)))
+    # Card Ends: From Her Hand: the last flip where the front sets off, from the hand that holds the card
+    fresh_preset(s, "COLOR_CARD")
+    s.frame_start, s.frame_end = 100, 130
+    built51_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+    plan51_, moment51_ = card_plan51_()
+    bpy.context.view_layer.update()
+    start51_ = np.array(s.mask.matrix_world.translation)
+    rest_wrist51_ = np.array(base.armature.matrix_world @ wrist_.bone.head_local)
+    check(built51_ and s.swatch_end == "HAND" and plan51_["flips"] == [64.0, 76.0, 88.0, 100.0]
+          and np.linalg.norm(start51_ - rest_wrist51_) < 1e-3 * height and moment51_ > 101.0
+          and showing51_(100) == ["PHOTO_FIGURE"],
+          "From Her Hand: the card flips to the photo as the front sets off (%s; the new outfit complete at %.1f), "
+          "from her right wrist" % (plan51_["flips"], moment51_))
+    s.swatch_pace = "TWO"
+    plan51_, moment51_ = card_plan51_()
+    watched51_ = cover51_.seen_of(s.mask)["frames"]
+    check(plan51_["flips"] == [28.0, 52.0, 76.0, 100.0] and showing51_(28) == ["CHIP_1"]
+          and showing51_(27) == ["CHIP_0"] and min(watched51_) <= plan51_["first"]
+          and max(watched51_) >= plan51_["gone"],
+          "On Every Other Beat: two beats apart, without building again (%s; she was watched from frame %d to %d)"
+          % (plan51_["flips"], min(watched51_), max(watched51_)))
+    # the cover off: the card, the colours on her clothes and the marks go
+    s.cover_style = "NONE"
+    still51_ = [m_.name for ob_ in base.meshes for m_ in tint51_._materials(ob_) if m_.get(materials.P_TINT)]
+    check(not cover51_.objects(s.mask) and not still51_ and cues51_.label("FLIP") not in cue_marks(scene),
+          "the cover off: the card, the colours on her clothes and the marks of its flips are gone (%s)" % still51_)
+    bpy.ops.mmd_disperse.remove()
+    s.cover_style, s.swatch_end, s.entrance = "SWATCH", "SNAP", "GROW"
+    hint51_ = "Pair it with New Outfit Entrance: All at Once" in draw_panels(bpy.context, labels=True)
+    s.entrance = "SWAP"
+    check(hint51_ and "Pair it with New Outfit Entrance: All at Once" not in draw_panels(bpy.context, labels=True),
+          "the panel asks for the swap entrance with the endings that are the big moment")
+    view51_ = bpy.context.preferences.view
+    was51_ = (view51_.language, view51_.use_translate_interface, view51_.use_translate_new_dataname)
+    try:
+        view51_.language = "zh_CN" if bpy.app.version < (4, 0, 0) else "zh_HANS"
+        view51_.use_translate_interface = True
+        named51_ = cues51_.label("FLIP")
+    finally:
+        view51_.language, view51_.use_translate_interface, view51_.use_translate_new_dataname = was51_
+    check(named51_ == "MMDD 翻卡", "the flips' cue in Chinese: %s" % named51_)
+    beats.remove()
+    scene.camera = was_camera51_
+    data51_ = camera51_.data
+    bpy.data.objects.remove(camera51_)
+    bpy.data.cameras.remove(data51_)
+    settings_back(s, kept51_)
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.51c checks")
+
+    # --- 1.51d: split down the back (后背裂开: Rip Open mirrored to her back, on a turn) and the bracelet (手环变身: Start
+    # On: Touch the Wrist, the arm whose wrist is pressed changing first)
+    from mmd_disperse import cover_nodes as nodes51_, peel as peel51_
+
+    kept51_ = settings_kept(s)
+    s.base, s.target = base_root, target_was33_
+    s.use_lock, s.follow_base = True, True
+    fps51_ = scene.render.fps / scene.render.fps_base
+    was_camera51_ = scene.camera
+    camera51_ = bpy.data.objects.new("MMDD Test Camera 51", bpy.data.cameras.new("MMDD Test Camera 51"))
+    scene.collection.objects.link(camera51_)
+    camera51_.location = (float(centre_xy[0]), float(centre_xy[1]) - 2.5 * height, 0.55 * height)
+    camera51_.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+    scene.camera = camera51_
+
+    def torn51_(style_):
+        """The old outfit torn off the way `style_` says: (built, how far back (world +Y: she faces -Y) the middle of
+        the torn cloth has gone 0.6 of the way through the tearing, how much wider apart its points are across her
+        then, the faces it has before the moment / during / after, the group's Style and Back on its twins)."""
+        fresh_preset(s, "SHIRT_RIP")
+        s.trigger, s.frame_start, s.frame_end, s.peel_style, s.peel_time = "NONE", 20, 80, style_, 0.5
+        built_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+        moment_ = effect._frame_at(s.mask, effect._finale_start(s, float(s.mask.get(effect.P_WAVE, 0.0)), s.mask))
+        span_ = s.peel_time * fps51_
+        twins_ = peel51_.objects(s.mask, "TWIN")
+        ids_ = input_identifiers(bpy.data.node_groups[nodes51_.PEEL_GROUP])
+        set_ = sorted({(int(m_[ids_["Style"]]), bool(m_[ids_["Back"]])) for t_ in twins_ for m_ in t_.modifiers
+                       if m_.type == "NODES"})
+        shots_ = []
+        for f_ in (moment_ - 2, moment_ + 0.04 * span_, moment_ + 0.6 * span_, moment_ + 1.15 * span_ + 2):
+            scene.frame_set(int(round(f_)))
+            deps_ = bpy.context.evaluated_depsgraph_get()
+            pts_ = np.array([tuple(t_.matrix_world @ v_.co) for t_ in twins_
+                             for v_ in t_.evaluated_get(deps_).data.vertices]).reshape(-1, 3)
+            shots_.append((pts_, sum(len(t_.evaluated_get(deps_).data.polygons) for t_ in twins_)))
+        (_p0, before_), (start_, during_), (flown_, _n), (_p3, after_) = shots_
+        if not len(start_) or not len(flown_):
+            return built_, 0.0, 0.0, (before_, during_, after_), set_
+        return (built_, float(flown_[:, 1].mean() - start_[:, 1].mean()),
+                float(np.abs(flown_[:, 0] - flown_[:, 0].mean()).mean() / max(
+                    np.abs(start_[:, 0] - start_[:, 0].mean()).mean(), 1e-9)), (before_, during_, after_), set_)
+
+    rip51_, back51_ = torn51_("RIP"), torn51_(peel51_.BACK)
+    check(rip51_[0] and back51_[0] and rip51_[4] == [(0, False)] and back51_[4] == [(0, True)]
+          and back51_[3][0] == 0 and back51_[3][1] > 100 and back51_[3][2] == 0,
+          "1.51: split down the back is the group's rip with its Back on (%s, %s); nothing before the moment or after "
+          "it (%s faces)" % (rip51_[4], back51_[4], back51_[3]))
+    check(rip51_[1] > 0.05 * height and back51_[1] < -0.05 * height and back51_[2] > 1.2 and rip51_[2] > 1.2,
+          "ripped open the halves go off behind her (%.2f h), split down the back they go forward (%.2f h), wide "
+          "apart both ways (%.1f and %.1f times as wide)"
+          % (rip51_[1] / height, back51_[1] / height, rip51_[2], back51_[2]))
+    # the preset: her back splits open as she turns it to the camera (her root spins round from frame 30 to 70)
+    root51_ = base_root.animation_data.action if base_root.animation_data else None
+    try:
+        base_root.rotation_euler.z = 0.0
+        base_root.keyframe_insert("rotation_euler", index=2, frame=30)
+        base_root.rotation_euler.z = 2.0 * math.pi
+        base_root.keyframe_insert("rotation_euler", index=2, frame=70)
+        fresh_preset(s, "BACK_SPLIT")
+        s.frame_start, s.frame_end = 1, 100
+        scene.frame_set(1)
+        built51_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+        turned51_ = float(s.mask.get(effect.P_TRIGGER, -1.0)) if built51_ else -1.0
+        moment51_ = effect._frame_at(s.mask, effect._finale_start(s, float(s.mask.get(effect.P_WAVE, 0.0)), s.mask))
+        check(built51_ and s.peel_style == peel51_.BACK and abs(turned51_ - 50.0) <= 1.0
+              and abs(moment51_ - turned51_) <= 1.0 and len(peel51_.objects(s.mask, "TWIN")) > 0,
+              "the preset: her back turned to the camera at frame %.0f, the tearing from then (the moment %.1f)"
+              % (turned51_, moment51_))
+        check(not draw_panels(bpy.context), "panels draw with the back split")
+    finally:
+        spun51_ = base_root.animation_data.action if base_root.animation_data else None
+        if base_root.animation_data is not None:
+            base_root.animation_data.action = root51_
+        if spun51_ is not None and spun51_ != root51_:
+            bpy.data.actions.remove(spun51_)
+        base_root.rotation_euler.z = 0.0
+    # the bracelet: the arm whose wrist is pressed changes first (the move itself is checked on made-up motions; here
+    # it is handed to the build), her left arm when the dance has no such move
+    def arms51_():
+        """How far the front has to go to the points of her old outfit's left arm and of her right one (medians)."""
+        left_, right_ = [], []
+        for ob_ in base.meshes:
+            way_ = np.zeros(len(ob_.data.vertices), dtype=np.float32)
+            ob_.data.attributes[ATTR_ARRIVAL].data.foreach_get("value", way_)
+            across_ = rest_points_world(ob_)[:, 0] - float(centre_xy[0])
+            left_.append(way_[across_ > 0.25 * height])  # (she faces -Y: her left arm is at +X)
+            right_.append(way_[across_ < -0.25 * height])
+        left_, right_ = np.concatenate(left_), np.concatenate(right_)
+        return (float(np.median(left_)) if len(left_) else -1.0, float(np.median(right_)) if len(right_) else -1.0)
+
+    fresh_preset(s, "BRACELET")
+    s.frame_start, s.frame_end = 20, 80
+    built51_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+    plain51_ = arms51_() if built51_ else (-1.0, -1.0)
+    check(built51_ and s.trigger == "WRIST" and float(s.mask.get(effect.P_TRIGGER, 0.0)) < 0.0 and s.frame_start == 20
+          and 0.0 <= plain51_[0] < 0.6 * plain51_[1],
+          "1.51: built the bracelet; no wrist pressed in the dance: from the start frame, her left arm first (the "
+          "front's way to her left arm %.2f, to her right %.2f)" % plain51_)
+    find51_ = effect._find_move
+    spots51_ = motion.start_points(base.armature, ("R",))
+
+    def pressed51_(*_args, **_kw):
+        return {"frame": 30.0, "points": spots51_[0], "bones": spots51_[1], "parts": ("R",)}
+
+    try:
+        effect._find_move = pressed51_
+        built51_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+    finally:
+        effect._find_move = find51_
+    pressed_arms51_ = arms51_() if built51_ else (-1.0, -1.0)
+    check(built51_ and s.frame_start == 30 and float(s.mask.get(effect.P_TRIGGER, -1.0)) == 30.0
+          and s.first_limb == "LEFT" and 0.0 <= pressed_arms51_[1] < 0.6 * pressed_arms51_[0],
+          "her right wrist pressed at frame 30: the change starts there and her right arm goes first, whatever One "
+          "Arm First says (the front's way to her right arm %.2f, to her left %.2f)"
+          % (pressed_arms51_[1], pressed_arms51_[0]))
+    check(not draw_panels(bpy.context), "panels draw with the bracelet")
+    bpy.ops.mmd_disperse.remove()
+    check(not [o_.name for o_ in bpy.data.objects if o_.get(peel51_.P_PEEL) is not None]
+          and not stale_drivers(list(base.meshes) + list(target.meshes)),
+          "removed: no twins of the tearing and no drivers left on her meshes")
+    scene.camera = was_camera51_
+    data51_ = camera51_.data
+    bpy.data.objects.remove(camera51_)
+    bpy.data.cameras.remove(data51_)
+    settings_back(s, kept51_)
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.51d checks")
+
+    # --- 1.51e: the hollow mask (白骨面具: goo that stays on her face alone, two red stripes on it) and the zombie's skin
+    # (僵尸皮肤: the new outfit's bare skin in another colour)
+    from mmd_disperse import tint as tint51_, vanish as vanish51_
+
+    kept51_ = settings_kept(s)
+    s.base, s.target = base_root, target_was33_
+    s.use_lock, s.follow_base = True, True
+    locks51_ = s.lock_patterns
+    was_camera51_ = scene.camera
+    camera51_ = bpy.data.objects.new("MMDD Test Camera 51", bpy.data.cameras.new("MMDD Test Camera 51"))
+    scene.collection.objects.link(camera51_)
+    camera51_.location = (float(centre_xy[0]), float(centre_xy[1]) - 2.5 * height, 0.55 * height)
+    camera51_.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+    scene.camera = camera51_
+
+    def mask51_():
+        """(Mask Only, Stripes) as the goo coat's materials of the new outfit have them: the sets of their values."""
+        only_, stripes_ = set(), set()
+        for ob_ in target.meshes:
+            for slot_ in ob_.material_slots:
+                mat_ = slot_.material
+                if mat_ is None or mat_.get(materials.P_LAYER) != materials.LAYER_REVISION:
+                    continue
+                nodes_ = mat_.node_tree.nodes
+                only_.add(float(nodes_[materials.LAYER + " Mask Only"].outputs[0].default_value))
+                stripes_.add(float(nodes_[materials.LAYER + " Stripes"].outputs[0].default_value))
+        return only_, stripes_
+
+    fresh_preset(s, "HOLLOW_MASK")
+    s.frame_start, s.frame_end = 20, 80
+    built51_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+    coat51_ = next((sl_.material for ob_ in target.meshes for sl_ in ob_.material_slots if sl_.material is not None
+                    and sl_.material.get(materials.P_LAYER) == materials.LAYER_REVISION), None)
+    wired51_ = False
+    if coat51_ is not None:
+        nodes_ = coat51_.node_tree.nodes
+        wired51_ = (nodes_[materials.LAYER + " Mask Only"].outputs[0].is_linked
+                    and nodes_[materials.LAYER + " Stripes"].outputs[0].is_linked
+                    and nodes_[materials.LAYER + " Stripe Mix"].inputs[0].is_linked
+                    and nodes_[materials.LAYER + " Stripe Mix"].outputs[0].is_linked
+                    and nodes_[materials.LAYER + " Stay"].outputs[0].default_value == 1.0)
+    check(built51_ and s.venom_mask_only and s.layer_stay and "face" not in s.lock_patterns.lower()
+          and mask51_() == ({1.0}, {1.0}) and wired51_,
+          "1.51: built the hollow mask: the goo coat stays, on her face only, with its stripes (Mask Only %s, Stripes "
+          "%s on the new outfit's materials)" % mask51_())
+    s.venom_mask_only = False
+    plain51_ = mask51_()
+    s.venom_mask_stripes = False
+    bare51_ = mask51_()
+    s.venom_mask_only, s.venom_mask_stripes = True, True
+    check(plain51_ == ({0.0}, {1.0}) and bare51_ == ({0.0}, {0.0}) and mask51_() == ({1.0}, {1.0})
+          and not draw_panels(bpy.context),
+          "Mask Only and Red Stripes go off and on again without building; the panels draw")
+    bpy.ops.mmd_disperse.remove()
+    s.lock_patterns = locks51_
+
+    def dyed51_(meshes_):
+        return sorted({m_.name for ob_ in meshes_ for m_ in tint51_._materials(ob_) if m_.get(materials.P_TINT)})
+
+    fresh_preset(s, "ZOMBIE")
+    s.frame_start, s.frame_end = 20, 80
+    built51_ = bpy.ops.mmd_disperse.build() == {"FINISHED"}
+    skins51_ = dyed51_(target.meshes)
+    first51_ = next((m_ for ob_ in target.meshes for m_ in tint51_._materials(ob_) if m_.get(materials.P_TINT)), None)
+    look51_ = False
+    if first51_ is not None:
+        nodes_ = first51_.node_tree.nodes
+        look51_ = (nodes_[materials.TINT + " On"].outputs[0].default_value == 1.0
+                   and np.allclose(nodes_[materials.TINT + " Palette"].color_ramp.elements[0].color[:3],
+                                   tuple(s.skin_tint_color), atol=1e-4))
+    # (the new outfit of the test covers all of her body: her face is all the bare skin it has)
+    check(built51_ and s.skin_tint and "face" not in s.lock_patterns.lower() and len(skins51_) >= 1
+          and any("face" in n_.lower() for n_ in skins51_)
+          and all(vanish51_.is_bare_skin(n_) for n_ in skins51_) and not dyed51_(base.meshes) and look51_,
+          "1.51: built the zombie: the new outfit's bare skin has the new colour, all through (%s); the old outfit "
+          "keeps its own; her face is no longer among the shared parts" % skins51_)
+    s.skin_tint = False
+    none51_ = dyed51_(target.meshes)
+    s.skin_tint = True
+    check(not none51_ and dyed51_(target.meshes) == skins51_ and not draw_panels(bpy.context),
+          "New Skin Colour goes off and on again without building; the panels draw")
+    bpy.ops.mmd_disperse.remove()
+    check(not dyed51_(target.meshes) and not dyed51_(base.meshes), "removed: no tint left in her materials")
+    scene.camera = was_camera51_
+    data51_ = camera51_.data
+    bpy.data.objects.remove(camera51_)
+    bpy.data.cameras.remove(data51_)
+    settings_back(s, kept51_)
+    s.lock_patterns = locks51_
+    s.base, s.target = base_root, target_was33_
+    check(bpy.ops.mmd_disperse.build() == {"FINISHED"}, "rebuilt after the 1.51e checks")
+
     # --- leave behind: the body slides sideways while it disintegrates; recorded flakes stay where they
     # broke off, the others ride along
     arm = base.armature

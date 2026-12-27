@@ -14,7 +14,9 @@ its clothes come apart over Tear Time round the new outfit, which is already on:
   big chunks, fire in the cracks; they drift out and hang round her over a glowing core, each turns into the chunk of
   the new outfit there (the new outfit is cut the same way: twins of its meshes too) and they all slam back onto her
   at the moment, the seams glowing and cooling. Her own old outfit is gone from the first crack (a small modifier on
-  its meshes) and the new one comes as they land.
+  its meshes) and the new one comes as they land;
+- Split Down the Back (后背裂开, 1.51: The Substance): Rip Open mirrored to her back, the halves swinging forward round
+  her sides (BACK: the group's RIP with its Back on); for a dance where she turns her back to the camera.
 Skin, face, hair and whatever Keep On names are not torn (they go with the old model as before); the inside of the
 torn cloth shows the lining colour (spliced into its materials, for the twins only). Layer by layer (层层撕回, 1.21:
 Agatha All Along's ballad, each verse an earlier age): several layers of it, torn off one after another a Layer Gap
@@ -45,7 +47,8 @@ AGES = ((0.95, 0.62, 0.35), (0.86, 0.86, 0.86), (0.8, 0.6, 0.36), (0.55, 0.85, 1
 # an old photo, a faded blue print: the colours of the layers under the outer one
 NAME = "MMD Disperse Peel"
 HIDE = NAME + " Hide"  # 1.23: the modifier on the old outfit's meshes (its torn faces gone while the chunks fly)
-STYLES = ("RIP", "FLIP", "YANK", "STRIPS", "INFLATE", "MELT", "SHATTER")
+STYLES = ("RIP", "FLIP", "YANK", "STRIPS", "INFLATE", "MELT", "SHATTER")  # (the group's Style, in this order)
+BACK = "BACK"  # (1.51) Split Down the Back: the group's RIP with its Back on (mirrored to her back)
 CONFETTI = (1.0, 0.42, 0.62)  # Inflate and Pop: the confetti in hues round this pink (and gold and silver)
 WAIST = ("下半身", "LowerBody", "lower body", "Hips", "hips", "pelvis", "J_Bip_C_Hips")
 CHEST = ("上半身2", "上半身", "UpperBody2", "UpperBody", "upper body 2", "upper body", "Chest", "chest", "Spine2",
@@ -261,6 +264,7 @@ def sync(settings, mask, models, moment):
     ids = input_identifiers(group)
     patterns = _patterns(settings)
     shatter = settings.peel_style == "SHATTER"
+    back = settings.peel_style == BACK
     layers = 1 if shatter else max(1, int(getattr(settings, "peel_layers", 1)))
     gap = max(getattr(settings, "peel_layer_gap", 0.5), 0.05) * fps
     keep, torn = [], set()
@@ -300,7 +304,8 @@ def sync(settings, mask, models, moment):
             twin["mmdd_color"], twin["mmdd_glow"] = CONFETTI, 0.3  # (what the confetti material reads)
             start = float(moment) - (layers - 1 - layer) * gap - lead
             for name, value in (("Upper", upper or lower), ("Lower", lower or upper),
-                                ("Style", STYLES.index(settings.peel_style)), ("Centre", tuple(centre)),
+                                ("Style", STYLES.index("RIP" if back else settings.peel_style)), ("Back", back),
+                                ("Centre", tuple(centre)),
                                 ("Size", tuple(size)), ("Shoulder", shoulder), ("Strips", int(settings.peel_strips)),
                                 ("Hold", settings.peel_hold / max(settings.peel_time, 0.01)), ("Seed", 7 + layer),
                                 ("Threads", float(settings.peel_threads)), ("Thread Material", thread),

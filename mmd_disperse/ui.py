@@ -542,6 +542,15 @@ class MMDDISPERSE_PT_cover(_Panel, bpy.types.Panel):
             if first is not None and first < context.scene.frame_start:
                 layout.label(text="The machine comes in before the scene starts: start the effect later",
                              icon="ERROR")
+        if s.cover_style == "SWATCH":  # (1.51) the colour card
+            col.prop(s, "swatch_pace")
+            col.prop(s, "swatch_end")
+            col.prop(s, "swatch_auto")
+            col.prop(s, "swatch_color_a")
+            col.prop(s, "swatch_color_b")
+            col.prop(s, "swatch_color_c")
+            if s.swatch_end != "HAND" and s.entrance != "SWAP":
+                layout.label(text="Pair it with New Outfit Entrance: All at Once", icon="INFO")
         layout.prop(s, "stage_flames")
         if s.cover_style != "NONE":
             if context.scene.camera is None:
@@ -866,6 +875,8 @@ class MMDDISPERSE_PT_venom(_Panel, bpy.types.Panel):
         sub2.active = s.venom_eyes and s.venom_split
         sub2.prop(s, "venom_split_after")
         sub2.prop(s, "venom_split_hold")
+        sub.prop(s, "venom_mask_only")  # (1.51) the hollow mask
+        sub.prop(s, "venom_mask_stripes")
         sub.prop(s, "venom_roar")
         # (1.37) the eyes turning evil: the drawn ones, or a new model's own
         evil_col = layout.column(align=True)
@@ -958,8 +969,15 @@ class MMDDISPERSE_PT_tint(_Panel, bpy.types.Panel):
         layout.use_property_split = True
         layout.use_property_decorate = False
         s = context.scene.mmd_disperse
+        col = layout.column(align=True)  # (1.51) the new outfit's bare skin in another colour
+        col.prop(s, "skin_tint")
+        sub = col.column(align=True)
+        sub.active = s.skin_tint
+        sub.prop(s, "skin_tint_color")
         layout.prop(s, "tint_style")
         if s.tint_style == "NONE":
+            if s.skin_tint and context.scene.render.engine == "CYCLES":
+                layout.label(text="Shows in EEVEE only", icon="ERROR")
             return
         col = layout.column(align=True)
         col.prop(s, "tint_count")
@@ -1121,6 +1139,32 @@ class MMDDISPERSE_PT_mirror(_Panel, bpy.types.Panel):
         col.prop(s, "mirror_first")
         if context.scene.camera is None:
             layout.label(text="Needs a scene camera", icon="ERROR")
+
+
+class MMDDISPERSE_PT_twin(_Panel, bpy.types.Panel):
+    bl_label = "Twin Beside Her"
+    bl_parent_id = "MMDDISPERSE_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        s = context.scene.mmd_disperse
+        layout.prop(s, "twin_style")
+        if s.twin_style == "NONE":
+            return
+        col = layout.column(align=True)
+        col.prop(s, "twin_side")
+        col.prop(s, "twin_distance")
+        col.prop(s, "twin_lead")
+        if s.twin_style == "SHADOW":
+            col.prop(s, "twin_color")
+            if s.path not in effect.twin.SIDEWAYS:
+                layout.label(text="Give the path a sweep across her", icon="INFO")
+        else:
+            col.prop(s, "twin_embers")
+        layout.label(text="Build again after changing these", icon="INFO")
 
 
 class MMDDISPERSE_PT_talisman(_Panel, bpy.types.Panel):
@@ -1785,6 +1829,7 @@ classes = (
     MMDDISPERSE_PT_puppet,
     MMDDISPERSE_PT_shadowplay,
     MMDDISPERSE_PT_mirror,
+    MMDDISPERSE_PT_twin,
     MMDDISPERSE_PT_echo,
     MMDDISPERSE_PT_afterimage,
     MMDDISPERSE_PT_title,

@@ -291,7 +291,13 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                ("GUN", "Finger Gun", "Start when a hand makes a finger gun, the forefinger straight and the other "
                                      "fingers curled, the arm held out (IVE's Looks Can Kill), from the fingertip"),
                ("BELT", "Pull the Belt", "Swap as both hands at the hips pull out and away at once (a belt pulled: "
-                                         "the 芮豆变装摇 change)")),
+                                         "the 芮豆变装摇 change)"),
+               ("TWIN", "Twin's Touch", "Start when a hand is held out to the side her twin stands on, as far as it "
+                                        "goes: the mirror between the two is put there, so their hands meet, and "
+                                        "the front sets off from that hand (for the Fire Twin)"),
+               ("WRIST", "Touch the Wrist", "Start when a fingertip presses the other wrist and stays a moment (a "
+                                            "bracelet, a watch), from that wrist; with One Arm First it is that "
+                                            "arm")),
         default="NONE",
         description="Start the transformation on a move of the dance: building looks for it in the old model's motion "
                     "from the start frame on and moves the transformation there (the start and end frames follow; with "
@@ -616,7 +622,12 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                         "out and it rises away (老虎机开奖)"),
                ("POLAROID", "Polaroid", "A polaroid shows up in her hand with her in it dancing in the new outfit "
                                         "already; it flies at the camera, the outfits swap behind it and it tumbles "
-                                        "away: the girl in the photo comes to life (拍立得)")),
+                                        "away: the girl in the photo comes to life (拍立得)"),
+               ("SWATCH", "Colour Card", "A colour card shows up in her hand and flips over on the beats: three times "
+                                         "it shows a block of one of the new outfit's main colours with its code, "
+                                         "and all her clothes turn that colour; the fourth time the photo of her in "
+                                         "the new outfit, as the new outfit comes (色卡变装, 「给点颜色瞧瞧」; it takes "
+                                         "the place of Recolour)")),
         default="NONE", update=_sync,
         description="Something covers the dancer at the big moment (the swap, or the new outfit complete) and the "
                     "change happens behind it. Building watches where she is on the picture round the moment, so "
@@ -630,6 +641,37 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                          "lever is pulled again (it stands in front of her about two seconds longer)")
     cover_image: StringProperty(name="Emoji Picture", subtype="FILE_PATH", default="", update=_sync,
                                 description="A picture to use as the emoji (empty: a smiley of our own)")
+    # (1.51) the colour card
+    swatch_pace: EnumProperty(
+        name="Card Flips",
+        items=(("BEAT", "On Every Beat", "On each of the beats before the new outfit comes (with Sync to Beat and "
+                                         "the beats found; else twice a second)"),
+               ("TWO", "On Every Other Beat", "On every other beat (else once a second)")),
+        default="BEAT", update=_sync,
+        description="How fast the colour card flips through its three colours")
+    swatch_end: EnumProperty(
+        name="Card Ends",
+        items=(("HAND", "From Her Hand", "The change sets off as the card flips to the photo: with Wave Path: Sphere "
+                                         "Growth it spreads from the hand that holds the card (set at Build)"),
+               ("SNAP", "Snap Change", "The card flips to the photo at the big moment: with New Outfit Entrance: All "
+                                       "at Once the whole new outfit is there on that frame"),
+               ("POLAROID", "Fills the Picture", "After flipping to the photo the card flies at the camera like the "
+                                                 "polaroid, the outfits swap behind it and it tumbles away")),
+        default="HAND", update=_sync,
+        description="What comes with the colour card's last flip, to the photo of her in the new outfit")
+    swatch_auto: BoolProperty(name="Outfit's Colours", default=True, update=_sync,
+                              description="The card's three colours are the new outfit's main ones (found at Build); "
+                                          "a grey among them (a black outfit gives three) is replaced by one of the "
+                                          "three below. Off: the three below")
+    swatch_color_a: FloatVectorProperty(name="Card Colour 1", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                        default=(0.9, 0.12, 0.3), update=_sync,
+                                        description="The colour card's first colour of its own")
+    swatch_color_b: FloatVectorProperty(name="Card Colour 2", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                        default=(1.0, 0.72, 0.12), update=_sync,
+                                        description="The colour card's second colour of its own")
+    swatch_color_c: FloatVectorProperty(name="Card Colour 3", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                        default=(0.12, 0.45, 0.95), update=_sync,
+                                        description="The colour card's third colour of its own")
     stage_flames: BoolProperty(name="Stage Flames", default=False, update=_sync,
                                description="A row of flame jets along the front of the stage shoots up columns of "
                                            "cartoon fire at the big moment, lighting her warm from below (台口火柱; "
@@ -663,6 +705,15 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
     tint_color_b: FloatVectorProperty(name="Colour B", subtype="COLOR", size=3, min=0.0, max=1.0,
                                       default=(0.2, 0.45, 1.0), update=_sync,
                                       description="The other colour of the tug")
+    # (1.51) the new outfit's bare skin in another colour
+    skin_tint: BoolProperty(name="New Skin Colour", default=False, update=_sync,
+                            description="The new outfit's bare skin (her body and face; not her hair, eyes, brows and "
+                                        "mouth) takes another colour, flat and stylised: a zombie's grey-green, a "
+                                        "vampire's white (EEVEE). Her face is the new outfit's only when it is not "
+                                        "among the shared parts kept from the old one")
+    skin_tint_color: FloatVectorProperty(name="Skin Colour", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                         default=(0.42, 0.5, 0.4), update=_sync,
+                                         description="The colour her new skin takes")
 
     # --- 1.14: the dimension switch (dimension.py)
     dim_style: EnumProperty(
@@ -781,6 +832,38 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                  description="Seconds before the big moment the mirror stands up beside her")
     mirror_first: FloatProperty(name="Reflection Ahead", default=0.9, min=0.0, soft_max=4.0, update=_sync,
                                 description="Seconds before the big moment the reflection changes")
+    # --- 1.51: her twin beside her (twin.py)
+    twin_style: EnumProperty(
+        name="Twin",
+        items=(("NONE", "None", "No twin"),
+               ("SHADOW", "Shadow Twin", "Her mirror image steps out of her in the new outfit and her old outfit "
+                                         "goes dark, a shadow of itself; the two dance side by side, then the front "
+                                         "sets off between them and they swap outfits from the middle out, and the "
+                                         "shadow twin steps back into her (黑白双版同框; give the path a sweep across "
+                                         "her)"),
+               ("FIRE", "Fire Twin", "A twin in the new outfit, wrapped in flames, flares up beside her; as she "
+                                     "changes the twin goes where she does, embers rising off it, and is gone as "
+                                     "she is done (火焰分身; with Start On: Twin's Touch the front sets off from her "
+                                     "hand as it meets the twin's)")),
+        default="NONE", update=_sync,
+        description="Her mirror image beside her, dancing along in the outfit she is not wearing (set at Build)")
+    twin_side: EnumProperty(
+        name="Twin Stands",
+        items=(("RIGHT", "To the Right", "To the right of the picture"),
+               ("LEFT", "To the Left", "To the left of the picture")),
+        default="RIGHT", update=_sync,
+        description="Which side of her the twin stands on, as the scene camera sees it (set at Build)")
+    twin_distance: _distance("Twin Distance", "How far beside her the twin stands, middle to middle (set at Build)",
+                             16.0, soft_max=60.0)
+    twin_lead: FloatProperty(name="Twin Ahead", default=2.5, min=0.2, soft_max=10.0, update=_sync,
+                             description="Seconds before the front sets off that the twin steps out of her (the "
+                                         "fire twin: flares up)")
+    twin_color: FloatVectorProperty(name="Shadow Colour", subtype="COLOR", size=3, min=0.0, max=1.0,
+                                    default=(0.04, 0.035, 0.05), update=_sync,
+                                    description="The colour her old outfit's clothes go while the shadow twin is "
+                                                "out (their own shading kept; EEVEE)")
+    twin_embers: IntProperty(name="Twin Embers", default=500, min=0, soft_max=3000, update=_sync,
+                             description="How many embers come off the fire twin as it goes, about (0: none)")
     # --- 1.21: the talismans (talisman.py)
     talisman_enable: BoolProperty(name="Talismans", default=False, update=_sync,
                                   description="Paper talismans fly from her fingertip one after another, swirl round "
@@ -912,7 +995,10 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
                                                "they drift out and hang round her over a glowing core, each turns "
                                                "into the new outfit's chunk there, and at the moment they all slam "
                                                "back onto her, the seams glowing and cooling (碎开再熔合: Ne Zha "
-                                               "reborn in the cauldron; the fire in the glow colour)")),
+                                               "reborn in the cauldron; the fire in the glow colour)"),
+               ("BACK", "Split Down the Back", "Split down the middle of her back, the halves swing forward round "
+                                               "her sides and fly off (后背裂开: The Substance; pair it with Start "
+                                               "On: Turn Away)")),
         default="RIP", update=_sync)
     peel_time: FloatProperty(name="Tear Time", default=0.6, min=0.05, soft_max=3.0, update=_sync,
                              description="Seconds the tearing takes from the big moment (Inflate and Pop: "
@@ -1683,6 +1769,14 @@ class MMDDisperseSettings(bpy.types.PropertyGroup):
     venom_split_hold: FloatProperty(name="Stays Open", default=1.0, min=0.0, soft_max=10.0, update=_sync,
                                     description="Seconds the gap stays open before the mask closes again (0: for "
                                                 "good); when the goo coat leaves anyway it just stays open")
+    # (1.51) the hollow mask
+    venom_mask_only: BoolProperty(name="Mask Only", default=False, update=_sync,
+                                  description="With the eyes and Undersuit Stays: the goo stays on her face alone, a "
+                                              "mask; over the rest of her it passes with the edge and the final look "
+                                              "comes (Bleach's hollow mask: goo in bone white)")
+    venom_mask_stripes: BoolProperty(name="Red Stripes", default=False, update=_sync,
+                                     description="With the eyes: two red stripes down one cheek of the goo over her "
+                                                 "face")
     # (1.29)
     venom_back: IntProperty(name="Back Tendrils", default=0, min=0, max=8, update=_sync,
                             description="Big tendrils grow out of her upper back once the goo has covered it, up and "

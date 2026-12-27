@@ -1,6 +1,6 @@
 """Cues (1.50): the moments of the transformation a video is cut and dubbed on, in the scene's frames - the front setting
 off, the big moment, the symbiote's (or the new creature's) roar, the mask splitting open, the goo snapping back, the
-creature turning back into her, each body part of the armour clicking on.
+creature turning back into her, each body part of the armour clicking on, each flip of the colour card (1.51).
 
 They are marked on the timeline (Timeline Markers: 时间轴标记; our markers' names start with MARKER and carry no camera,
 so they switch nothing) and, with the impact frames, shake the picture (Impact Shake: 冲击震动): a jolt at each, a rumble
@@ -16,7 +16,7 @@ MARKER = "MMDD "  # our markers' names start with it (the camera moves' with sho
 CONTEXT = "MMDDCue"  # the cues' names are translated in a context of their own (Blender's words for Click, Head ... are
 # others)
 NAMES = {"START": "Sets Off", "MOMENT": "Big Moment", "ROAR": "Roars", "SPLIT": "Mask Splits", "SNAP_BACK": "Goo Snaps Back",
-         "TURN_BACK": "Turns Back", "CLICK": "Click"}
+         "TURN_BACK": "Turns Back", "CLICK": "Click", "FLIP": "Card Flips"}  # (1.51: the colour card's flips)
 PARTS = {"FEET": "Feet", "HANDS": "Hands", "SHINS": "Shins", "FOREARMS": "Forearms", "THIGHS": "Thighs",
          "UPPER_ARMS": "Upper Arms", "HIPS": "Hips", "BELLY": "Belly", "CHEST": "Chest", "NECK": "Neck", "HEAD": "Head"}
 JOLTS = {"MOMENT": 1.0, "ROAR": 0.7, "SNAP_BACK": 0.6, "TURN_BACK": 0.4}  # how hard each shakes the picture ...

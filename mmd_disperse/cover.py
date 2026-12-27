@@ -10,7 +10,8 @@ In front of the camera (parented to it):
   petals;
 * FAN (风扇叶片): the wooden blades of a fan turn slowly in front of the camera; the outfit changes as a blade sweeps
   over her (the fan-blade transition);
-* EMOJI (emoji 遮脸): an emoji on her face pops up over all of her for a few frames and shrinks back.
+* EMOJI (emoji 遮脸): an emoji on her face pops up over all of her for a few frames and shrinks back;
+* POLAROID (拍立得, 1.16) and SWATCH (色卡变装, 1.51): a card in her hand (photo.py).
 On the stage:
 * FRAME (画框爆羽): a gilded frame stands in front of her; its canvas turns paper white and bursts into feathers
   (Solange Kardinaly's quick change);
@@ -41,8 +42,9 @@ CEILING_BLADES = 4  # (1.48) the ceiling fan: this many wide blades ...
 CEILING_HUB = (0.16, 0.5)  # ... round a lamp this big (a share of a blade's length), its hub this far across and up
 # the picture from the middle (picture units: shares of the picture's height; she is in the middle from overhead)
 STYLES = ("NONE", "SHATTER", "CLOTH", "UMBRELLA", "FAN", "EMOJI", "FRAME", "CONFETTI", "BALLOONS", "FEATHERS",
-          "CURTAIN", "SLOT", "POLAROID", "CEILING")
-LENS = ("SHATTER", "CLOTH", "UMBRELLA", "FAN", "EMOJI", "POLAROID", "CEILING")  # the covers in front of the camera
+          "CURTAIN", "SLOT", "POLAROID", "CEILING", "SWATCH")
+# the covers in front of the camera
+LENS = ("SHATTER", "CLOTH", "UMBRELLA", "FAN", "EMOJI", "POLAROID", "CEILING", "SWATCH")
 MOVABLE = ("BALLOONS", "FEATHERS")  # the covers the moment moves for, to where they cover most of her
 P_COVER = "mmd_disperse_cover"  # on our objects: the mask of their effect ...
 P_KIND = "mmd_disperse_cover_kind"  # ... GLASS, CLOTH, UMBRELLA, PETALS, FAN, EMOJI, FRAME, CANVAS, FEATHERS_BURST,
@@ -1395,11 +1397,13 @@ KINDS = {"SHATTER": ("GLASS",), "CLOTH": ("CLOTH",), "UMBRELLA": ("UMBRELLA", "P
          "CONFETTI": ("CONFETTI", "CANNON_0", "CANNON_1", "CANNON_2", "CANNON_3"), "BALLOONS": ("BALLOONS",),
          "FEATHERS": ("FAN_L", "FAN_R"), "CURTAIN": ("CURTAIN",),
          "SLOT": ("SLOT", "REEL_0", "REEL_1", "REEL_2", "LEVER", "COINS"),
-         "POLAROID": ("POLAROID", "PHOTO_TWIN", "PHOTO_ANCHOR", "PHOTO_FIGURE")}
+         "POLAROID": ("POLAROID", "PHOTO_TWIN", "PHOTO_ANCHOR", "PHOTO_FIGURE"),
+         "SWATCH": ("POLAROID", "PHOTO_TWIN", "PHOTO_ANCHOR", "PHOTO_FIGURE", "CHIP_0", "CHIP_1", "CHIP_2", "CHIP_3")}
 
 
-def sync(settings, mask, models, moment):
-    """The cover's pieces as the panel says, for the big moment at frame `moment`; all taken away without one."""
+def sync(settings, mask, models, moment, start=None):
+    """The cover's pieces as the panel says, for the big moment at frame `moment` (the change setting off at frame
+    `start`: the colour card's last flip may be there); all taken away without one."""
     style = getattr(settings, "cover_style", "NONE")
     scene = settings.id_data
     camera = shots.carrier(scene, mask) if mask is not None else None
@@ -1450,3 +1454,7 @@ def sync(settings, mask, models, moment):
         from . import photo
 
         photo.place(settings, mask, seen, moment, camera, collection, fps, aspect, height, models)
+    elif style == "SWATCH":  # (1.51) the colour card
+        from . import photo
+
+        photo.place_swatch(settings, mask, seen, moment, camera, collection, fps, aspect, height, models, start)

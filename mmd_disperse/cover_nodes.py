@@ -16,7 +16,8 @@ whenever they are missing or out of date.
   is now (origins.py);
 * Chain Show: a mesh shown only from one frame to another (chain.py, the outfits before the old one);
 * Print Supports and Print Lasers (1.14, printer.py): the supports under what hangs over, printed with the layers and
-  breaking into cubes once the print is done, and the laser heads shooting at the layer being printed.
+  breaking into cubes once the print is done, and the laser heads shooting at the layer being printed;
+* Twin Copy (1.51, twin.py): her mirror image beside her, in the outfit she is not wearing.
 """
 
 import math
@@ -24,8 +25,9 @@ import math
 import bpy
 
 from . import cover
-from .node_groups import (ATTR_AXIS, ATTR_DOMAIN, ATTR_GROUND, ATTR_REST, ATTR_SMOKE, _add_socket, _Builder,
-                          _enabled, _islands, _new_group, VERSION)
+from .node_groups import (ATTR_AXIS, ATTR_DOMAIN, ATTR_GROUND, ATTR_LOCK, ATTR_REST, ATTR_SMOKE, FIELD_GROUP,
+                          FIELD_INPUTS, _add_socket, _Builder, _enabled, _field_node, _flames, _islands, _new_group,
+                          _self_info, _unrotate, ensure_node_groups, VERSION)
 
 SHATTER_GROUP = "MMDDisperse Cover Shatter"
 RIPPLE_GROUP = "MMDDisperse Cover Ripple"
@@ -81,7 +83,8 @@ AFTER_GROUP = "MMDDisperse Afterimage"  # 1.26 (afterimage.py): her snapshots le
 ATTR_AFTER_HUE = "mmdd_after_hue"  # on the afterimages (point floats): each one's hue (0 .. 1) ...
 ATTR_AFTER_FADE = "mmdd_after_fade"  # ... and how much it shows
 PUFF = "MMD Disperse Totem Puff"
-REVISION = 25  # bumped when one of these groups changes
+TWIN_GROUP = "MMDDisperse Twin Copy"  # 1.51 (twin.py): her mirror image beside her
+REVISION = 27  # bumped when one of these groups changes
 
 
 def _current(name):
@@ -1989,7 +1992,8 @@ def build_peel_group():
     middle line, z of the waist), Size her half width at the shoulders, her half depth and her height, Shoulder the
     height of her shoulders. Style:
     0 RIP: split down the middle, each half swings open round a hinge at the back of her side and flies off (the arms'
-      cloth flies out along the arms);
+      cloth flies out along the arms); with Back (1.51) mirrored front to back: the hinges in front of her sides, the
+      halves swinging forward;
     1 FLIP: everything above the waist turns down over it inside out (round a hinge on the waist under each point),
       hangs there for Hold, then drops (the arms', the collar's and the legs' cloth drops at once);
     2 YANK: the top is yanked up and back, the bottom drops;
@@ -2036,6 +2040,7 @@ def build_peel_group():
         ("Cell Origin", "NodeSocketVector", (0.0, 0.0, 1.0)),
         ("Chunks", "NodeSocketFloat", 7.0),
         ("Core Material", "NodeSocketMaterial"),
+        ("Back", "NodeSocketBool", False),
     ))
     gi = b.node("NodeGroupInput", -3400, 0)
     go = b.node("NodeGroupOutput", 3400, 0)
@@ -2176,13 +2181,16 @@ def build_peel_group():
         return b.vmath("ADD", p, b.combine(0.0, 0.0, drop, x=x + 400, y=y - 150), x=x + 600, y=y)
 
     # --- RIP: each half round a hinge at the back of her side, upright as her upper body is; then out to the side
-    # and back (as her upper body faces), falling
+    # and back (as her upper body faces), falling. (1.51) With Back all of it is mirrored front to back: split down
+    # her back, the hinges in front of her sides, the halves swinging forward round them and flying off forward
     y0 = 600
+    fore = b.switch("FLOAT", gi.outputs["Back"], 1.0, -1.0, x=-2200, y=y0 + 500)
     theta = b.math("MULTIPLY", b.math("MULTIPLY", b.map_range(t, 0.0, 0.55, 0.0, 1.83, x=-2000, y=y0 + 200,
                                                               smooth=True), side, x=-1800, y=y0 + 200),
                    b.math("MULTIPLY_ADD", lower, -0.5, 1.0, x=-2000, y=y0 + 350), x=-1600, y=y0 + 200)
-    hinge = placed(b.combine(b.math("MULTIPLY_ADD", side, w, cx, x=-2000, y=y0), b.math("ADD", cy, d, x=-2000,
-                                                                                         y=y0 - 150),
+    theta = b.math("MULTIPLY", theta, fore, x=-1400, y=y0 + 350)
+    hinge = placed(b.combine(b.math("MULTIPLY_ADD", side, w, cx, x=-2000, y=y0),
+                             b.math("MULTIPLY_ADD", d, fore, cy, x=-2000, y=y0 - 150),
                              b.math("MULTIPLY_ADD", shoulder_rel, 0.5, cz, x=-2000, y=y0 - 300), x=-1800, y=y0),
                    upper_frame, -1600, y0)
     opened = b.rotate(pushed, hinge, turned((0.0, 0.0, 1.0), upper_frame, -1600, y0 - 400), theta, x=-1200, y=y0)
@@ -2190,8 +2198,9 @@ def build_peel_group():
     u2 = b.math("MULTIPLY", u, u, x=-1200, y=y0 - 600)
     away = turned(b.combine(b.math("MULTIPLY", b.math("MULTIPLY", side, u2, x=-1200, y=y0 - 750),
                                    b.math("MULTIPLY", h, 0.45, x=-1200, y=y0 - 900), x=-1000, y=y0 - 750),
-                            b.math("MULTIPLY", u, b.math("MULTIPLY", h, 0.35, x=-1200, y=y0 - 1050), x=-1000,
-                                   y=y0 - 1000), 0.0, x=-800, y=y0 - 850), upper_frame, -600, y0 - 850)
+                            b.math("MULTIPLY", b.math("MULTIPLY", u, b.math("MULTIPLY", h, 0.35, x=-1200,
+                                                                            y=y0 - 1050), x=-1000, y=y0 - 1000),
+                                   fore, x=-900, y=y0 - 1100), 0.0, x=-800, y=y0 - 850), upper_frame, -600, y0 - 850)
     fall = b.switch("FLOAT", upper, b.map_range(t, 0.0, 0.5, x=-600, y=y0 + 300), u, x=-400, y=y0 + 300)
     rip_body = hang(b.vmath("ADD", opened, away, x=-400, y=y0), fall, -200, y0)
     # the arms' cloth: out along the arm from her shoulder (as it is now), falling
@@ -3459,3 +3468,154 @@ def ensure_after_group():
     if not _current(AFTER_GROUP):
         build_after_group()
     return bpy.data.node_groups[AFTER_GROUP]
+
+
+# --------------------------------------------------------------------------- 1.51: her twin beside her (twin.py)
+
+TWIN_INPUTS = (
+    ("Twin", "NodeSocketObject"),
+    ("Plane", "NodeSocketObject"),
+    ("New", "NodeSocketBool", False),
+    ("Swap", "NodeSocketBool", True),
+    ("Shade", "NodeSocketFloat", 0.0),
+    ("Dissolve", "NodeSocketFloat", 0.0),
+    ("Rise", "NodeSocketFloat", 2.0),
+    ("Floor", "NodeSocketFloat", 0.0),
+    ("Height", "NodeSocketFloat", 1.6),
+    ("Flames", "NodeSocketBool", False),
+    ("Flame Aura", "NodeSocketBool", True),
+    ("Flame Width", "NodeSocketFloat", 1.0),
+    ("Flame Height", "NodeSocketFloat", 0.3),
+    ("Flame Density", "NodeSocketFloat", 0.0),
+    ("Flame Start", "NodeSocketFloat", 0.0),
+    ("Flame Peak", "NodeSocketFloat", 1.0),
+    ("Flame End", "NodeSocketFloat", 1e9),
+    ("Flame Material", "NodeSocketMaterial"),
+    ("Camera", "NodeSocketObject"),
+    ("Ember Object", "NodeSocketObject"),
+    ("Ember Density", "NodeSocketFloat", 0.0),
+    ("Ember Size", "NodeSocketFloat", 0.02),
+    ("Ember Band", "NodeSocketFloat", 0.3),
+    ("Ember Rise", "NodeSocketFloat", 0.3),
+)
+
+
+def build_twin_group():
+    """Her twin beside her (twin.py), one of these for each mesh of the outfits: the Twin (that mesh posed by its
+    armature only; this object stands where the mesh does) mirrored in the Plane (an object: the plane through its
+    origin across its X axis, which points to the twin's side), without what would land on her side of it.
+
+    It shows what she does not, the front measured as her own meshes measure it (the main Field group, its inputs
+    copied from her modifier). Of the new outfit (New): what the front has not reached. Of the old one: with Swap what
+    the front has passed and the parts locked to the old model (the two of them swap outfits); without it only those
+    locked parts, until the front reaches them (a twin in the new outfit that goes as she changes).
+
+    Faces go at random as Dissolve rises (the twin stepping out of her and back into her); it shows from the Floor up
+    as far as Rise says (a share of Height; rest positions, this object's space); Shade is the era the tint paints it
+    in (materials.add_tint: 1 its first colour, 0 none). With Flames it burns all over (node_groups._flames, timed by
+    the frame: between the frames Flame Start and Flame End, strongest from Flame Peak); Ember Density embers come off
+    what the front has just taken from it (the last Ember Band of the front's way), rising Ember Rise and going out."""
+    ensure_node_groups()
+    ng, b = _group(TWIN_GROUP, TWIN_INPUTS + FIELD_INPUTS)
+    gi = b.node("NodeGroupInput", -3000, 0)
+    go = b.node("NodeGroupOutput", 9000, 0)
+    twin = b.node("GeometryNodeObjectInfo", -2800, 400, transform_space="RELATIVE")
+    b.feed(twin.inputs["Object"], gi.outputs["Twin"])
+    plane = b.node("GeometryNodeObjectInfo", -2800, 800, transform_space="RELATIVE")
+    b.feed(plane.inputs["Object"], gi.outputs["Plane"])
+    turned = b.node("ShaderNodeVectorRotate", -2600, 800, rotation_type="EULER_XYZ")
+    turned.inputs["Vector"].default_value = (1.0, 0.0, 0.0)
+    b.feed(turned.inputs["Rotation"], plane.outputs["Rotation"])
+    way, on_plane = turned.outputs[0], plane.outputs["Location"]
+    me = _self_info(b, -2800, 1200)
+
+    # what of this mesh the twin wears now
+    field = _field_node(b, bpy.data.node_groups[FIELD_GROUP], gi, -2800, -300)
+    d, radius = field["Distance"], field["Radius"]
+    passed = b.compare("LESS_EQUAL", d, radius, x=-2500, y=-300)
+    ahead = b.boolean("NOT", passed, x=-2300, y=-300)
+    lock = b.named_attribute(ATTR_LOCK, "BOOLEAN", x=-2800, y=-800)[0]
+    free = b.boolean("NOT", lock, x=-2500, y=-800)
+    of_new = b.boolean("AND", free, ahead, x=-2100, y=-500)
+    of_old = b.switch("BOOLEAN", gi.outputs["Swap"], b.boolean("AND", lock, ahead, x=-2300, y=-1000),
+                      b.boolean("OR", lock, passed, x=-2300, y=-1150), x=-2100, y=-1050)
+    worn = b.switch("BOOLEAN", gi.outputs["New"], of_old, of_new, x=-1900, y=-800)
+    # ... less the faces gone at random (Dissolve) and what is above where it has risen to
+    rest, has_rest = b.named_attribute(ATTR_REST, "FLOAT_VECTOR", x=-2800, y=-1500)
+    still = b.switch("VECTOR", has_rest, b.node("GeometryNodeInputPosition", -2800, -1650).outputs[0], rest, x=-2600,
+                     y=-1550)
+    dice = b.white_noise(b.vmath("SCALE", b.on_domain(still, "FACE", "FLOAT_VECTOR", x=-2400, y=-1550), scale=5.71,
+                                 x=-2200, y=-1550), x=-2000, y=-1550)[0]
+    faded = b.compare("LESS_THAN", dice, gi.outputs["Dissolve"], x=-1800, y=-1550)
+    top = b.math("MULTIPLY_ADD", gi.outputs["Rise"], gi.outputs["Height"], gi.outputs["Floor"], x=-2400, y=-1950)
+    above = b.compare("GREATER_THAN", b.split_xyz(still, x=-2400, y=-1750)[2], top, x=-2200, y=-1850)
+    unseen = b.boolean("OR", faded, above, x=-1600, y=-1700)
+    body = b.delete(twin.outputs["Geometry"], b.boolean("OR", b.boolean("NOT", worn, x=-1700, y=-800), unseen,
+                                                         x=-1400, y=-1000), "FACE", x=-1200, y=400)
+
+    def mirrored(geometry, x, y):
+        """`geometry` mirrored in the plane, without what would land on her side of it."""
+        position = b.node("GeometryNodeInputPosition", x, y - 300).outputs[0]
+        depth = b.vmath("DOT_PRODUCT", b.vmath("SUBTRACT", position, on_plane, x=x + 200, y=y - 300), way, x=x + 400,
+                        y=y - 300)
+        there = b.delete(geometry, b.compare("GREATER_THAN", depth, 0.0, x=x + 600, y=y - 300), "POINT", x=x + 800,
+                         y=y)
+        return b.set_position(there, offset=b.vmath("SCALE", way, scale=b.math("MULTIPLY", depth, -2.0, x=x + 600,
+                                                                                y=y - 450), x=x + 800, y=y - 450),
+                              x=x + 1000, y=y)
+
+    flipped = b.node("GeometryNodeFlipFaces", 200, 400)
+    b.feed(flipped.inputs["Mesh"], mirrored(body, -1000, 400))
+    marked = b.store(b.store(flipped.outputs["Mesh"], "mmdd_era", gi.outputs["Shade"], x=400, y=400), "mmdd_era_fade",
+                     1.0, x=600, y=400)
+    # the fire twin: flames all over it (by the frame), embers off what the front has just taken from it
+    frame = b.node("GeometryNodeInputSceneTime", 800, -600).outputs["Frame"]
+    fire = _flames(b, gi, marked, d, frame, me, 1000, -1000)
+    age = b.math("SUBTRACT", radius, d, x=-2300, y=-2400)
+    band = b.math("MAXIMUM", gi.outputs["Ember Band"], 1e-4, x=-2300, y=-2550)
+    was = b.switch("BOOLEAN", gi.outputs["New"], lock, free, x=-2100, y=-2250)  # (what of this mesh the twin wore)
+    shed = b.boolean("AND", b.boolean("AND", was, passed, x=-1900, y=-2300),
+                     b.boolean("AND", b.compare("LESS_THAN", age, band, x=-2100, y=-2450),
+                               b.boolean("NOT", unseen, x=-1400, y=-1850), x=-1900, y=-2500), x=-1700, y=-2400)
+    lost = b.separate(twin.outputs["Geometry"], shed, "FACE", x=-1500, y=-2400)[0]
+    spread = b.node("GeometryNodeDistributePointsOnFaces", -1300, -2400, distribute_method="RANDOM")
+    b.feed(spread.inputs["Mesh"], lost)
+    b.feed(spread.inputs["Density"], gi.outputs["Ember Density"])
+    spread.inputs["Seed"].default_value = 23
+    # (on the points: how far along the band each is, 0 as the front takes it .. 1 gone out)
+    t = b.math("DIVIDE", age, band, x=-1100, y=-2700, clamp=True)
+    rnd, rnd_c = b.white_noise(b.vmath("SCALE", still, scale=9.13, x=-1300, y=-2900), x=-1100, y=-2900)
+    lively = b.math("MULTIPLY_ADD", rnd, 0.8, 0.6, x=-900, y=-2900)
+    up = _unrotate(b, me, (0.0, 0.0, 1.0), -1100, -3200)
+    lift = b.vmath("SCALE", up, scale=b.math("MULTIPLY", b.math("MULTIPLY", t, lively, x=-700, y=-2800),
+                                             gi.outputs["Ember Rise"], x=-500, y=-2800), x=-300, y=-3000)
+    drift = b.vmath("SCALE", b.vmath("SUBTRACT", rnd_c, (0.5, 0.5, 0.5), x=-900, y=-3100),
+                    scale=b.math("MULTIPLY", t, b.math("MULTIPLY", gi.outputs["Ember Rise"], 0.5, x=-700, y=-3250),
+                                 x=-500, y=-3200), x=-300, y=-3200)
+    risen = b.set_position(spread.outputs["Points"], offset=b.vmath("ADD", lift, drift, x=-100, y=-3100), x=100,
+                           y=-2400)
+    size = b.math("MULTIPLY", gi.outputs["Ember Size"], b.math("MULTIPLY", b.math("SUBTRACT", 1.0, t, x=-700,
+                                                                                  y=-3450), lively, x=-500, y=-3450),
+                  x=-300, y=-3450)
+    embers = _instances(b, mirrored(risen, 300, -2400), _shape(b, gi, "Ember Object", 1300, -2800),
+                        b.vmath("SCALE", rnd_c, scale=6.2832, x=1300, y=-3000), size, 1500, -2400)
+    glowing = b.boolean("AND", b.boolean("NOT", gi.outputs["Swap"], x=1300, y=-2100),
+                        b.compare("GREATER_THAN", gi.outputs["Ember Density"], 0.0, x=1300, y=-2250), x=1500,
+                        y=-2150)
+    b.feed(go.inputs["Geometry"], b.join([marked, fire, b.switch("GEOMETRY", glowing, None, embers, x=1700,
+                                                                 y=-2300)], x=8600, y=0))
+    return ng
+
+
+def ensure_twin_group():
+    ensure_node_groups()  # (it holds the main Field group)
+    if not _current(TWIN_GROUP):
+        build_twin_group()
+    return bpy.data.node_groups[TWIN_GROUP]
+
+
+def remove_twin_assets():
+    """The twin's group (twin.py), once no twin uses it."""
+    ng = bpy.data.node_groups.get(TWIN_GROUP)
+    if ng is not None and ng.users == 0:
+        bpy.data.node_groups.remove(ng)

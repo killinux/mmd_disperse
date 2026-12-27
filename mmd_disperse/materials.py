@@ -49,9 +49,9 @@ INNER = "MMDD Inner"
 P_INNER = "mmd_disperse_inner"
 LAYER = "MMDD Layer"
 P_LAYER = "mmd_disperse_layer"
-LAYER_REVISION = 7  # bumped when the undersuit's nodes change (1.41: the muscle; 1.29: the snap back, the roaring mouth; 1.31: the goo
+LAYER_REVISION = 8  # bumped when the undersuit's nodes change (1.41: the muscle; 1.29: the snap back, the roaring mouth; 1.31: the goo
 # streaming in as it snaps back; 1.33: the face's lips round the eyes, rounded glossy teeth, the jaw dropping; 1.35: the
-# split mask's opening up to her brow; 1.37: the eyes turning evil): made again
+# split mask's opening up to her brow; 1.37: the eyes turning evil; 1.51: a mask on her face alone, its stripes): made again
 RETRACT_FLOW = 0.55  # 1.31: the goo's smears and veins come this share of the way in to her chest as it snaps back
 SWALLOW = "MMDD Swallow"  # 1.34 (swallow.py): her hair turning into wet goo as the symbiote swallows it
 EVIL = "MMDD Evil"  # 1.37 (evil.py): a creature's own white eyes turning a glowing evil colour
@@ -1725,7 +1725,7 @@ def add_layer(mat):
         nt.links.new(alpha, goo.inputs["Alpha"])
     # (1.27) the symbiote's face on the goo (set by update_layer; nothing while its strengths are 0): the eyes and
     # the teeth in white, and the mask split down the middle showing what is under the coat
-    eyed, split = _symbiote_face(nt, rest.outputs["Vector"], goo.outputs[0], x - 2000, y - 2600, goo)
+    eyed, split, visor = _symbiote_face(nt, rest.outputs["Vector"], goo.outputs[0], x - 2000, y - 2600, goo)
     style = _new(nt, "ShaderNodeValue", LAYER + " Style", x - 300, y - 500)
     pick = _new(nt, "ShaderNodeMixShader", LAYER + " Pick", x - 50, y - 300)
     nt.links.new(_math(nt, LAYER, "MINIMUM", style.outputs[0], 1.0, x=x - 150, y=y - 500), pick.inputs[0])
@@ -1743,7 +1743,14 @@ def add_layer(mat):
     # (1.27) Stay 1: the undersuit never turns into the final look (what shows of the new outfit has been reached)
     stay = _new(nt, "ShaderNodeValue", LAYER + " Stay", x - 900, y + 350)
     stay.outputs[0].default_value = 0.0
-    shown = _math(nt, LAYER, "MULTIPLY", _math(nt, LAYER, "MAXIMUM", attr.outputs[2], stay.outputs[0], x=x - 700,
+    # (1.51) Mask Only 1: it stays on her face alone, a mask; on the rest of her it passes with the edge
+    only = _new(nt, "ShaderNodeValue", LAYER + " Mask Only", x - 1300, y + 250)
+    only.outputs[0].default_value = 0.0
+    off_face = _math(nt, LAYER, "MULTIPLY", only.outputs[0],
+                     _math(nt, LAYER, "SUBTRACT", 1.0, visor, x=x - 1300, y=y + 150), x=x - 1100, y=y + 200)
+    kept = _math(nt, LAYER, "MULTIPLY", stay.outputs[0], _math(nt, LAYER, "SUBTRACT", 1.0, off_face, x=x - 900,
+                                                               y=y + 200), x=x - 800, y=y + 280)
+    shown = _math(nt, LAYER, "MULTIPLY", _math(nt, LAYER, "MAXIMUM", attr.outputs[2], kept, x=x - 700,
                                               y=y + 350), _math(nt, LAYER, "SUBTRACT", 1.0, split, x=x - 500,
                                                                 y=y + 350), x=x - 300, y=y + 350)
     # (1.29) the goo snaps back into her chest: gone outside a ball round " Retract Centre" whose radius " Retract
@@ -1790,6 +1797,11 @@ SPLIT_SHAPE = (0.9, 1.25, 1.7, 0.3)  # the mask splitting: half the opening at i
 SPLIT_TOP = 1.2  # (1.35) ... and its half height above the middle: the goo stays on her brow and her head (a hood round
 # her face; up to 1.7 her head showed bald once the goo had swallowed her hair)
 FACE_DEPTH = (0.7, 1.0)  # the front of her head: this far from the eyes' plane the face marks fade (eye distances)
+# (1.51) the hollow mask's stripes: two bars down one cheek (how far to that side of her middle line, half their
+# width; eye distances), from this far under the eye line up to this far over it, in this red
+MASK_STRIPES = ((0.85, 0.09), (0.5, 0.07))
+MASK_STRIPE_SPAN = (-2.2, 1.0)
+MASK_STRIPE_COLOR = (0.6, 0.02, 0.02)
 
 
 def _symbiote_face(nt, rest, shader, x, y, goo=None):
@@ -1799,8 +1811,9 @@ def _symbiote_face(nt, rest, shader, x, y, goo=None):
     Strength"; a grin of white teeth under them (TEETH_SHAPE), as much as " Teeth Strength"; and the mask splitting
     down the middle (SPLIT_SHAPE, as wide as " Split Open"), which the goo coat shows her face through. 1.33: the
     eyes and the teeth not flat: a lip of goo raised round each eye and the teeth rounded (a bump on the goo's BSDF
-    `goo`, its coat too), the whites darker to their edges and glossy. Returns (`shader` with the white light mixed
-    in, the split: 1 where the face shows)."""
+    `goo`, its coat too), the whites darker to their edges and glossy. 1.51: two red stripes down one cheek (" Stripes"
+    1; MASK_STRIPES), under the eyes and the teeth. Returns (`shader` with the white light mixed in, the split: 1
+    where the face shows, the face: 1 on the front of her head inside the split's oval, where a mask is)."""
     count = [0]
 
     def m(op, a, b=None, c=None, clamp=False):
@@ -1931,6 +1944,17 @@ def _symbiote_face(nt, rest, shader, x, y, goo=None):
     split = m("MULTIPLY", m("MULTIPLY", m("SUBTRACT", 1.0, smooth(m("ABSOLUTE", gx), m("MULTIPLY", opening, 0.85),
                                                                  opening)),
                             smooth(opening, 0.0, 0.02)), m("MULTIPLY", face, front), clamp=True)
+    # (1.51) the mask's stripes: two bars down one cheek from over the brow to the jaw, in dark red on the goo
+    stripes = _new(nt, "ShaderNodeValue", LAYER + " Stripes", x - 400, y - 2200).outputs[0]
+    bars = m("MAXIMUM", *[m("SUBTRACT", 1.0, smooth(m("ABSOLUTE", m("ADD", gx, at)), 0.7 * wide, wide))
+                          for at, wide in MASK_STRIPES])
+    long = m("MULTIPLY", smooth(gz, MASK_STRIPE_SPAN[0], MASK_STRIPE_SPAN[0] + 0.15),
+             m("SUBTRACT", 1.0, smooth(gz, MASK_STRIPE_SPAN[1] - 0.15, MASK_STRIPE_SPAN[1])))
+    visor = m("MULTIPLY", face, front)
+    drawn = m("MULTIPLY", m("MULTIPLY", bars, long), m("MULTIPLY", stripes, visor), clamp=True)
+    red = _new(nt, "ShaderNodeBsdfPrincipled", LAYER + " Stripe Red", x - 400, y - 1600)
+    _set_input(red, ("Base Color",), MASK_STRIPE_COLOR + (1.0,))
+    _set_input(red, ("Roughness",), 0.35)
     gum = _new(nt, "ShaderNodeBsdfPrincipled", LAYER + " Gums", x - 400, y - 1450)
     _set_input(gum, ("Base Color",), GUM_COLOR + (1.0,))
     _set_input(gum, ("Roughness",), 0.3)
@@ -1965,13 +1989,17 @@ def _symbiote_face(nt, rest, shader, x, y, goo=None):
     nt.links.new(gloss.outputs[0], wet.inputs[1])
     mix = _new(nt, "ShaderNodeMixShader", LAYER + " Eye Mix", x - 150, y - 1050)
     nt.links.new(white_mask, mix.inputs[0])
+    striped = _new(nt, "ShaderNodeMixShader", LAYER + " Stripe Mix", x - 250, y - 1600)
+    nt.links.new(drawn, striped.inputs[0])
+    nt.links.new(gaping.outputs[0], striped.inputs[1])
+    nt.links.new(red.outputs[0], striped.inputs[2])
     gummed = _new(nt, "ShaderNodeMixShader", LAYER + " Gum Mix", x - 200, y - 1350)
     nt.links.new(gums, gummed.inputs[0])
-    nt.links.new(gaping.outputs[0], gummed.inputs[1])
+    nt.links.new(striped.outputs[0], gummed.inputs[1])
     nt.links.new(gum.outputs[0], gummed.inputs[2])
     nt.links.new(gummed.outputs[0], mix.inputs[1])
     nt.links.new(wet.outputs[0], mix.inputs[2])
-    return mix.outputs[0], split
+    return mix.outputs[0], split, visor
 
 
 EYES_OPEN = (3.0, 7.0, 0.12, 0.3)  # the symbiote's eyes open from (frames, share of the coat's span) to (frames, share)
@@ -2070,15 +2098,20 @@ def _muscle_shader(nt, prefix, rest, x, y):
 
 
 def update_layer(mat, color, glow_color, lines, cell, goo=None, eyes=None, stay=False, retract=None, mask=None,
-                 evil=None, muscle=False):
+                 evil=None, muscle=False, mask_only=False, stripes=False):
     """Undersuit colour, colour and brightness of its lines, cell size in object units; `goo` = (colour, smear size,
     metallic, sheen, pulse) for the symbiote's goo instead, and with it `eyes` = (left centre, right centre, the axis
     from the left to the right, the eye distance, clock) for the symbiote's face on it (None: none). The clock is a
     strength, or the face's beats (face_beats). `retract` (1.29): (centre, radius, width, first frame, frames) of the
     goo snapping back into her chest (object space: it is gone outside a ball round the centre shrinking from the
     radius to nothing), or None. `mask`: the effect's, whose own time the face's drivers follow (1.30). `evil` (1.37,
-    evil.look): the eyes turning evil, or None."""
+    evil.look): the eyes turning evil, or None. With the face (1.51): `mask_only`, a coat that stays does so on her
+    face alone; `stripes`, two red stripes down one cheek."""
     nodes = mat.node_tree.nodes if mat.node_tree else {}
+    for name, on in ((" Mask Only", mask_only), (" Stripes", stripes)):  # (they need her face's frame: the eyes)
+        node = nodes.get(LAYER + name)
+        if node is not None:
+            node.outputs[0].default_value = 1.0 if on and goo is not None and eyes is not None else 0.0
     _evil_clock(nodes, LAYER + " Evil", evil if eyes is not None else None, mask)
     bsdf = nodes.get(LAYER + " BSDF")
     if bsdf is not None:
@@ -6876,6 +6909,21 @@ def _cover_polaroid(name):
     return mat
 
 
+def _cover_chip(name):
+    """A chip of the colour card (CHIP, photo.py; 1.51): a block of the chip object's own colour, flat and by its own
+    light, so that it shows the colour its code says whatever the stage's light (lit like the card it came out
+    paler than its code), and the colour's code (mmdd_ink 1) in dark ink."""
+    mat, nt, out = _fresh(name)
+    s = _Nodes(nt)
+    ink = s.attribute("mmdd_ink", -1000, -300).outputs[2]
+    block = s.node("ShaderNodeObjectInfo", -1000, 100).outputs["Color"]
+    color = s.lerp(block, (0.05, 0.05, 0.06), ink, -600, 200)
+    nt.links.new(s.emission(color, 1.0, -300, 200), out.inputs["Surface"])
+    _two_sided(mat)
+    mat.diffuse_color = (0.82, 0.82, 0.8, 1.0)
+    return mat
+
+
 def _cover_reel(name):
     """A reel of the slot machine (REEL, slot.py): its symbols (Col), a little lit from within; as the object's
     mmdd_blur nears 1 they smear into streaks along the turn (stripes across the reel in their colours)."""
@@ -7781,7 +7829,8 @@ _COVER_MAKERS = {"TALISMAN": _cover_talisman, "ASH": _cover_ash, "PLUMAGE": _cov
                  "GHOST_MIST": _cover_ghost_mist, "PUPPET_BAR": _cover_puppet_bar,
                  "PUPPET_STRING": _cover_puppet_string, "SCREEN": _cover_screen, "ROD": _cover_rod,
                  "OIL_CANVAS": _cover_oil_canvas, "MIRROR_GLASS": _cover_mirror_glass,
-                 "POLAROID": _cover_polaroid, "EARTH": _cover_earth, "EARTH_CLOUDS": _cover_earth_clouds,
+                 "POLAROID": _cover_polaroid, "CHIP": _cover_chip, "EARTH": _cover_earth,
+                 "EARTH_CLOUDS": _cover_earth_clouds,
                  "EARTH_AIR": _cover_earth_air, "SPACE": _cover_space, "CLOUD_SHEET": _cover_cloud_sheet,
                  "IRIS": _cover_iris, "ECHO": _cover_echo,
                  "EYELID": _cover_eyelid, "TITLE": _cover_title, "SEAL_FRAME": _cover_seal_frame,

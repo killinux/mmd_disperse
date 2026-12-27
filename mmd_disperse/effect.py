@@ -30,6 +30,8 @@ from . import wings  # noqa: E402  (1.46: wings unfolding from her back)
 from . import umbra  # noqa: E402  (1.47: her shadow changes first)
 from . import belt  # noqa: E402  (1.49: the belt wrapping round her)
 from . import cues  # noqa: E402  (1.50: the big moments marked on the timeline, the picture shaking at them)
+from . import twin  # noqa: E402  (1.51: her twin beside her)
+from . import photo  # noqa: E402  (1.51: the colour card)
 from . import model as mdl
 from .node_groups import (ATTR_ARRIVAL, BASE_GROUP, DISTANCE_INPUTS, LOCK_STEAM, SPLAT_MOTIONS, TARGET_GROUP,
                           ensure_node_groups, input_identifiers)
@@ -152,6 +154,7 @@ SIZE_RATIOS = {
     "wings_span": 0.55,  # (1.46)
     "steam_size": 0.06,  # (1.43)
     "lock_steam_size": 0.03,  # (1.50)
+    "twin_distance": 0.8,  # (1.51)
     "seam_depth": 0.002,
 }
 LOCK_TIME = 0.03  # (1.39) a piece's flash fades as the front moves this share of the model height on
@@ -718,6 +721,7 @@ def remove_effect(mask):
     bones.remove(mask)  # 1.42
     wings.remove(mask)  # 1.46
     belt.remove(mask)  # 1.49
+    twin.remove(mask)  # 1.51
     umbra.remove(mask, [ob for m in _models(bpy.context.scene.mmd_disperse) for ob in m.meshes])  # 1.47
     compositor.update_shake(bpy.context.scene, [])  # 1.44
     cues.clear(bpy.context.scene)  # 1.50
@@ -820,7 +824,8 @@ def _update_layer(ob, settings):
             materials.add_layer(mat)
             materials.update_layer(mat, settings.layer_color, settings.glow_color, settings.layer_lines,
                                    LAYER_CELL * height, goo, eyes, settings.layer_stay or when is not None, retract,
-                                   settings.mask, turning, muscle=settings.layer_style == "MUSCLE")
+                                   settings.mask, turning, muscle=settings.layer_style == "MUSCLE",
+                                   mask_only=settings.venom_mask_only, stripes=settings.venom_mask_stripes)  # (1.51)
         else:
             materials.remove_layer(mat)
     ridge = retract if settings.layer_enable else None
@@ -967,6 +972,13 @@ def _cues(settings, mask, big, face, back):
     first = _first_key(mask)
     if first is not None:
         add("START", first)
+    wave = float(mask.get(P_WAVE, 0.0))
+    if settings.cover_style == "SWATCH" and first is not None and wave > 0.0:  # (1.51) the colour card's flips
+        camera = shots.carrier(settings.id_data, mask)
+        moment = _frame_at(mask, _finale_start(settings, wave, mask))
+        if moment is not None and camera is not None and camera.type == "CAMERA":
+            for frame in photo.plan_for(settings, moment, clock.scene_frame(mask, first))["flips"]:
+                out.append(("FLIP", frame, 0.0, ""))  # (keyed by the scene's frames)
     parts = mask.get(P_PARTS)
     if parts is not None and settings.entrance == "ASSEMBLE":
         for k, names in enumerate(parts["turns"]):
@@ -2078,10 +2090,14 @@ def sync(settings):
     _update_shell(settings, mask, wave_at, big)
     _update_lights(settings, mask, wave_at, big)
     finish.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None, held)
-    # 1.13: what covers the dancer at the big moment
-    cover.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None)
+    # 1.13: what covers the dancer at the big moment (1.51: the colour card's last flip may be where the front sets
+    # off, in the scene's frames)
+    sets_off = _first_key(mask)
+    sets_off = clock.scene_frame(mask, sets_off) if sets_off is not None else None
+    cover.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None, sets_off)
     pyro.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None)
-    tint.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None)
+    tint.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None, sets_off)
+    tint.sync_skin(settings, mask)  # 1.51: the new outfit's bare skin in another colour
     dimension.sync(settings, mask, _models(settings), _frame_at(mask, big) if wave_at > 0.0 else None,
                    lambda radius: _frame_at(mask, radius))  # 1.14: toon to realistic
     origins.sync(settings, mask, _models(settings), lambda radius: _frame_at(mask, radius))
@@ -2537,6 +2553,11 @@ def sync(settings):
             _update_inner_glow(ob, settings)
             _update_shadow(ob, settings)
     dimension.last([ob for ob in objects if ob.type == "MESH"])  # (1.25: the cel look's outlines after all ours)
+    # 1.51: her twin beside her shows what she does not (its copies take the front's values from her modifiers, set
+    # above), from the frame the front sets off to the frame all of her has changed
+    changed = _frame_at(mask, wave_at) if wave_at > 0.0 else None
+    twin.sync(settings, mask, _models(settings), sets_off,
+              clock.scene_frame(mask, changed) if changed is not None else None)  # (in the scene's frames)
 
 
 def _beside(settings, height):
@@ -2574,8 +2595,11 @@ def _find_move(context, settings, owner, meshes, height, least=None):
     frames = list(range(first, max(scene.frame_end, first + 1) + 1))
     track = motion.play(scene, owner.armature, frames, hidden=meshes)
     motion.read_winks(track, owner.meshes)
+    toward = None
+    if settings.trigger == "TWIN":  # (1.51) a hand held out to the side her twin stands on
+        toward = tuple(twin.way(settings, twin.frame_of(owner.root, meshes)))
     if least is None:
-        hit = motion.find(track, settings.trigger, height, fps)
+        hit = motion.find(track, settings.trigger, height, fps, toward)
     else:
         hit = motion.find_late(track, settings.trigger, height, fps, least)
     if hit is None:
@@ -2585,7 +2609,10 @@ def _find_move(context, settings, owner, meshes, height, least=None):
     if settings.beat_sync:
         frame = motion.snap(frame, beats.beat_frames(), fps)
     points, names = motion.start_points(owner.armature, parts)
-    return {"frame": frame, "points": points, "bones": names}
+    found = {"frame": frame, "points": points, "bones": names, "parts": tuple(parts)}
+    if toward is not None and parts and parts[0] in motion.SIDES:  # (where her fingertips were: the mirror goes there)
+        found["touch"] = [float(v) for v in track.tip[parts[0]][index]]
+    return found
 
 
 DONE_SLACK = 3  # (1.50) frames a move may come before the change is quite done and still be the one it is done at (so a
@@ -2710,6 +2737,13 @@ def _cover_watch(context, settings, mask, owner, meshes, wave, height):
     fps = scene.render.fps / scene.render.fps_base
     first = max(int(math.floor(planned - cover.WATCH * fps)), 0)  # (no negative frames)
     last = int(math.ceil(planned + cover.WATCH * fps))
+    if settings.cover_style == "SWATCH":
+        # (1.51) the colour card is in her hand from before its first flip on: as long as any of its paces and
+        # endings take (Card Flips and Card Ends may change without building again)
+        plans = [photo.plan_for(settings, planned, _first_key(mask), end, pace)
+                 for end in photo.ENDS for pace in photo.PACES.values()]
+        first = max(min([first] + [int(math.floor(p["first"])) - 1 for p in plans]), 0)
+        last = max([last] + [int(math.ceil(p["gone"])) + 1 for p in plans])
     seen, _points = cover.watch(scene, owner.armature, range(first, last + 1), hidden=meshes,
                                 style=settings.cover_style, height=height)
     best, _share = cover.best_frame(settings.cover_style, seen, planned, fps)
@@ -2936,6 +2970,14 @@ def build(context, settings):
     owner = base if base else target
     meshes = target.meshes + base.meshes
     path = settings.path
+    # (1.51) the shadow twin: a sweep across her is the one that sets off on the twin's side (at the mirror between
+    # the two: the gap below)
+    twin_frame = twin.frame_of(owner.root, meshes)
+    if settings.twin_style == "SHADOW" and path in twin.SIDEWAYS:
+        path = twin.sweep(settings, twin_frame)
+        if settings.path != path:
+            settings.path = path
+    twin_gap = 0.0
     location, bone = _origin(context, settings, owner)
     seeds = []
     layout = None
@@ -2957,6 +2999,15 @@ def build(context, settings):
         settings.frame_end = settings.frame_start + length
         if found["points"] and path == "SPHERE":
             location, bone = found["points"][0], found["bones"][0]
+    elif (settings.cover_style == "SWATCH" and settings.swatch_end == "HAND" and path == "SPHERE"
+          and owner.armature is not None):
+        held = photo.card_hand(owner.armature)  # (1.51) the colour card: the change spreads from the hand holding it
+        if held is not None:
+            location, bone = held
+    # (1.40) one arm first: (1.51) with Start On: Touch the Wrist the arm whose wrist she presses
+    limb = settings.first_limb[0]
+    if settings.trigger == "WRIST" and found is not None and (found.get("parts") or ("",))[0] in motion.SIDES:
+        limb = found["parts"][0]
     speed = 0.0
     if path == "SPHERE":
         reach = mdl.max_distance(meshes, location)
@@ -2996,8 +3047,8 @@ def build(context, settings):
                 old_values = arrival.compute(base.meshes, path, seeds, height, frame, settings.spiral_pitch,
                                              base.armature, roles[count:], keys[count:], settings.garment_order)
                 if settings.first_limb != "NONE":  # (1.40) one arm first on each body
-                    new_values = arrival.limb_first(target.meshes, new_values, settings.first_limb[0], height)
-                    old_values = arrival.limb_first(base.meshes, old_values, settings.first_limb[0], height)
+                    new_values = arrival.limb_first(target.meshes, new_values, limb, height)
+                    old_values = arrival.limb_first(base.meshes, old_values, limb, height)
                 pace = _pace(base, old_values, target, new_values)
                 # (and nothing of hers left once the front is over her head: her hair's tips, a halo, props floating
                 # round her are reached long after it along the body)
@@ -3011,15 +3062,20 @@ def build(context, settings):
                                          roles, keys,
                                          settings.part_order if path == "PARTS" else settings.garment_order)
                 if settings.first_limb != "NONE":  # (1.40) one arm first, then the rest of her
-                    values = arrival.limb_first(meshes, values, settings.first_limb[0], height)
+                    values = arrival.limb_first(meshes, values, limb, height)
             if path == "PRINT":  # 1.14: the sweep up in whole layers, each coming at once (printer.py)
                 values = printer.layered(values, printer.layer_height(settings, height))
-        values = [v + lead for v in values]
+        twin_gap = twin.gap(settings, meshes, frame, path)  # (1.51: from the mirror between her and her twin)
+        values = [v + lead + twin_gap for v in values]
         for ob, v in zip(meshes, values):
             arrival.write(ob, v / _object_scale(ob))
         reach = max(float(v.max()) for v in values)
         if path in arrival.LAID_OUT:
             layout = arrival.front_layout(meshes, path, frame, owner.armature)
+            if twin_gap > 0.0:  # (the front's decoration from the mirror too, a second one the other way: her twin's)
+                layout["start"] = layout["start"] - layout["axis"] * twin_gap
+                layout["span"] += twin_gap
+                layout["span_back"], layout["mirror"] = layout["span"], 1.0
             location = layout["start"].copy()
             layout["lead"] = lead
     arrival_seconds = time.time() - t0
@@ -3051,6 +3107,11 @@ def build(context, settings):
             colors = picture.outfit_colors([pair for ob in outfit.meshes for pair in mdl.material_areas(ob, patterns)])
             if len(colors) >= 2:
                 mask[P_PALETTE] = [v for c in colors[:2] for v in c]
+    if settings.cover_style == "SWATCH":  # 1.51: the colour card's three colours, the new outfit's clothes' own
+        colors = photo.find_colors(target or base,
+                                   mdl.split_patterns(settings.lock_patterns) if settings.use_lock else [])
+        if colors is not None:
+            mask[photo.P_SWATCH] = colors
     if path in LIT:  # the follow spot's aim, the palms' nozzles (for the light, its beam and the mist)
         mask[P_LIT] = _lit_record(path, lit)
     if starts is not None:  # where the fronts set off (with the lead), for what flies onto them there
@@ -3102,6 +3163,8 @@ def build(context, settings):
     if layout is not None:  # where the front's decoration (rings.py) goes
         mask[P_LAYOUT] = {key: list(value) if isinstance(value, Vector) else value for key, value in layout.items()}
     mask[P_ROOT] = owner.root.name if owner.root is not None else ""
+    # 1.51: the mirror the front was started at (where her hand was held out to her twin, with that move)
+    twin.record(mask, settings, meshes, owner.root, twin_frame, found.get("touch") if found else None)
     mask[P_BROOCH] = list(_origin(context, settings, owner)[0])
     mask[P_PITCH] = settings.spiral_pitch
 
